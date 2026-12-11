@@ -1736,3 +1736,42 @@ wait loop; plan scratch runs as background jobs from the start.
 **A scratch script that imports `mesen_runner` before `machine` dies with
 the two-cores message — easy, LOW.** The message names the fix (import
 `machine` first); worth remembering for any ad-hoc Machine script.
+
+## NES-bridge x1a feature inventory, seven MMC5 titles (koei-inventory, 2026-12-10)
+
+**surprise / HIGH -- `tools/rt_sweep.py` splits `--rules` on commas, so a multi-knob variant silently runs only its first knob.**
+`--rules x0=rel4:NESBRIDGE_RT_V320=0,NESBRIDGE_RT_MASKEARLY=0,NESBRIDGE_RT_MASKLATE=0` ran rel4 with only V320 off. The
+other two knobs became two extra "rule sets" named after the knobs, and they ran as rel-default runs. The docstring
+advertises `TAG=CARD:KNOB=VALUE,...`, so the documented form is the one that breaks. The first "five rules off" result
+sent to the build agent was wrong. It was caught because the stats line still showed `mask_early_mode=a` / `mask_late=3`
+for JB. Fix: split variants on another character (the koei lane used `+` in a scratch copy), or refuse an item whose name
+is not a known rule set and contains `=`. **Always check a variant's stats line before trusting its picture diff.**
+
+**surprise / MEDIUM -- in the bridge model a picture rule can shift NES CPU timing, and the shift reads as a picture difference.**
+rel6 vs rel5 on Uncharted Waters differed in 94 % of frames. The cause was not drawing: from frame 355 the game ran
+about a frame earlier under rel6, and the character-stat RNG rolled different numbers. The "48 differing rows" are the stat
+digits. Row-hash diffs alone cannot tell drawing from game-state drift. Comparing the per-frame lists of PPU / mapper
+writes (REGLOG) between the two runs settles it in seconds; `rt_sweep.py report` could print the first frame where the
+write lists part.
+
+**clunky / MEDIUM -- no per-register value record for the MMC5 bank registers, and the reference write log starts late.**
+`NESBRIDGE_MMC5CENSUS` keeps value histograms only for the mode registers, so bank / CHR / multiplier / audio value
+ranges had to come from `NESBRIDGE_WRITELOG` (about 160 MB for a 40,000-frame Koei run, filtered on the fly). That log
+also misses the boot writes before NES frame ~16 (nbrun's throwaway parked load reopens it): `$5100` and `$5117` are in
+the census but not in the log.
+
+**clunky / LOW -- nbrun has no NES save-RAM dump.** To start a second run from the first run's battery RAM
+(`NESBRIDGE_NES_SAV`), I had to copy nbrun.py with a `--sav-dump` (MemoryType 48 / 47). A flag upstream would make
+save / load coverage runs one command.
+
+**surprise / LOW -- random mashers stall in Koei menus.** A tap-masher reaches the first few menus, then loops in one
+prompt for 20,000+ frames (Gemfire "Attack which territory?", RTK II province selection). The "watch" set-ups
+(Nobunaga II, Bandit Kings) covered far more. Per-title watch-mode scripts would be the cheap way to deep coverage.
+
+**clunky / LOW -- the worktree-isolation guard refuses `cd ~/nes-bridge && git ...`, multi-command lines that touch
+git, and heredoc scripts combined with other commands.** `git -C /home/justin/nes-bridge <cmd>` as one plain command
+works; write scripts with the Write tool, then run them.
+
+**clunky / LOW -- one machine-wide heavyrun lock.** A 6,000-frame sweep pair takes about 5 minutes, but each call
+queues behind whatever holds the lock (another lane's safety suite, up to 90 minutes of timeout). Measurement lanes
+would finish faster with a separate slot for light emulator runs.
