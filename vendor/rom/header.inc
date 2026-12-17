@@ -19,9 +19,10 @@
 
 .ifndef SF_HDR_MAP_MODE
 SF_HDR_MAP_MODE = $30       ; default: LoROM + FastROM. The allocator emits
-                            ; $23 (the SA-1 board) into the generated globals
-                            ; inc when the composition's cart is "sa1"
-                            ; (docs/sa1.md) — never hand-set.
+                            ; $23 (the SA-1 board, docs/sa1.md) or $20 (slow
+                            ; LoROM: a SuperFX board maps no FastROM banks,
+                            ; docs/gsu.md) into the generated globals inc when
+                            ; the composition's cart is one — never hand-set.
 .endif
 .byte SF_HDR_MAP_MODE       ; $FFD5 map mode
 .ifndef SF_HDR_CART_TYPE
@@ -80,6 +81,22 @@ SF_HDR_DEST = $01           ; default: $01 = North America.
 .byte $00                   ; $FFDB version
 .word $FFFF                 ; $FFDC checksum complement (placeholder)
 .word $0000                 ; $FFDE checksum (placeholder)
+
+; Extended header ($FFB0-$FFBF, valid because $FFDA = $33 above). Emitted
+; ONLY when the allocator derived an expansion-RAM size — today that is a
+; SuperFX cart's Game Pak RAM ($FFBD, 2^N KB). Its linker config must carry
+; an XHEADER area (vendor/rom/lorom_gsu_*.cfg); every other ROM never opens
+; the segment and stays byte-identical.
+.ifdef SF_HDR_XRAM_SIZE
+.segment "XHEADER"          ; $00FFB0-$00FFBF
+.byte "SF"                  ; $FFB0 maker code (2 ASCII)
+.byte "SFGS"                ; $FFB2 game code (4 ASCII)
+.byte 0, 0, 0, 0, 0, 0      ; $FFB6 reserved
+.byte 0                     ; $FFBC expansion flash size (none)
+.byte SF_HDR_XRAM_SIZE      ; $FFBD expansion RAM size (2^N KB)
+.byte 0                     ; $FFBE special version
+.byte 0                     ; $FFBF chipset sub-type
+.endif
 
 .segment "VECTORS"          ; $00FFE0-$00FFFF
 

@@ -74,6 +74,9 @@ class Placement:
     # `shape` (schemas.TILEMAP_SHAPES). 0 for every other class and for every
     # 32x32 map, so _SC_BASE is unchanged wherever a shape was never declared.
     shape_bits: int = 0
+    # gsu_ram screen only: (height, colors, buffers, buffer_bytes) — what the
+    # SCBR/SCMR emission derives from. () for every other placement.
+    geom: tuple = ()
 
     @property
     def end(self) -> int:
@@ -1751,6 +1754,145 @@ def sram_header_bytes(placements: list[Placement],
     return n, 0x02
 
 
+def _gsu(sub: Substrate) -> dict:
+    """The substrate's [gsu] table (SuperFX cart model). KeyError-safe: a
+    substrate without it simply cannot host a GSU claim."""
+    g = sub.raw.get("gsu")
+    if g is None:
+        raise AllocationError("gsu_ram claims need a [gsu] table in "
+                              "substrate.toml (the SuperFX cart model)")
+    return g
+
+
+def place_gsu_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
+    """SuperFX Game Pak RAM — program-wide, like place_sram (same union over
+    globals + every scene, deduped by feature name), with three rules of its
+    own:
+
+      * a SCREEN is placed on a 1 KB boundary (SCBR counts in 1 KB units) and
+        sized from its geometry; every buffer starts on a 1 KB boundary
+        because the buffer size is a whole number of KB (256 px x height
+        x bpp / 8, height a multiple of 8);
+      * a `snes_window` claim must land in the first 8 KB — the only part of
+        Game Pak RAM the 65816 also sees at $00-$3F:$6000-$7FFF;
+      * the cap is the substrate's ram_bytes (bank $70 alone: RAMBR is held
+        at 0, so the GSU and the bitmaps see one 64 KB bank).
+
+    Refuses composition with `sram`: on a GSU cart the battery (if any) backs
+    the GSU RAM itself and $FFD8 must stay 0 (fullsnes "GSU Cartridge
+    Header"), so the LoROM SRAM window the sram class models does not exist.
+    """
+    seen: set[str] = set()
+    claims = []
+    has_sram = False
+    for feats in [global_feats, *scene_feats.values()]:
+        for f in feats:
+            if f.name in seen:
+                continue
+            seen.add(f.name)
+            claims += [(c, f"engine:{f.name}") for c in f.gsu_ram]
+            has_sram = has_sram or bool(f.sram)
+    if not claims:
+        return []
+    if has_sram:
+        raise AllocationError(
+            "gsu_ram and sram claims in one composition: a SuperFX cart has "
+            "no LoROM SRAM window ($FFD8 must be 0; its Game Pak RAM is "
+            "declared through $FFBD). Put persistent state in a gsu_ram "
+            "data claim instead (v1 models no battery on GSU RAM)")
+    g = _gsu(sub)
+    cap = g["ram_bytes"]
+    unit = g["screen_unit_bytes"]
+    window = g["snes_window_bytes"]
+    fl = FreeList(0, cap)
+    out: list[Placement] = []
+
+    def geom(c):
+        if c.kind != "screen":
+            return ()
+        return (c.height, c.colors, c.buffers, c.buffer_bytes)
+
+    for c, who in sorted([t for t in claims if t[0].at is not None],
+                         key=lambda t: (t[0].at, t[0].name)):
+        if c.kind == "screen" and c.at % unit:
+            raise AllocationError(
+                f"gsu_ram screen '{c.name}' ({who}): pinned at ${c.at:04X}, "
+                f"not on a {unit} B boundary — SCBR cannot address it")
+        if not fl.carve(c.at, c.bytes):
+            raise AllocationError(
+                f"gsu_ram claim '{c.name}' ({who}): pinned range "
+                f"${c.at:04X}..${c.at + c.bytes:04X} is not free (or past the "
+                f"{cap} B cap)")
+        out.append(Placement(c.name, "gsu_ram", c.at, c.bytes, GLOBAL, who,
+                             kind=c.kind, geom=geom(c)))
+    free = [t for t in claims if t[0].at is None]
+    # window claims first (they have the tightest constraint), then screens
+    # (alignment), then data largest-first — deterministic.
+    order = sorted(free, key=lambda t: (not t[0].snes_window,
+                                        t[0].kind != "screen",
+                                        -t[0].bytes, t[0].name))
+    for c, who in order:
+        at = fl.fit(c.bytes, unit if c.kind == "screen" else 2,
+                    max_end=window if c.snes_window else None)
+        if at is None:
+            demand = ", ".join(f"{x.name}={x.bytes}" for x, _ in claims)
+            where = (f"the first {window} B (snes_window)" if c.snes_window
+                     else f"the {cap} B of Game Pak RAM")
+            raise AllocationError(
+                f"gsu_ram: '{c.name}' ({who}, {c.bytes} B) does not fit in "
+                f"{where}. Demand: {demand}")
+        out.append(Placement(c.name, "gsu_ram", at, c.bytes, GLOBAL, who,
+                             kind=c.kind, geom=geom(c)))
+    for p in out:
+        src = next(c for c, _ in claims if c.name == p.name)
+        if src.snes_window and p.end > window:
+            raise AllocationError(
+                f"gsu_ram claim '{p.name}': snes_window but placed at "
+                f"${p.start:04X}..${p.end:04X}, past the {window} B the "
+                f"65816 sees at $6000-$7FFF")
+    return out
+
+
+def gsu_header_bytes(placements: list[Placement],
+                     sub: Substrate) -> dict | None:
+    """Derive the SuperFX cart header from packed gsu_ram demand.
+
+    fullsnes "GSU Cartridge Header": $FFD5 = $20 (slow LoROM — the GSU
+    boards map no FastROM), $FFD6 = GSU chipset, $FFD8 = $00, and the RAM
+    size goes in the EXTENDED header at $FFBD (2^N KB; 32 KB and 64 KB are
+    the sizes that exist). The size covers the highest placed byte, not the
+    sum — a pinned claim near the top needs the whole chip.
+    """
+    ps = [p for p in placements if p.cls == "gsu_ram"]
+    if not ps:
+        return None
+    g = _gsu(sub)
+    top = max(p.end for p in ps)
+    n = g["ram_min_exponent"]
+    while (1024 << n) < top:
+        n += 1
+    if (1024 << n) > g["ram_bytes"]:
+        raise AllocationError(
+            f"GSU header derivation: RAM top ${top:X} needs 1024<<{n} B, past "
+            f"the modelled {g['ram_bytes']} B")
+    return {"cart_type": g["cart_type"], "map_mode": g["map_mode"],
+            "xram_size": n, "ram_bytes": 1024 << n, "demand": top}
+
+
+def check_gsu_rom_cap(alloc_placements: list[Placement], sub: Substrate):
+    """The GSU sees ROM only through banks $00-$3F (LoROM, 2 MB): a ROM
+    claim placed past that is data the GSU could never GETB, and the cart
+    model caps the image there (fullsnes "GSU2 Memory Map")."""
+    g = _gsu(sub)
+    limit = g["rom_max_bytes"] // sub.rom_window_bytes
+    for p in alloc_placements:
+        if p.cls == "rom" and p.start // sub.rom_bank_bytes >= limit:
+            raise AllocationError(
+                f"rom claim '{p.name}' placed in window "
+                f"{p.start // sub.rom_bank_bytes}: a SuperFX cart maps at most "
+                f"{g['rom_max_bytes'] // 1024} KB of LoROM ({limit} windows)")
+
+
 def _xfer_of(assigns) -> list[tuple]:
     """ChannelAssigns -> the [(claim-like, who)] shape check_reg_ownership takes.
 
@@ -2753,6 +2895,9 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # deduped by feature name), never per scene. Placements join globals_map
     # below so the symbols emit once, in the globals inc.
     sram_map = place_sram(global_feats, scene_feats, sub)
+    # SuperFX Game Pak RAM — the same program-wide shape (and the refusal
+    # of sram beside it lives in the packer).
+    gsu_map = place_gsu_ram(global_feats, scene_feats, sub)
 
     # BOOST (docs/sa1_boost.md): on a boosted build, game-update state —
     # every state.toml var and every `boost = true` dp/wram claim — leaves
@@ -2830,7 +2975,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # Collect claims PER CLASS across all global features before placing —
     # a failure's blame list + shortfall must cover every contributing
     # claim, not just the one that happened to fail to place (F3).
-    globals_map: list[Placement] = [*sram_map]
+    globals_map: list[Placement] = [*sram_map, *gsu_map]
     gvblank = 0
     gxfers = 0
     gcpu = 0
@@ -3141,6 +3286,10 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        share_why=share_why, cart=cart, boost=boost_info)
     if boost_info is not None and not boost_info["on"]:
         check_boost_bank(alloc, bsplit)
+    if gsu_map:
+        check_gsu_rom_cap([*alloc.globals_map,
+                           *(p for sm in alloc.scenes.values()
+                             for p in sm.placements)], sub)
     verify(alloc)
     return alloc
 
@@ -3264,7 +3413,8 @@ def verify(alloc: Allocation):
     # program-wide packing independently of place_sram's bookkeeping.
     caps = {"dp": sub.dp_bytes, "wram": sub.wram_bytes, "vram": sub.vram_words,
             "cgram": sub.cgram_words, "oam": sub.oam_sprites,
-            "sram": sub.sram_bytes}
+            "sram": sub.sram_bytes,
+            "gsu_ram": sub.raw.get("gsu", {}).get("ram_bytes", 0)}
     if "sa1" in sub.raw:
         caps["iram"] = sub.raw["sa1"]["iram_bytes"]
         caps["bwram"] = sub.raw["sa1"]["bwram_bytes"]
@@ -3443,7 +3593,7 @@ def _sym(p: Placement) -> str:
     prefix = {"dp": "ES", "wram": "ES", "vram": "ES_V", "cgram": "ES_C",
               "oam": "ES_O", "rom": "ES_R", "sram": "ES_S",
               "iram": "ES_I", "bwram": "ES_B",
-              "bpage": "ES", "bws": "ES"}[p.cls]
+              "bpage": "ES", "bws": "ES", "gsu_ram": "ES_G"}[p.cls]
     if p.consumer == "user":
         prefix = {"dp": "US", "wram": "US"}.get(p.cls, "US")
     return f"{prefix}_{p.name.upper()}"
@@ -3547,6 +3697,35 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
                       f"{s}_BMP4_LONG = ${bmp + 2 * p.start:06X}",
                       f"{s}_BMP2_LONG = ${bmp + 4 * p.start:06X}",
                       f"{s}_SIZE = {p.size}"]
+        elif p.cls == "gsu_ram":
+            # Game Pak RAM offsets in the GSU's RAM bank (RAMBR = 0, i.e.
+            # $70): the offset is what GSU code uses (LDW/LM/SCBR), _LONG
+            # is the 65816's view when RAN gives it the bus.
+            bank = sub.raw["gsu"]["ram_bank"]
+            lines += [f"{s} = ${p.start:04X}",
+                      f"{s}_BANK = ${bank:02X}",
+                      f"{s}_LONG = ${bank:02X}{p.start:04X}",
+                      f"{s}_SIZE = {p.size}"]
+            if p.kind == "screen":
+                h, colors, nbuf, bb = p.geom
+                md = {4: 0, 16: 1, 256: 3}[colors]
+                ht = {128: 0, 160: 1, 192: 2}[h]
+                # SCMR: MD1-0 = b1-0, HT0 = b2, HT1 = b5. RAN (b3) / RON (b4)
+                # are bus ownership, set by the code that starts the GSU,
+                # not part of the bitmap's shape.
+                scmr = md | ((ht & 1) << 2) | ((ht >> 1) << 5)
+                lines += [f"{s}_SCMR = ${scmr:02X}"
+                          f"    ; {colors} colours, height {h}",
+                          f"{s}_HEIGHT = {h}",
+                          f"{s}_BPP = {bb * 8 // (256 * h)}",
+                          f"{s}_BUFFERS = {nbuf}",
+                          f"{s}_BUF_BYTES = {bb}",
+                          f"{s}_COL_TILES = {h // 8}"
+                          f"    ; PLOT tile order: (x/8)*{h // 8} + y/8"]
+                for k in range(nbuf):
+                    off = p.start + k * bb
+                    lines += [f"{s}_B{k} = ${off:04X}",
+                              f"{s}_SCBR{k} = ${off // 1024:02X}"]
         elif p.cls == "vram":
             lines += [f"{s} = ${p.start:04X}",
                       f"{s}_WORDS = {p.size}"]
@@ -3983,6 +4162,24 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             f"    ; $FFD6: ROM+RAM+battery — sram claims exist",
             "",
         ]
+    ghdr = gsu_header_bytes(alloc.globals_map, sub)
+    if ghdr is not None:
+        # SuperFX cart header — header.inc consumes these through the same
+        # .ifndef defaults as the sram pair; the extended header ($FFB0-$FFBF)
+        # is emitted only when SF_HDR_XRAM_SIZE exists, so every non-GSU ROM
+        # is byte-identical.
+        glines += [
+            "; ---- cart header derivation (gsu_ram demand -> SuperFX header) ----",
+            f"SF_HDR_CART_TYPE = ${ghdr['cart_type']:02X}"
+            f"    ; $FFD6: ROM + GSU + RAM",
+            f"SF_HDR_MAP_MODE = ${ghdr['map_mode']:02X}"
+            f"    ; $FFD5: slow LoROM (GSU boards map no FastROM)",
+            f"SF_HDR_XRAM_SIZE = ${ghdr['xram_size']:02X}"
+            f"    ; $FFBD: 1024<<{ghdr['xram_size']} = {ghdr['ram_bytes']} B"
+            f" (top of demand ${ghdr['demand']:04X})",
+            f"SF_GSU_CART = 1",
+            "",
+        ]
     if alloc.global_channels or alloc.global_dma_inits:
         glines += _channel_lines(alloc.global_channels, alloc.global_dma_inits,
                              alloc.substrate.msu1_data_port)
@@ -4209,7 +4406,14 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                           # the SA-1 register window is silicon ONLY on
                           # that board (resolve_cart)
                           + ([list(sub.raw["sa1"]["io_ports"])]
-                             if alloc.cart == "sa1" else []),
+                             if alloc.cart == "sa1" else [])
+                          # the SuperFX register + cache window — silicon,
+                          # but ONLY on a GSU cart: on any other cart
+                          # $3000-$34FF is open bus and a literal there is
+                          # a bug, so the range is granted by the claim.
+                          + ([list(sub.raw["gsu"]["io"])]
+                             if any(p.cls == "gsu_ram"
+                                    for p in alloc.globals_map) else []),
             "spc_bytes": sub.spc_bytes,
             "sram_bytes": sub.sram_bytes,
             "sram_base_addr": sub.sram_bank << 16,

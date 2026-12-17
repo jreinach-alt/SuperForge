@@ -1413,6 +1413,45 @@ FEATURE_ROLES: dict[str, str] = {
 }
 
 
+GSU_RAM_KINDS = ("data", "screen")
+GSU_SCREEN_HEIGHTS = (128, 160, 192)          # SCMR HT1:HT0 = 0, 1, 2
+GSU_SCREEN_COLORS = {4: 2, 16: 4, 256: 8}     # colours -> bits per pixel
+
+
+@dataclass(frozen=True)
+class GsuRamClaim:
+    """A claim on SuperFX (GSU) Game Pak RAM — the cart RAM both the GSU and
+    the 65816 address, at $70:0000 (fullsnes "SNES Cart GSU-n Memory Map").
+
+    kind = "data": `bytes` of code/tables/variables the GSU reads with
+    LDW/LM/LMS (and, for code, fetches through its cache).
+    kind = "screen": a PLOT bitmap. Its size is DERIVED, never declared:
+    `buffers` x 256 x height x bpp / 8, each buffer on a 1 KB boundary
+    because SCBR addresses the bitmap in 1 KB units. The allocator emits the
+    SCBR byte per buffer and the SCMR mode bits, so no ASM narrates them.
+    `snes_window`: the claim must sit in the first 8 KB, which the 65816 also
+    sees at $00-$3F:$6000-$7FFF.
+    """
+    name: str
+    kind: str
+    bytes: int
+    at: int | None = None
+    height: int = 0
+    colors: int = 0
+    buffers: int = 1
+    snes_window: bool = False
+
+    @property
+    def bpp(self) -> int:
+        return GSU_SCREEN_COLORS.get(self.colors, 0)
+
+    @property
+    def buffer_bytes(self) -> int:
+        if self.kind == "screen":
+            return 256 * self.height * self.bpp // 8
+        return self.bytes
+
+
 @dataclass(frozen=True)
 class FeatureDecl:
     name: str
@@ -1457,6 +1496,10 @@ class FeatureDecl:
     cart: str | None = None
     iram: tuple[BytesClaim, ...] = ()
     bwram: tuple[BytesClaim, ...] = ()
+    # SuperFX Game Pak RAM (program-wide, like sram). Its presence is what
+    # makes the cart a GSU cart: header bytes, ROM cap and the GSU I/O
+    # window all derive from it (allocate.gsu_header_bytes).
+    gsu_ram: tuple[GsuRamClaim, ...] = ()
 
     def claim_names(self) -> set[str]:
         return {c.name for group in (self.vram, self.dp, self.wram, self.sram,
@@ -1465,7 +1508,7 @@ class FeatureDecl:
                                      self.spc, self.screen, self.blend,
                                      self.video, self.offset,
                                      self.offset_bands, self.msu1,
-                                     self.iram, self.bwram)
+                                     self.iram, self.bwram, self.gsu_ram)
                 for c in group}
 
 
@@ -1572,7 +1615,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             "iram": (list, dict), "bwram": (list, dict),
             "screen": (list, dict), "blend": (list, dict),
             "video": (list, dict), "offset": (list, dict),
-            "offset_bands": (list, dict), "msu1": (list, dict)})
+            "offset_bands": (list, dict), "msu1": (list, dict),
+            "gsu_ram": (list, dict)})
 
     vram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("vram", []), where)):
@@ -1713,6 +1757,51 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     # side owns what it writes, and its own code inits it.
     iram = bytes_claims("iram", dma_source_allowed=False)
     bwram = bytes_claims("bwram", dma_source_allowed=True)
+    # gsu_ram — SuperFX Game Pak RAM (see GsuRamClaim). Program-wide like
+    # sram: the GSU code copied there at boot and the PLOT bitmaps live for
+    # the whole program, and a scene-scoped reuse would hand one scene's
+    # bitmap to another's code.
+    gsu_ram = []
+    for i, t in enumerate(_as_list_of_tables(claims.get("gsu_ram", []), where)):
+        w = f"{where} [[claims.gsu_ram]] #{i}"
+        _table(t, w, {"name": str, "kind": str},
+               {"bytes": int, "at": int, "height": int, "colors": int,
+                "buffers": int, "snes_window": bool})
+        kind = t["kind"]
+        if kind not in GSU_RAM_KINDS:
+            raise SchemaError(f"{w}: kind must be one of {GSU_RAM_KINDS}")
+        if kind == "screen":
+            if "bytes" in t:
+                raise SchemaError(
+                    f"{w}: a screen's size is derived from height x colors x "
+                    f"buffers - do not declare bytes (a narrated size is a "
+                    f"second copy that can disagree)")
+            h, c = t.get("height"), t.get("colors")
+            if h not in GSU_SCREEN_HEIGHTS:
+                raise SchemaError(f"{w}: height must be one of "
+                                  f"{GSU_SCREEN_HEIGHTS} (SCMR HT1:HT0)")
+            if c not in GSU_SCREEN_COLORS:
+                raise SchemaError(f"{w}: colors must be one of "
+                                  f"{sorted(GSU_SCREEN_COLORS)} (SCMR MD)")
+            nb = t.get("buffers", 1)
+            if nb < 1:
+                raise SchemaError(f"{w}: buffers must be >= 1")
+            size = nb * 256 * h * GSU_SCREEN_COLORS[c] // 8
+        else:
+            for k in ("height", "colors", "buffers"):
+                if k in t:
+                    raise SchemaError(f"{w}: '{k}' applies to kind=screen only")
+            size = t.get("bytes", 0)
+            if size <= 0:
+                raise SchemaError(f"{w}: a data claim needs bytes > 0")
+        if "at" in t and t["at"] < 0:
+            raise SchemaError(f"{w}: at must be non-negative")
+        gsu_ram.append(GsuRamClaim(name=_name_ok(t["name"], w), kind=kind,
+                                   bytes=size, at=t.get("at"),
+                                   height=t.get("height", 0),
+                                   colors=t.get("colors", 0),
+                                   buffers=t.get("buffers", 1),
+                                   snes_window=t.get("snes_window", False)))
 
     cgram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("cgram", []), where)):
@@ -2178,14 +2267,15 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        blank_bytes_per_frame=blank_bpf,
                        blank_lines_per_frame=blank_lpf,
                        vblank_cpu_mc=vblank_cpu_mc,
-                       cart=cart, iram=tuple(iram), bwram=tuple(bwram))
+                       cart=cart, iram=tuple(iram), bwram=tuple(bwram),
+                       gsu_ram=tuple(gsu_ram))
 
     names = [c.name for group in (decl.vram, decl.dp, decl.wram, decl.sram,
                                   decl.cgram, decl.oam, decl.hdma,
                                   decl.dma_init, decl.rom, decl.reg,
                                   decl.spc, decl.screen, decl.blend,
                                   decl.video, decl.offset, decl.msu1,
-                                  decl.iram, decl.bwram)
+                                  decl.iram, decl.bwram, decl.gsu_ram)
              for c in group]
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:

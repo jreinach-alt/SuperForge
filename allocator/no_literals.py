@@ -316,6 +316,15 @@ def _allocated_hit(value: int, placements: list[dict]) -> str | None:
             if long_start <= value < long_end:
                 return (f"SRAM claim {p['sym']} "
                         f"[${long_start:06X}..${long_end:06X})")
+        elif cls == "gsu_ram":
+            # SuperFX Game Pak RAM: only the $70-long form is a finding. The
+            # bare 16-bit form is NOT checked (unlike sram): bitmaps make
+            # these claims tens of KB wide, so nearly every 16-bit data value
+            # — a DMA byte count, a loop bound — would "land" in one.
+            long_start, long_end = 0x700000 + start, 0x700000 + end
+            if long_start <= value < long_end:
+                return (f"GSU RAM claim {p['sym']} "
+                        f"[${long_start:06X}..${long_end:06X})")
         elif cls == "vram" and value >= 0x100 and value == start:
             # exact BASE match only: the smuggle that matters is loading a
             # claim's base as a VMADD target; interior words collide with

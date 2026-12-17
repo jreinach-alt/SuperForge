@@ -118,6 +118,8 @@ CLAIM_CLASSES = [
     ("offset_bands", "offset_bands"),
     # The SA-1 cart's memories (docs/sa1.md).
     ("iram", "iram"), ("bwram", "bwram"),
+    # SuperFX Game Pak RAM (docs/gsu.md) — program-wide, like sram.
+    ("gsu_ram", "gsu_ram"),
 ]
 
 BEGIN = "<!-- BEGIN GENERATED: %s -->"

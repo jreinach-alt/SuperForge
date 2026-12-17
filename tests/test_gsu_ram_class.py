@@ -1,0 +1,157 @@
+"""The `gsu_ram` claim class: SuperFX Game Pak RAM placement, refusals, header.
+
+What the class owns (docs/gsu.md):
+  * screens sized from geometry, every buffer on a 1 KB boundary (SCBR);
+  * `snes_window` claims inside the first 8 KB;
+  * the SuperFX header derivation ($FFD5 $20, $FFD6 $14, $FFBD size);
+  * refusal beside `sram`; the GSU I/O window granted only to GSU carts;
+  * no_literals: a hand-written $70xxxx literal inside a claim is a finding.
+"""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SUPERFORGE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SUPERFORGE / "allocator"))
+
+from allocate import (AllocationError, allocate, emit,  # noqa: E402
+                      gsu_header_bytes)
+from schemas import (SchemaError, StateDecl, load_feature,  # noqa: E402
+                     load_manifest, load_substrate)
+import no_literals  # noqa: E402
+
+SUB = load_substrate(SUPERFORGE / "allocator" / "substrate.toml")
+NO_STATE = StateDecl((), {})
+
+
+def feature(tmp_path, name, body=""):
+    d = tmp_path / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "feature.toml").write_text(f'name = "{name}"\nrole = "feature"\n{body}')
+    return load_feature(d / "feature.toml", SUB)
+
+
+def manifest(tmp_path, text):
+    p = tmp_path / "game.toml"
+    p.write_text(text)
+    return load_manifest(p)
+
+
+SCREEN = ('[[claims.gsu_ram]]\nname = "canvas"\nkind = "screen"\n'
+          'height = 128\ncolors = 16\nbuffers = 2\n')
+CODE = ('[[claims.gsu_ram]]\nname = "code"\nkind = "data"\nbytes = 3000\n'
+        'snes_window = true\n')
+
+
+def one(tmp_path, body, name="gs"):
+    f = feature(tmp_path, name, body)
+    man = manifest(tmp_path, f'[[scene]]\nid = "a"\nfeatures = ["{name}"]\n')
+    return allocate(SUB, {name: f}, NO_STATE, man)
+
+
+def test_screen_size_is_derived_and_buffers_are_kb_aligned(tmp_path):
+    alloc = one(tmp_path, CODE + SCREEN)
+    ps = {p.name: p for p in alloc.globals_map if p.cls == "gsu_ram"}
+    assert ps["canvas"].size == 2 * 256 * 128 * 4 // 8 == 32768
+    assert ps["canvas"].start % 1024 == 0
+    assert ps["code"].end <= 0x2000
+    assert ps["code"].end <= ps["canvas"].start or ps["canvas"].end <= ps["code"].start
+
+
+def test_emission_scbr_scmr_and_header(tmp_path):
+    alloc = one(tmp_path, CODE + SCREEN)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    canvas = next(p for p in alloc.globals_map if p.name == "canvas")
+    assert f"ES_G_CANVAS_SCBR0 = ${canvas.start // 1024:02X}" in ginc
+    assert f"ES_G_CANVAS_SCBR1 = ${(canvas.start + 16384) // 1024:02X}" in ginc
+    assert "ES_G_CANVAS_SCMR = $01" in ginc          # 16 colours, height 128
+    assert "ES_G_CANVAS_BUF_BYTES = 16384" in ginc
+    assert "ES_G_CANVAS_COL_TILES = 16" in ginc
+    assert "ES_G_CODE_LONG = $70" in ginc
+    assert "SF_HDR_CART_TYPE = $14" in ginc
+    assert "SF_HDR_MAP_MODE = $20" in ginc
+    # top of demand > 32 KB -> 64 KB chip, 2^6 KB
+    assert "SF_HDR_XRAM_SIZE = $06" in ginc
+
+
+@pytest.mark.parametrize("h,c,bits", [(128, 4, 0x00), (160, 16, 0x05),
+                                      (192, 256, 0x23)])
+def test_scmr_encoding(tmp_path, h, c, bits):
+    body = (f'[[claims.gsu_ram]]\nname = "s"\nkind = "screen"\n'
+            f'height = {h}\ncolors = {c}\n')
+    alloc = one(tmp_path, body)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert f"ES_G_S_SCMR = ${bits:02X}" in ginc
+
+
+def test_small_demand_derives_32k(tmp_path):
+    alloc = one(tmp_path, CODE)
+    assert gsu_header_bytes(alloc.globals_map, SUB)["xram_size"] == 5
+
+
+def test_no_gsu_claims_emits_nothing(tmp_path):
+    alloc = one(tmp_path, '[[claims.dp]]\nname = "x"\nbytes = 2\n')
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert "SF_HDR_XRAM_SIZE" not in ginc and "ES_G_" not in ginc
+    jmap = json.loads((tmp_path / "out" / "symbol_map.json").read_text())
+    assert [0x3000, 0x34FF] not in jmap["spaces"]["io_allowed"]
+
+
+def test_io_window_granted_only_with_a_claim(tmp_path):
+    alloc = one(tmp_path, CODE)
+    emit(alloc, tmp_path / "out")
+    jmap = json.loads((tmp_path / "out" / "symbol_map.json").read_text())
+    assert [0x3000, 0x34FF] in jmap["spaces"]["io_allowed"]
+
+
+def test_refuses_beside_sram(tmp_path):
+    with pytest.raises(AllocationError, match="sram"):
+        one(tmp_path, CODE + '[[claims.sram]]\nname = "sv"\nbytes = 64\n')
+
+
+def test_refuses_overflow(tmp_path):
+    big = ('[[claims.gsu_ram]]\nname = "s"\nkind = "screen"\n'
+           'height = 192\ncolors = 256\nbuffers = 2\n')   # 96 KB
+    with pytest.raises(AllocationError, match="does not fit"):
+        one(tmp_path, big)
+
+
+def test_refuses_window_overflow(tmp_path):
+    body = ('[[claims.gsu_ram]]\nname = "w"\nkind = "data"\nbytes = 9000\n'
+            'snes_window = true\n')
+    with pytest.raises(AllocationError, match="snes_window"):
+        one(tmp_path, body)
+
+
+def test_refuses_unaligned_pinned_screen(tmp_path):
+    body = SCREEN + 'at = 0x100\n'
+    with pytest.raises(AllocationError, match="boundary"):
+        one(tmp_path, body)
+
+
+@pytest.mark.parametrize("bad,match", [
+    ('kind = "screen"\nheight = 100\ncolors = 16\n', "height"),
+    ('kind = "screen"\nheight = 128\ncolors = 8\n', "colors"),
+    ('kind = "screen"\nheight = 128\ncolors = 16\nbytes = 4\n', "derived"),
+    ('kind = "data"\nbytes = 4\nheight = 128\n', "screen only"),
+    ('kind = "bitmap"\nbytes = 4\n', "kind"),
+])
+def test_schema_refusals(tmp_path, bad, match):
+    with pytest.raises(SchemaError, match=match):
+        feature(tmp_path, "gs", f'[[claims.gsu_ram]]\nname = "x"\n{bad}')
+
+
+def test_no_literals_flags_long_literal(tmp_path):
+    alloc = one(tmp_path, CODE)
+    emit(alloc, tmp_path / "out")
+    jmap = json.loads((tmp_path / "out" / "symbol_map.json").read_text())
+    p = next(x for x in jmap["globals"] if x["class"] == "gsu_ram")
+    hit = no_literals._allocated_hit(0x700000 + p["start"] + 4, jmap["globals"])
+    assert hit and "ES_G_CODE" in hit
+    # the bare 16-bit form is deliberately NOT a finding (see no_literals)
+    assert no_literals._allocated_hit(p["start"] + 0x200, jmap["globals"]) is None
