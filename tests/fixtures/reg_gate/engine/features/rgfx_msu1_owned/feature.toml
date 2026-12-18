@@ -1,7 +1,13 @@
-# reg-gate fixture (SILENT): the same kind of writes, by the declared owner.
+# reg-gate fixture (SILENT): the same kind of writes, and the data-port
+# reads, by the declared owner.
 name = "rgfx_msu1_owned"
 role = "fixture"
 
 [[claims.reg]]
 name = "rgfx_msu1_ports"
 registers = ["MSU1"]
+
+# The register name needs the program-wide occupant on the same feature
+# (load_feature; docs/104 §3).
+[[claims.msu1]]
+name = "rgfx_msu1_chip"

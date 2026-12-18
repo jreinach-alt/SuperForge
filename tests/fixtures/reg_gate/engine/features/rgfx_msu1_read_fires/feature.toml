@@ -1,0 +1,5 @@
+# reg-gate fixture (FIRES): READS of the MSU-1 data port from a feature that
+# does not own the `MSU1` register name. Every $2001 read advances the chip's
+# one data pointer (docs/104 §3; audit-1 M1).
+name = "rgfx_msu1_read_fires"
+role = "fixture"

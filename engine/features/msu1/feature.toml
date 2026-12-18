@@ -26,8 +26,10 @@ role = "feature"
 
 # THE CHIP. Presence-only, program-wide exclusive (allocator
 # check_msu1_exclusivity): one seek pointer, one playing track, both persist
-# across scenes. Declaring it is also what opens $2000-$2007 to this game's
-# no_literals pass (symbol_map io_allowed).
+# across scenes. Declaring it is also what lets this feature hold the `MSU1`
+# register name below (load_feature refuses the name without it). The window
+# itself is literal in every map's io_allowed; the name is what no_literals
+# checks for every write, every $2000/$2001 read and every $2001 DMA source.
 [[claims.msu1]]
 name = "msu1_chip"
 
@@ -60,7 +62,7 @@ bytes = 2                # the track last selected ($FFFF = none)
 # THE BUSY-POLL COUNT: status reads the last busy wait took (a blocking wait
 # counts every poll; the non-blocking VBlank check adds one per VBlank). On
 # hardware it is the measured wait; on Mesen2, whose busy bits never assert,
-# it is 1. The MSU1_BUSY_SIM build variant (docs/104 §6) reads it to fake
+# it is 1. The MSU1_BUSY_SIM build variant (docs/104 §4) reads it to fake
 # busy for the first N polls, which is how the wait itself is proven.
 [[claims.dp]]
 name = "msu_polls"
@@ -72,6 +74,20 @@ bytes = 2
 name = "msu_apolls"
 bytes = 2
 
+# ...and the polls the last BLOCKING data seek (msu1_seek's) took, kept apart
+# for the same reason: the VBlank loop re-seek reuses msu_polls, so a test
+# that reads msu_polls after the first loop cannot tell the two seeks apart.
+[[claims.dp]]
+name = "msu_spolls"
+bytes = 2
+
+# THE FAILURE REPORT: a sticky code (MSU1_FAIL_*, 0 = none) a game shows on
+# its status line, so one console run answers "why did it freeze". Set by
+# msu1_data_ready when one VBlank seek stays busy MSU1_READY_MAX polls.
+[[claims.dp]]
+name = "msu_fail"
+bytes = 2
+
 [init]
 zero = ["msu_on", "msu_vol", "msu_vtgt", "msu_vrate", "msu_polls",
-        "msu_apolls"]
+        "msu_apolls", "msu_spolls", "msu_fail"]

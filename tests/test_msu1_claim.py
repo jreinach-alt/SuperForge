@@ -8,7 +8,8 @@ emitted include — the allocator's own output regions:
     pointer and the playing track outlive a scene), refused across scenes
     exactly like the SPC class;
   * THE PORTS — $2000-$2007 are one register name, `MSU1`, owned through the
-    shipped claims.reg machinery, and a write to them is refused unless the writer
+    shipped claims.reg machinery (held only with the occupant), and a write, a
+    data-port read or a data-port DMA source is refused unless the writer
     owns `MSU1` (the window is literal in every map, like the joypad ports);
   * THE STREAM — a claims.hdma transfer with `source = "msu1_data"` gets the
     fixed-A-bus DMAP bit and its source symbols from the substrate, is
@@ -130,12 +131,63 @@ def test_io_allowed_has_the_ports_in_every_map(tmp_path):
     assert not _allows(jmap, 0x2008) and not _allows(jmap, 0x1FFF)
 
 
+PORTS = '[[claims.reg]]\nname = "ports"\nregisters = ["MSU1"]\n'
+
+
 def test_two_port_owners_refused(tmp_path):
-    a = feature(tmp_path, "msu", '[[claims.reg]]\nregisters = ["MSU1"]\n')
-    b = feature(tmp_path, "rogue", '[[claims.reg]]\nregisters = ["MSU1"]\n')
+    a = feature(tmp_path, "msu", PORTS + MSU)
+    b = feature(tmp_path, "rogue", PORTS + MSU)
     with pytest.raises(AllocationError) as e:
         compose(tmp_path, [a, b], [("s", ["msu", "rogue"])])
-    assert "MSU1" in str(e.value)
+    assert "MSU-1 occupancy contention" in str(e.value)
+
+
+def test_the_port_name_requires_the_occupant(tmp_path):
+    """audit-1 M2: owning the `MSU1` register name is owning the chip, so a
+    claims.reg naming it without [[claims.msu1]] on the same feature is
+    refused at load."""
+    with pytest.raises(SchemaError) as e:
+        feature(tmp_path, "rogue", PORTS)
+    msg = str(e.value)
+    assert "'ports'" in msg and "MSU1" in msg and "[[claims.msu1]]" in msg
+
+
+@pytest.mark.parametrize("occupant_in_globals", [False, True])
+def test_audit_cross_scene_port_probe_now_refused(tmp_path,
+                                                  occupant_in_globals):
+    """The audit's probe (audit-1 §5 M2): two features each holding only
+    the `MSU1` register name, in DIFFERENT scenes. Each scene's reg
+    intersection passes it; before the fix it was ACCEPTED with no occupant
+    (msu1_owner=None), and with an occupant in globals it was refused only
+    by the per-scene reg check. It is now refused at the declaration."""
+    a_body = PORTS + (MSU if occupant_in_globals else "")
+    with pytest.raises(SchemaError) as e:
+        a = feature(tmp_path, "a", a_body)
+        b = feature(tmp_path, "b", PORTS)
+        compose(tmp_path, [a, b],
+                [("s1", [] if occupant_in_globals else ["a"]), ("s2", ["b"])],
+                globals_=["a"] if occupant_in_globals else ())
+    assert "[[claims.msu1]]" in str(e.value)
+
+
+def test_the_port_name_is_program_wide_in_the_allocator(tmp_path):
+    """The same rule at the PROGRAM level, for a decl that did not come
+    through load_feature: a reg-only `MSU1` holder in any scene is refused
+    by check_msu1_exclusivity, and two full holders in different scenes are
+    one-occupant contention, not two per-scene verdicts."""
+    import dataclasses
+    full = feature(tmp_path, "full", PORTS + MSU)
+    bare = dataclasses.replace(feature(tmp_path, "bare"), reg=full.reg)
+    with pytest.raises(AllocationError) as e:
+        compose(tmp_path, [full, bare], [("s1", ["full"]), ("s2", ["bare"])])
+    assert "bare (scene 's2')" in str(e.value)
+    assert "PROGRAM-wide" in str(e.value)
+    other = feature(tmp_path, "other", PORTS + MSU)
+    with pytest.raises(AllocationError) as e:
+        compose(tmp_path, [full, other], [("s1", ["full"]), ("s2", ["other"])])
+    msg = str(e.value)
+    assert "MSU-1 occupancy contention" in msg
+    assert "scene 's1'" in msg and "scene 's2'" in msg
 
 
 # -- the stream -------------------------------------------------------------------

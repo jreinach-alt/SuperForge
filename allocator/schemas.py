@@ -109,8 +109,12 @@ class Substrate:
     rom_code_windows: int = 1           # windows reserved for linker CODE/RODATA
     vblank_arm_cost_bytes: int | None = None # None until measured (the multi-queue probe)
     # The MSU-1 cartridge port window (docs/104). CART I/O, not silicon: the
-    # ports exist only on a cart that carries the chip, so the allocator
-    # opens them to a composition only when it declares an msu1 occupant.
+    # ports exist only on a cart that carries the chip. The window is literal
+    # in EVERY map's io_allowed (each rail lints every feature file against
+    # its own map); what limits it is OWNERSHIP — writes, $2000/$2001 reads
+    # and $2001 DMA sources need the `MSU1` register name, which in turn
+    # needs the program-wide [[claims.msu1]] occupant (no_literals,
+    # load_feature, check_msu1_exclusivity).
     msu1_ports: tuple[int, int] = (0x2000, 0x2007)
     msu1_data_port: int = 0x2001        # the sequential data-read port
 
@@ -1187,11 +1191,15 @@ class MsuClaim:
     each other — a per-scene reg intersection would pass exactly that
     composition. check_msu1_exclusivity refuses >1 holder across the game.
 
-    What the claim also buys: the port window $2000-$2007 is opened to the
-    composition's no_literals pass ONLY when an occupant exists (`io_allowed`
-    in the symbol map), and a claims.hdma `source = "msu1_data"` transfer is
-    refused without one. The data file's interior (its layout, its size) is
-    the occupant's own format, the TAD precedent: not modelled here.
+    What the claim also buys: the right to hold the `MSU1` register name
+    (load_feature refuses a claims.reg naming `MSU1` without this claim on
+    the same feature, so the register name is program-wide like the
+    occupant), and through it the right to write the port window, read the
+    data port and name it as a DMA source (no_literals polices all three by
+    that ownership; the window itself is in every map's io_allowed). A
+    claims.hdma `source = "msu1_data"` transfer is refused in a game without
+    an occupant. The data file's interior (its layout, its size) is the
+    occupant's own format, the TAD precedent: not modelled here.
     """
     name: str
 
@@ -1884,6 +1892,22 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             f"{where}: {len(msu1)} [[claims.msu1]] entries — a feature "
             f"declares the MSU-1 occupancy ONCE; it is presence-only "
             f"exclusive ownership of the whole chip.")
+    # The `MSU1` register name is the chip's PORTS; [[claims.msu1]] is the
+    # chip. A per-scene reg claim on the ports without the program-wide
+    # occupant would let two features in different scenes both write the
+    # window (each scene's reg intersection passes), and let a game with no
+    # occupant at all write it — the cross-scene corruption
+    # check_msu1_exclusivity exists to stop. So owning the name requires
+    # owning the chip, on the same feature (docs/104 §3).
+    msu_regs = [c.name for c in reg if "MSU1" in c.registers]
+    if msu_regs and not msu1:
+        raise SchemaError(
+            f"{where}: [[claims.reg]] '{msu_regs[0]}' names the `MSU1` "
+            f"register block but this feature does not declare the MSU-1 "
+            f"occupant ([[claims.msu1]]). The ports belong to the chip's one "
+            f"program-wide occupant (one seek pointer, one playing track, "
+            f"both persist across scenes); compose the `msu1` feature and "
+            f"call it rather than writing the window (docs/104 §3).")
 
     rom = []
     for i, t in enumerate(_as_list_of_tables(claims.get("rom", []), where)):

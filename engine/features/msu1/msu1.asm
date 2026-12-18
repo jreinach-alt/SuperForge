@@ -40,10 +40,27 @@ MSU1_CTL_LOOP      = 3              ; b0 play + b1 repeat
 
 MSU1_VOL_FULL      = 255
 
-; The bounded busy wait: MSU1_WAIT_OUTER x 65536 polls. One poll is ~16 CPU
-; cycles, so the bound is ~2 s at 3.58 MHz — far past a cart's documented
-; track-open time, short enough that a dead chip cannot hang the boot.
+; The bounded busy wait: MSU1_WAIT_OUTER x 65536 polls. One poll is ~19 CPU
+; cycles (inc dp, lda abs, bit dp, beq, dex, bne), so the bound is ~3 s —
+; far past a cart's documented track-open time, short enough that a dead chip
+; cannot hang the boot.
 MSU1_WAIT_OUTER    = 8
+
+; The bound on the NON-blocking poll (msu1_data_ready, once per VBlank): this
+; many polls of one seek still answering busy records MSU1_FAIL_SEEK in
+; ES_MSU_FAIL — 120 VBlanks = 2 s NTSC, against an SD seek of a few ms. The
+; poll keeps answering busy (the caller holds its last frame, which is safe);
+; what the bound adds is a REPORT, so a console run that freezes says why.
+; ES_MSU_POLLS counts in its low byte, so the bound must stay below 256. The
+; BUSY_SIM twin lowers it (-D MSU1_READY_MAX) to prove the report fires.
+.ifndef MSU1_READY_MAX
+MSU1_READY_MAX     = 120
+.endif
+.assert MSU1_READY_MAX > 1 && MSU1_READY_MAX < 256, error, "MSU1_READY_MAX: 2..255 (poll 1 may share the flip VBlank)"
+
+; ES_MSU_FAIL codes (sticky; 0 = none). A game shows them on its status line.
+MSU1_FAIL_NONE     = 0
+MSU1_FAIL_SEEK     = 1              ; a VBlank seek stayed busy MSU1_READY_MAX polls
 
 ; --- MSU1_STATUS: A8 = the status byte, one poll counted -----------------------
 ; WIDTH-RISK: entry A8 (asserted at every expansion), exit A8. Clobbers N, Z,
@@ -88,6 +105,8 @@ msu1_init:
     stz z:ES_MSU_VRATE
     stz z:ES_MSU_POLLS
     stz z:ES_MSU_APOLLS
+    stz z:ES_MSU_SPOLLS
+    stz z:ES_MSU_FAIL                ; no failure reported yet
     lda #$FFFF
     sta z:ES_MSU_TRK
     lda #MSU1_VOL_FULL
@@ -132,6 +151,13 @@ msu1_wait:
     SF_ASSERT_WIDTH 8, 16, "msu1_wait"
     sta z:ES_MSU_POLLS + 1          ; park the mask in the count's HIGH byte...
     stz z:ES_MSU_POLLS              ; ...and start the count at 0
+    ; One DISCARDED status read before the loop. Hardware insurance (audit-1
+    ; FXPak note): if a cart raises the busy bit a few cycles AFTER the
+    ; $2003/$2005 write that starts the work, the first poll could read
+    ; not-busy and, for a track, a stale missing bit. A8, so it can only
+    ; touch $2000 (an A16 read would also read $2001 and step the data
+    ; pointer). Not MSU1_STATUS: it is not a poll, so it is not counted.
+    lda a:$2000
     ldy #MSU1_WAIT_OUTER
 @outer:
     .a8
@@ -189,7 +215,7 @@ msu1_play:
     lda z:ES_MSU_POLLS
     sta z:ES_MSU_APOLLS             ; the audio wait's own count (low byte;
     stz z:ES_MSU_APOLLS + 1         ;   msu1_wait bounds it far below 256 in
-    pla                             ;   the sim — docs/104 §6)
+    pla                             ;   the sim — docs/104 §4)
     bcs @fail
     bit #MSU1_ST_MISSING            ; checked only once the load is done
     bne @fail
@@ -306,7 +332,7 @@ msu1_fade:
 ;             $2006 when it moved; the fade disarms itself on arrival
 ;   clobbers: A, N, Z, C
 ;   assumes:  one call per frame. A fade's length is FRAMES, not seconds: on
-;             a 50 Hz console it runs 20% longer (docs/104 §4, disclosed)
+;             a 50 Hz console it runs 20% longer (docs/104 §10, disclosed)
 ;   tail:     rts
 msu1_tick:
     .a16
@@ -366,6 +392,14 @@ msu1_seek_start:
     stz z:ES_MSU_POLLS
     stx a:$2000                     ; A16 store: $2000 then $2001 (bits 0-15)
     sty a:$2002                     ; $2002, then the COMMITTING $2003
+    ; The same discarded status read as msu1_wait's, for the NON-blocking
+    ; path: a VBlank streamer may call msu1_data_ready in the very VBlank it
+    ; seeks in. A8 — an A16 read here would read $2001 too.
+    sep #$20
+    .a8
+    lda a:$2000
+    rep #$20
+    .a16
     rts
 
 ; --- msu1_data_ready: one non-blocking poll of DATA BUSY ----------------------
@@ -373,7 +407,9 @@ msu1_seek_start:
 ;   entry:    A8 I16 DB=0
 ;   exit:     A8 I16
 ;   out:      Z set = ready (data busy clear); Z clear = still busy. One poll
-;             counted in ES_MSU_POLLS
+;             counted in ES_MSU_POLLS. MSU1_READY_MAX busy polls of one seek
+;             set ES_MSU_FAIL = MSU1_FAIL_SEEK (sticky): the answer stays
+;             busy, the failure is REPORTED
 ;   clobbers: A, N, Z, C
 ;   assumes:  a VBlank streamer calls it once per VBlank after a seek and
 ;             skips its transfer while it answers busy
@@ -384,6 +420,17 @@ msu1_data_ready:
     SF_ASSERT_WIDTH 8, 16, "msu1_data_ready"
     MSU1_STATUS
     and #MSU1_ST_DATA_BUSY
+    beq @ready
+    lda z:ES_MSU_POLLS              ; this seek's polls so far (low byte)
+    cmp #MSU1_READY_MAX
+    bcc @busy
+    lda #MSU1_FAIL_SEEK
+    sta z:ES_MSU_FAIL               ; low byte; the high byte is init-zero
+@busy:
+    .a8
+    lda #MSU1_ST_DATA_BUSY          ; Z clear: still busy
+@ready:
+    .a8
     rts
 
 ; --- msu1_seek: point the data port and wait until it is readable -------------
@@ -392,7 +439,8 @@ msu1_data_ready:
 ;   exit:     A16 I16
 ;   in:       X = offset bits 0-15, Y = offset bits 16-31
 ;   out:      C = 0: the data port reads from the offset. C = 1: no chip, or
-;             the chip timed out
+;             the chip timed out. ES_MSU_SPOLLS = the polls the wait took
+;             (kept apart from ES_MSU_POLLS, which a VBlank re-seek reuses)
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  main thread, no VBlank streamer running
 ;   tail:     rts
@@ -409,6 +457,11 @@ msu1_seek:
     .a8
     lda #MSU1_ST_DATA_BUSY
     jsr msu1_wait
+    php                             ; C = the verdict
+    lda z:ES_MSU_POLLS
+    sta z:ES_MSU_SPOLLS             ; this blocking seek's own count (low
+    stz z:ES_MSU_SPOLLS + 1         ;   byte: msu1_wait bounds the sim's)
+    plp
     rep #$20
     .a16
     rts

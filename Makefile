@@ -512,9 +512,13 @@ msu1_demo: $(BUILD)/msu1_demo.sfc
 # runs it to prove each wait waits (docs/104 §6). A test variant, not a ship
 # artifact: it differs from msu1_demo.sfc only inside the MSU1_STATUS macro.
 MSD_BUSY_N := 5
+# ...and the VBlank seek bound lowered below BUSY_N + 1, so the loop re-seek
+# trips the failure report (ES_MSU_FAIL + the status line) while still
+# completing — the real build keeps msu1.asm's 120.
+MSD_READY_MAX := 3
 $(BUILD)/msu1_demo_busysim.sfc: $(BUILD)/msu1_demo.sfc
 	$(CA65) $(MSD_INC) --bin-include-dir $(BUILD)/assets \
-		-D MSU1_BUSY_SIM=$(MSD_BUSY_N) \
+		-D MSU1_BUSY_SIM=$(MSD_BUSY_N) -D MSU1_READY_MAX=$(MSD_READY_MAX) \
 		-o $(BUILD)/msu1_demo_busysim.o $(MSD)/main.asm
 	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/msu1_demo_busysim.o \
 		$(BUILD)/msd_tad_wrapper.o $(BUILD)/msd_tad_data.o

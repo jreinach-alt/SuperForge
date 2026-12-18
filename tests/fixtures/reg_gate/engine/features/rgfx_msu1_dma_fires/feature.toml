@@ -1,0 +1,6 @@
+# reg-gate fixture (FIRES): a DMA whose A-bus SOURCE is the MSU-1 data port,
+# from a feature that neither owns the `MSU1` name nor declares a
+# `source = "msu1_data"` transfer (docs/104 §3; audit-1 M1). The channel
+# claim itself is not the subject, so it is not declared here.
+name = "rgfx_msu1_dma_fires"
+role = "fixture"

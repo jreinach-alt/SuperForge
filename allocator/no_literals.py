@@ -1846,7 +1846,7 @@ def _store_port(dest: str, aliases: dict[str, int]) -> int | None:
 # The bank-0 io windows this tool polices: the PPU/APU B-bus window, the CPU
 # register window, and the MSU-1 cart window (docs/104 §3 — `MSU1` is the
 # only footprint name there, so an undeclared write to it is refused like
-# any other port write).
+# any other port write; its data-port READS are scan_msu1_reads').
 IO_POLICED = ((0x2000, 0x2007), (0x2100, 0x21FF), (0x4200, 0x43FF))
 
 
@@ -2295,6 +2295,214 @@ def scan_reg_ownership(path: Path, lines: list[str],
             # violation, it is a failed attempt to excuse this one.
             findings.append(Finding(path, i, "reg",
                                     msg + _malformed_override_note(lines, idx)))
+    return findings
+
+
+# --- the MSU-1 data-port READ gate (docs/104 §3, audit-1 M1) ----------------
+#
+# The write pass above polices WRITES to $2000-$2007 by `MSU1` ownership. A
+# READ of the data port is not a query: every $2001 read advances the chip's
+# ONE sequential data pointer, so a feature that reads it steals bytes from
+# whoever positioned the stream (a video frame shears, a level loads garbage).
+# And the window is in EVERY map's io_allowed (each rail lints every feature
+# file against its own map), so the ADDRESS rule passes the literal; before
+# this pass a `lda a:$2001` in any feature of any rail was silent.
+#
+# What is policed, in a file that does not own the `MSU1` register name
+# (which load_feature only grants to the program-wide [[claims.msu1]]
+# occupant):
+#
+#   READS   any non-write instruction whose operand resolves (literal, long
+#           bank-0 form, file-local alias, folded `+` offset, index stripped)
+#           to $2000 or $2001. $2000 is included because a 16-bit read there
+#           reads $2001 as its high byte, and an indexed read based there
+#           reaches it — this single-file walk tracks neither A width nor X.
+#           An operand based in the window whose offset will not fold is
+#           refused too (fail closed, the write pass's rule). The status port
+#           read 8-bit is harmless, but a non-owner has no reason to poll the
+#           occupant's busy bits itself: it calls the occupant's query.
+#           $2002-$2007 (the ID string) stay open: reading them moves nothing.
+#   DMA     an immediate or an equate whose literal is $2001 (any system-bank
+#   SOURCE  long form too) — the A-bus source a DMA/HDMA register file is
+#           loaded with — and an immediate naming an emitted port-source
+#           symbol (ES_[HD]_<CLAIM>_SRC / _SRC_BANK) that is not one of this
+#           FEATURE's own `source = "msu1_data"` claims. A declared port-
+#           source transfer is the allocator's (check_msu1_exclusivity); the
+#           symbol is how a site borrows someone else's.
+#
+# The refusal NAMES THE OWNER: the map's program-wide msu1_owner and, for a
+# feature file, every sibling feature holding the `MSU1` name.
+#
+# Override: `; REG-LINT: ok $2001 — <reason>` (or `$2000`) within 3 lines,
+# PORT-SCOPED by construction — the port token is required, so one excuse
+# cannot carry an unrelated site. A bare form excuses nothing.
+#
+# STATED LIMITS (the tool-wide single-file class): indirect operands; reads
+# under a RELOCATED direct page; a source assembled from two byte-wide
+# immediates (`lda #$01 / sta REGS+2 / lda #$20 / sta REGS+3`); a DMA that
+# steps INTO $2001 from a lower non-fixed source; data directives
+# (`.word $2001` in a table); `.define`; cross-file equates.
+
+MSU_READ_PORTS = (0x2000, 0x2001)
+MSU_DATA_PORT = 0x2001
+MSU_WINDOW = (0x2000, 0x2007)
+SRC_SYM_RE = re.compile(r"(?<!\w)ES_[HD]_(?P<claim>\w+?)_SRC(?:_BANK)?(?!\w)")
+
+
+def _is_msu_data_value(v: int) -> bool:
+    """$2001 in bank 0 or any system bank ($00-$3F/$80-$BF) the chip
+    answers in."""
+    bank = v >> 16
+    return (v & 0xFFFF) == MSU_DATA_PORT and (bank <= 0x3F or
+                                              0x80 <= bank <= 0xBF)
+
+
+def _msu_read_reach(rest: str, aliases: dict[str, int]) -> int | None:
+    """The MSU port a READ operand reaches when it could touch $2001, or
+    None. `_store_port`'s resolution shape; the window-based unfoldable form
+    is decided here because `_store_port` reports it as UNRESOLVED_PORT
+    without its base."""
+    d = INDEX_SUFFIX_RE.sub("", rest.strip()).strip()
+    if not d or d[0] in "#([":
+        return None
+    m = BASE_TERM_RE.match(d)
+    if not m:
+        return None
+    tok, tail = m.group("base"), m.group("tail")
+    if re.fullmatch(NUM, tok):
+        base = _lit_value(tok)[0]
+        if (base >> 16) != 0:
+            return None             # other banks: the ADDRESS rule's
+        base &= 0xFFFF
+    elif tok in aliases:
+        base = aliases[tok]
+        if base == UNRESOLVED_PORT:
+            return None             # base lost in the alias: a stated limit
+    else:
+        return None
+    off = _fold_offset(tail)
+    if off is None:
+        return base if MSU_WINDOW[0] <= base <= MSU_WINDOW[1] else None
+    eff = (base + off) & 0xFFFF
+    return eff if eff in MSU_READ_PORTS else None
+
+
+def _msu_owner_desc(path: Path, raw_map: dict | None) -> str:
+    """Who owns the port, for the refusal: the map's occupant, then any
+    sibling feature holding the `MSU1` name."""
+    owners = []
+    mo = (raw_map or {}).get("msu1_owner")
+    if mo:
+        owners.append(f"{mo['feature']} (the program's MSU-1 occupant, "
+                      f"claim '{mo['claim']}')")
+    parts = path.parts
+    if len(parts) >= 4 and parts[-4:-2] == ("engine", "features"):
+        for o in _feature_port_owners(path, MSU_DATA_PORT):
+            if not any(o.split(" ")[0] == x.split(" ")[0] for x in owners):
+                owners.append(o)
+    if not owners:
+        return ("nobody — this game declares no MSU-1 occupant (the `msu1` "
+                "feature holds [[claims.msu1]] and the `MSU1` register name)")
+    return ", ".join(owners)
+
+
+def _own_source_claims(path: Path) -> set[str]:
+    """This FEATURE's own port-source claim names (upper-cased, as they
+    appear in the emitted ES_[HD]_<CLAIM>_SRC symbols)."""
+    parts = path.parts
+    if not (len(parts) >= 4 and parts[-4:-2] == ("engine", "features")):
+        return set()
+    import schemas
+    try:
+        d = schemas.load_feature(path.parent / "feature.toml", _substrate())
+    except Exception:               # the reg pass already reports a bad toml
+        return set()
+    return {c.name.upper() for c in d.hdma if c.source}
+
+
+def scan_msu1_reads(path: Path, lines: list[str],
+                    ctx: "RegContext | Finding | None",
+                    raw_map: dict | None) -> list[Finding]:
+    """See the block comment above."""
+    if ctx is None or isinstance(ctx, Finding):
+        return []                   # the reg pass reports the context error
+    if MSU_DATA_PORT in ctx.declared or MSU_DATA_PORT in ctx.covered:
+        return []                   # the `MSU1` owner (= the occupant)
+    aliases = _port_aliases(lines)
+    ok_re, bare_re = _override_res("REG-LINT")
+    own_src = None
+    sites: list[tuple[int, int, str]] = []      # (line1, port, what)
+    for i, raw in enumerate(lines, start=1):
+        line = _strip(raw)
+        if not line.strip() or DIRECTIVE_RE.match(line):
+            continue
+        am = ASSIGN_RE.match(line)
+        if am and not LABEL_RE.match(line):
+            for nm in re.finditer(NUM, am.group("rest")):
+                if _is_msu_data_value(_lit_value(nm.group(0))[0]):
+                    sites.append((i, MSU_DATA_PORT,
+                                  f"equate names the MSU-1 data port "
+                                  f"({nm.group(0)})"))
+                    break
+            continue
+        mi = MNEMONIC_RE.match(LABEL_RE.sub("", line))
+        if not mi or not mi.group("rest"):
+            continue
+        mn, rest = mi.group("mn").lower(), mi.group("rest").strip()
+        if rest.startswith("#"):
+            expr = rest[1:]
+            hit = None
+            for nm in re.finditer(NUM, expr):
+                if _is_msu_data_value(_lit_value(nm.group(0))[0]):
+                    hit = f"immediate {nm.group(0)} is the MSU-1 data port"
+            for sym in re.findall(r"[A-Za-z_@]\w*", expr):
+                if aliases.get(sym) == MSU_DATA_PORT:
+                    hit = f"immediate {sym} resolves to the MSU-1 data port"
+            for sm in SRC_SYM_RE.finditer(expr):
+                if own_src is None:
+                    own_src = _own_source_claims(path)
+                if sm.group("claim").upper() not in own_src:
+                    hit = (f"immediate {sm.group(0)} is another claim's "
+                           f"MSU-1 data-port DMA source")
+            if hit:
+                sites.append((i, MSU_DATA_PORT,
+                              hit + " — an A-bus DMA/HDMA source that "
+                                    "streams the chip's data pointer"))
+            continue
+        if mn in REG_WRITE_MN:
+            continue                # the write pass owns writes
+        port = _msu_read_reach(rest, aliases)
+        if port is not None:
+            sites.append((i, port,
+                          f"read of ${port:04X} (`{mn} {rest}`)"
+                          + (" — a 16-bit or indexed read here reaches "
+                             "$2001" if port != MSU_DATA_PORT else "")))
+    findings = []
+    owner = None
+    for i, port, what in sites:
+        idx = i - 1
+        excused, bare = False, 0
+        for j in range(max(0, idx - 3), min(len(lines), idx + 4)):
+            om = ok_re.search(lines[j])
+            if om and om.group("port") and int(om.group("port"), 16) == port:
+                excused = True
+            elif bare_re.search(lines[j]):
+                bare = j + 1
+        if excused:
+            continue
+        if owner is None:
+            owner = _msu_owner_desc(path, raw_map)
+        msg = (f"{what}. Every $2001 read advances the MSU-1's ONE data "
+               f"pointer, so only the owner of the `MSU1` register name may "
+               f"read the data port or stream it; {ctx.label} does not hold "
+               f"it. Owner: {owner}. Call the owner's routines, or declare a "
+               f"VBlank transfer with `source = \"msu1_data\"` in a game that "
+               f"composes the occupant (docs/104 §3)")
+        if bare:
+            msg += (f" [a bare `; REG-LINT: ok` at line {bare} excuses "
+                    f"nothing: name the port and state why — "
+                    f"`; REG-LINT: ok ${port:04X} — <reason>`]")
+        findings.append(Finding(path, i, "reg", msg))
     return findings
 
 
@@ -3221,8 +3429,11 @@ def scan_file(path: Path, io, placements, raw_map: dict | None = None,
     findings += scan_chunk_count_narration(path, lines)
     findings += scan_blanket_rom_template(path, lines)
     if raw_map is not None:
-        findings += scan_reg_ownership(path, lines, reg_context(path, raw_map),
+        ctx = reg_context(path, raw_map)
+        findings += scan_reg_ownership(path, lines, ctx,
                                        stats, dp_syms=_map_dp_syms(raw_map))
+        # docs/104 §3: the MSU-1 data port's READ side, by the same ownership
+        findings += scan_msu1_reads(path, lines, ctx, raw_map)
         # item 5: independent of the write-site pass, and deliberately so —
         # it asks about the DECLARATION, not about any one write, so it must
         # not be gated on a context resolving or on a site firing.

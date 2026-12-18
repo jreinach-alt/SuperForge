@@ -32,6 +32,7 @@ enter:
     .a16
     .i16
     stz z:US_HALF
+    stz z:US_FAIL_SHOWN
     ; ---- CGRAM: backdrop black + the text palette --------------------------
     sep #$20
     .a8
@@ -154,6 +155,31 @@ tick:
     .a16
     jmp msu1_tick
 
+; --- status_nmi: a stream failure onto the status line, in VBlank ----------------
+; In/out: A8/I16, DB=0 (sm_nmi_hook's contract). Clobbers A/X/Y and the text
+; pointer ES_TXT_PTR — main-thread text runs only in enter, under the NMI mask.
+; Prints ONCE per new ES_MSU_FAIL code (msu1: sticky, 0 = none). VBlank has
+; room: the code is set in a VBlank whose stream poll answered busy, so the
+; video moved no bytes in it. One console run then says why a video froze.
+; WIDTH-RISK: entry A8 (hook contract); A16 around text_puts, which needs it;
+; exits A8. I width untouched.
+status_nmi:
+    .a8
+    .i16
+    lda z:ES_MSU_FAIL
+    cmp z:US_FAIL_SHOWN
+    bne :+
+    rts
+:   sta z:US_FAIL_SHOWN
+    rep #$20
+    .a16
+    lda #TXT_ATTR
+    sta z:ES_TXT_TMP
+    MSD_PRINT s_v_seekfail, MSD_ROW_VIDEO   ; MSU1_FAIL_SEEK: the one code
+    sep #$20
+    .a8
+    rts
+
 ; --- data ---------------------------------------------------------------------
 msd_text_pal:                       ; BG3 palette 7: transparent, -, -, white
     .word $0000, $2952, $56B5, $7FFF
@@ -163,6 +189,7 @@ s_a_nochip:  .byte "AUDIO  NO MSU-1: SPC SONG", 0
 s_a_notrack: .byte "AUDIO  NO TRACK 1: SPC SONG", 0
 s_v_on:      .byte "VIDEO  MSU-1 STREAM, 20 FPS", 0
 s_v_none:    .byte "VIDEO  NO STREAM", 0
+s_v_seekfail: .byte "VIDEO  E1 LOOP SEEK TIMEOUT ", 0   ; covers s_v_on
 s_keys:      .byte "A FADE OUT/IN   X HALF VOLUME", 0
 
 .endscope

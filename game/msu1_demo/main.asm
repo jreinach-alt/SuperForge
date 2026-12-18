@@ -3,8 +3,9 @@
 ; =============================================================================
 ; NOTHING HERE IS HAND-PLACED: every RAM/VRAM/CGRAM address and channel comes
 ; from the allocator's emitted includes; hardware I/O ports are the only
-; literals (no_literals-gated) — and the MSU-1's $2000-$2007 are legal ONLY
-; because this game composes the `msu1` occupant (symbol_map io_allowed).
+; literals (no_literals-gated). The MSU-1's $2000-$2007 are literal in every
+; map, but only the `msu1` feature, the program's occupant, owns them: this
+; file touches the chip only through msu1's routines (docs/104 §3).
 ;
 ; THE FILES BESIDE THE ROM (tools/gen_msu1.py, `make msu1-content`):
 ;   msu1_demo.msu    the data file: the video stream (docs/104 §5)
@@ -72,11 +73,15 @@ font_bin:
 
 ; --- sm_nmi_hook: per-frame VBlank work -----------------------------------------
 ; In: A8/I16, DB=0 (from sm_nmi_core). May clobber A/X/Y.
-; ONE writer: the video stream (it programs its own VMADD/VMAIN/CGADD).
+; Two writers, in order: the video stream (it programs its own
+; VMADD/VMAIN/CGADD), then the status line's failure report (text_puts
+; programs its own VMAIN/VMADD), which writes only in a VBlank the stream
+; moved no bytes in.
 sm_nmi_hook:
     .a8
     .i16
     jsr play::mfv_nmi
+    jsr play::status_nmi
     rts
 
 sm_enter_tab:   .word play::enter

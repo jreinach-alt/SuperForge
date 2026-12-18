@@ -6,3 +6,4 @@ audio_src = "u16@dp"     # where the music comes from, decided at boot:
 
 [scene.play]
 half = "u16@dp"          # non-zero = the X half-volume toggle is on
+fail_shown = "u16@dp"    # the ES_MSU_FAIL code the status line shows (0 = none)

@@ -69,6 +69,8 @@ TEXT_MAP = _sym("ES_V_TEXT_MAP")["start"]
 PAL = _sym("ES_C_FMV_PAL")["start"]
 POLLS = _sym("ES_MSU_POLLS", None)["start"]
 APOLLS = _sym("ES_MSU_APOLLS", None)["start"]
+SPOLLS = _sym("ES_MSU_SPOLLS", None)["start"]
+FAIL = _sym("ES_MSU_FAIL", None)["start"]
 
 # The rail's vocabulary (game/msu1_demo/msd.inc + the format), written out so
 # the assertions are not a function of the source they test.
@@ -187,16 +189,45 @@ def test_without_a_stream_bg1_is_blank(pack):
 # =============================================================================
 # the video
 # =============================================================================
-def _walk(m, recs, steps):
-    """Step one frame at a time; at each, the shown frame (from CGRAM) and
-    whether a VRAM buffer holds exactly that frame's record."""
-    seq = []
-    for _ in range(steps):
-        m.advance(1)
+def _window_diff(m, shot, want):
+    """Pixels of the screenshot's 224x128 window that differ from `want`."""
+    from PIL import Image
+    m.take_screenshot(str(shot))
+    img = Image.open(shot).convert("RGB")
+    assert img.size == (256, 239)
+    top = SHOT_TOP + ROW0 * 8
+    gb = img.crop((16, top, 16 + g.WIDTH, top + g.HEIGHT)).tobytes()
+    return sum(1 for i, w in enumerate(want) if tuple(gb[3 * i:3 * i + 3]) != w)
+
+
+def _walk(m, recs, steps, tmp_path):
+    """Step one frame at a time; at each, the shown frame (from CGRAM), that
+    a VRAM buffer holds exactly that frame's record, and that the DISPLAYED
+    picture is that frame's.
+
+    The last check is what ties the record to the buffer BG1SC/BG12NBA
+    actually select (audit-1 L2): the two VRAM buffers hold different
+    frames, so "some buffer holds frame k" passes a wrong-buffer flip, while
+    the screenshot is the PPU's own composite of the selected buffer under
+    the palettes in CGRAM. (BG1SC/BG12NBA are write-only and the harness
+    exposes no PPU register state, so the composite is the readable truth.)
+    The expected picture is rebuilt from the FILE's bytes (_render).
+
+    The capture IS the step: Machine.take_screenshot spends one emulated
+    frame and holds the pixels of the frame current when it was called, so
+    the reads come first and the capture moves the machine on by one."""
+    seq, want = [], {}
+    for step in range(steps):
         k = _shown(m, recs)
         assert k is not None, "CGRAM holds no file frame's palettes"
         whole = any(_buffer(m, b) == (recs[k][0], recs[k][1]) for b in (0, 1))
         assert whole, f"frame {k} is on screen but no buffer holds its record"
+        if k not in want:
+            want[k] = _render(recs[k])
+        diff = _window_diff(m, tmp_path / f"w{step}.png", want[k])
+        assert diff == 0, (f"step {step}: CGRAM holds frame {k} but the "
+                           f"displayed window differs in {diff} pixels — the "
+                           f"flip shows the wrong buffer")
         seq.append(k)
     return seq
 
@@ -211,10 +242,10 @@ def _runs(seq):
     return out
 
 
-def test_every_shown_frame_is_whole_in_vram_in_order_at_20fps(pack):
+def test_every_shown_frame_is_whole_in_vram_in_order_at_20fps(pack, tmp_path):
     dirs, recs = pack
     m = Machine(str(dirs["full"])).advance(BOOT)
-    seq = _walk(m, recs, 3 * N_FRAMES * 2 + 6)
+    seq = _walk(m, recs, 3 * N_FRAMES * 2 + 6, tmp_path)
     runs = _runs(seq)
     inner = runs[1:-1]                       # the ends are cut by the window
     assert len(inner) >= N_FRAMES + 2
@@ -276,16 +307,37 @@ def test_the_real_build_never_waits_on_mesen(pack):
     The BUSY_SIM twin below is what makes that wait observable at all."""
     m = Machine(str(pack[0]["full"])).advance(BOOT)
     assert m.read_u16(W, APOLLS) == 1
+    assert m.read_u16(W, SPOLLS) == 1
     assert m.read_u16(W, POLLS) == 1
+    assert m.read_u16(W, FAIL) == 0             # and nothing timed out
 
 
-def test_the_busy_waits_wait(pack):
+def test_the_busy_waits_wait(pack, tmp_path):
+    """Each wait is read where it cannot be confused with another (audit-1
+    L3): the audio wait has ES_MSU_APOLLS, the boot header seek (blocking)
+    ES_MSU_SPOLLS, and the VBlank loop re-seek ES_MSU_POLLS, read in the
+    VBlank its flip started it — the loop re-seek touches neither of the
+    other two, so their counts are the boot waits' own."""
     dirs, recs = pack
-    m = Machine(str(dirs["busy"])).advance(BOOT)
+    m = Machine(str(dirs["busy"]))
+    m.run_until(lambda m: _shown(m, recs) == N_FRAMES - 1, BOOT,
+                "the last frame is first shown: its flip started the loop seek")
     assert _text(m, ROW_AUDIO) == "AUDIO  MSU-1 TRACK 1, LOOPING"
     assert m.read_u16(W, APOLLS) == BUSY_N + 1, "audio wait did not wait"
-    assert m.read_u16(W, POLLS) == BUSY_N + 1, "header seek wait did not wait"
-    seq = _walk(m, recs, 3 * N_FRAMES * 2 + 12)
+    assert m.read_u16(W, SPOLLS) == BUSY_N + 1, "header seek wait did not wait"
+    assert m.read_u16(W, POLLS) == 1, "the loop seek's first VBlank poll"
+    assert m.read_u16(W, FAIL) == 0
+    assert _text(m, ROW_VIDEO) == "VIDEO  MSU-1 STREAM, 20 FPS"
+    # The loop seek is non-blocking and bounded: this twin lowers the bound
+    # to MSD_READY_MAX = 3 (< BUSY_N + 1), so it REPORTS the timeout — the
+    # sticky code and the status line — while the seek still completes.
+    m.advance(BUSY_N + 3)                       # the 3 + BUSY_N VBlank hold ends
+    assert m.read_u16(W, POLLS) == BUSY_N + 1, "loop seek wait did not wait"
+    assert m.read_u16(W, SPOLLS) == BUSY_N + 1, "the loop seek touched it"
+    assert m.read_u16(W, FAIL) == 1                 # MSU1_FAIL_SEEK
+    assert _text(m, ROW_VIDEO) == "VIDEO  E1 LOOP SEEK TIMEOUT"
+    assert _shown(m, recs) == 0, "the stream did not resume after the seek"
+    seq = _walk(m, recs, 3 * N_FRAMES * 2 + 12, tmp_path)
     runs = _runs(seq)[1:-1]
     for k, n in runs:
         # the last frame stays up while the loop seek is busy: the flip

@@ -2102,3 +2102,72 @@ def test_msu1_owner_writes_silent(tmp_path):
                FIX / "engine/features/rgfx_msu1_owned/rgfx_msu1_owned.asm",
                map_dict=MSU_MAP)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+# READS of the data port (audit-1 M1): every $2001 read advances the chip's
+# one data pointer, so reads and DMA sources ride the same ownership as
+# writes.
+MSU_OWNED_MAP = json.loads(json.dumps(MSU_MAP))
+MSU_OWNED_MAP["msu1_owner"] = {"feature": "rgfx_msu1_owned",
+                               "claim": "rgfx_msu1_chip",
+                               "declared_in": ["globals"]}
+READ_FIRES = FIX / "engine/features/rgfx_msu1_read_fires/rgfx_msu1_read_fires.asm"
+DMA_FIRES = FIX / "engine/features/rgfx_msu1_dma_fires/rgfx_msu1_dma_fires.asm"
+
+
+def _reg_lines(stderr: str, name: str) -> list[int]:
+    return sorted(int(ln.split(":")[1]) for ln in stderr.splitlines()
+                  if f"{name}.asm:" in ln and "[reg]" in ln)
+
+
+def test_msu1_rogue_read_refused_and_names_owner(tmp_path):
+    r = run_on(tmp_path, READ_FIRES, map_dict=MSU_OWNED_MAP)
+    assert r.returncode == 1, r.stdout + r.stderr
+    # the equate, literal, alias, long form + folded offset, indexed from
+    # status; the ID-byte read on line 12 moves nothing and stays open
+    assert _reg_lines(r.stderr, "rgfx_msu1_read_fires") == [3, 7, 8, 9, 11], \
+        r.stderr
+    assert "[address]" not in r.stderr
+    assert "data pointer" in r.stderr
+    # the refusal names the owner: the map's program-wide occupant
+    assert ("Owner: rgfx_msu1_owned (the program's MSU-1 occupant, claim "
+            "'rgfx_msu1_chip')") in r.stderr
+
+
+def test_msu1_rogue_read_without_occupant_still_refused(tmp_path):
+    """A map with no occupant (a rail without the chip) still refuses, and
+    the owner is named from the sibling survey of the `MSU1` holders."""
+    r = run_on(tmp_path, READ_FIRES, map_dict=MSU_MAP)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _reg_lines(r.stderr, "rgfx_msu1_read_fires") == [3, 7, 8, 9, 11]
+    assert "Owner: rgfx_msu1_owned (claim 'rgfx_msu1_ports')" in r.stderr
+
+
+def test_msu1_rogue_dma_source_refused(tmp_path):
+    r = run_on(tmp_path, DMA_FIRES, map_dict=MSU_OWNED_MAP)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _reg_lines(r.stderr, "rgfx_msu1_dma_fires") == [7, 9], r.stderr
+    assert "DMA/HDMA source" in r.stderr
+    assert "ES_H_FMV_VQ_SRC" in r.stderr
+    assert "rgfx_msu1_owned" in r.stderr
+
+
+def test_msu1_owner_reads_and_sources_silent(tmp_path):
+    r = run_on(tmp_path,
+               FIX / "engine/features/rgfx_msu1_owned/rgfx_msu1_owned.asm",
+               map_dict=MSU_OWNED_MAP)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_msu1_streamer_own_source_symbol_silent():
+    """msu1_fmv names its OWN port-source symbols — the declared transfer,
+    not a borrowed one — so it is silent; the same text under a feature
+    that does not own those claims fires."""
+    p = SUPERFORGE / "engine/features/msu1_fmv/msu1_fmv.asm"
+    lines = p.read_text().splitlines()
+    ctx = NL.reg_context(p, MSU_OWNED_MAP)
+    assert not isinstance(ctx, NL.Finding)
+    assert NL.scan_msu1_reads(p, lines, ctx, MSU_OWNED_MAP) == []
+    rogue_ctx = NL.reg_context(READ_FIRES, MSU_OWNED_MAP)
+    assert NL.scan_msu1_reads(READ_FIRES.with_name("borrowed.asm"), lines,
+                              rogue_ctx, MSU_OWNED_MAP)

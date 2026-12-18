@@ -1781,3 +1781,28 @@ undeclared `sta $2006` that passed. The MSU-1 window is now in
 (`JOYSER`, docs/102) are outside it too, so an undeclared joypad strobe
 write is still unchecked; adding them is a one-line change that needs a
 census of today's writers first.
+
+### MSU-1 remediation 1 (2026-12-17) — audit-1 M1, M2, L1-L3, L5
+
+**`Machine.take_screenshot` spends a frame — surprise, LOW.** Adding a
+per-step screenshot to a one-frame-per-step walk silently made every step
+two frames, and the hold-length assertions failed with runs of 1 and 2. The
+docstring says so; the fix is to let the capture BE the step (reads first,
+then capture). Any walk that mixes `advance(1)` with captures has to count
+them.
+
+**Write-only PPU registers have no harness readout — clunky, LOW.** The
+audit asked for the per-frame check to read BG1SC/BG12NBA; the lockstep
+`Machine` exposes no PPU register state (only frame count and scanline from
+`GetPpuState`). The screenshot window, compared with a picture rebuilt from
+the file's bytes, was used instead: it is the PPU's own composite of the
+buffer those registers select. A wrong-buffer mutation (`ldx #0` at the
+flip) fails it at step 3 with 28,660 differing pixels. A `ppu_regs()` reader
+on `Machine` would make register-level assertions possible.
+
+**A read gate needs the same "who owns this" survey as the write gate —
+easy, LOW.** `scan_msu1_reads` reuses `_store_port`'s resolution and
+`_feature_port_owners`' survey; the only new piece is the read-reach rule
+($2000 is included because a 16-bit or indexed read there reaches $2001).
+Stated limits are in the pass's comment block (indirect operands, relocated
+DP, byte-split sources, data tables).

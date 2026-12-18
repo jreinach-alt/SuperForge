@@ -127,7 +127,8 @@ class Allocation:
     # sorted scopes it was declared in) — check_spc_exclusivity guarantees <= 1.
     spc_owner: tuple[str, str, list[str]] | None = None
     # docs/104: the single program-wide MSU-1 occupant, or None — the
-    # spc_owner shape. Its presence is what opens the cart port window.
+    # spc_owner shape. It is the only feature that may hold the `MSU1`
+    # register name, i.e. write the window or read its data port.
     msu1_owner: tuple[str, str, list[str]] | None = None
     #: the declared transition style per edge, (src, dst, style,
     # dst_scene_index). Carried separately from edge_reloads because it is
@@ -1484,13 +1485,26 @@ def check_msu1_exclusivity(global_feats, scene_feats
     exists to stop at build time.
     """
     holders: dict[str, tuple[str, set[str]]] = {}
-    for f in global_feats:
+    scoped = [("globals", f) for f in global_feats] + [
+        (f"scene '{sid}'", f) for sid, feats in scene_feats.items()
+        for f in feats]
+    for scope, f in scoped:
+        # The `MSU1` register name is the chip's ports, and owning them is
+        # owning the chip (docs/104 §3): load_feature refuses the name
+        # without the occupant, and this repeats it at the PROGRAM level
+        # for a decl that did not come through load_feature. A reg-only
+        # holder is the audit's cross-scene bypass: per-scene reg
+        # intersection passes two of them in different scenes.
+        reg = [c.name for c in f.reg if "MSU1" in c.registers]
+        if reg and not f.msu1:
+            raise AllocationError(
+                f"{f.name} ({scope}) holds the `MSU1` register block "
+                f"(claims.reg '{reg[0]}') without the MSU-1 occupant "
+                f"([[claims.msu1]]) — the ports belong to the chip's one "
+                f"PROGRAM-wide occupant, so the register name is program-"
+                f"wide too (docs/104 §3).")
         for c in f.msu1:
-            holders.setdefault(f.name, (c.name, set()))[1].add("globals")
-    for sid, feats in scene_feats.items():
-        for f in feats:
-            for c in f.msu1:
-                holders.setdefault(f.name, (c.name, set()))[1].add(f"scene '{sid}'")
+            holders.setdefault(f.name, (c.name, set()))[1].add(scope)
     if len(holders) > 1:
         detail = "; ".join(
             f"{feat} (claim '{cn}', declared in {', '.join(sorted(scopes))})"
@@ -1515,8 +1529,8 @@ def check_msu1_exclusivity(global_feats, scene_feats
                 f"data port (source = \"msu1_data\"), but no feature in this "
                 f"game declares the MSU-1 occupant ([[claims.msu1]]). Compose "
                 f"the `msu1` feature — it owns the seek that positions the "
-                f"stream, and its presence is what opens the cart's port "
-                f"window (docs/104).")
+                f"stream, and it is the only holder of the `MSU1` port name "
+                f"(docs/104 §3).")
     return owner
 
 
@@ -3228,10 +3242,13 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                           # every map, not just a chip-holding one: each rail
                           # lints EVERY feature file against its own map, so
                           # gating it here would refuse msu1.asm in rails that
-                          # do not even include it. What stops a rail without
-                          # the chip from WRITING the window is ownership —
-                          # the `MSU1` register name (claims.reg) — and from
-                          # streaming it, check_msu1_exclusivity.
+                          # do not even include it. What stops a feature
+                          # from WRITING the window, READING its data port
+                          # ($2000/$2001 reads, a $2001 DMA source literal)
+                          # is ownership of the `MSU1` register name, which
+                          # needs the program-wide occupant (no_literals,
+                          # load_feature); and from streaming it by a
+                          # declared transfer, check_msu1_exclusivity.
                           + [list(sub.msu1_ports)],
             "spc_bytes": sub.spc_bytes,
             "sram_bytes": sub.sram_bytes,

@@ -73,9 +73,12 @@ bytes = 0x10000                 # occupancy is EXCLUSIVE and PROGRAM-wide: the
 
 [msu1]                          # MSU-1 cartridge chip — docs/104. CART I/O, not
                                 # silicon: present only on a cart (or an FXPak
-                                # Pro / emulator) that carries it, so the port
-                                # window is opened to a composition ONLY when
-                                # it declares the occupant ([[claims.msu1]]).
+                                # Pro / emulator) that carries it. The window is
+                                # literal in EVERY map (io_allowed); OWNERSHIP
+                                # limits it: writes, $2000/$2001 reads and a
+                                # $2001 DMA source need the `MSU1` register
+                                # name, which needs the occupant
+                                # ([[claims.msu1]]) on the same feature.
                                 # Occupancy is EXCLUSIVE and PROGRAM-wide (one
                                 # seek pointer, one playing track — both
                                 # persist across scenes), the [spc] shape.
@@ -89,7 +92,9 @@ data_port = 0x2001              # sequential read; a VBlank GP-DMA streams it
                                 # claims.hdma `source = "msu1_data"`. Its bytes
                                 # count against the same vblank budget below:
                                 # the transfer is 8 mc/byte like any other
-                                # (measured by tests/test_msu1_fmv.py).
+                                # (the worst VBlank proven whole by
+                                # tests/test_msu1_demo.py::test_every_shown_
+                                # frame_is_whole_in_vram_in_order_at_20fps).
 audio_rate_hz = 44100           # .pcm: 16-bit LE stereo; 8-byte header
 pcm_header_bytes = 8            # "MSU1" + u32 loop point (in SAMPLES)
 

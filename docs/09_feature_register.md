@@ -768,7 +768,7 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `mode7_persp` | **feature** | scene | `dp`, `wram`, `hdma`&times;2, `reg` | `pose_rom` |
 | `mode7_stream` | **feature** | scene | `dp`&times;2, `wram`&times;3, `hdma`, `dma` | &mdash; |
 | `mosaic` | **feature** | unused | `dp`, `reg` | &mdash; |
-| `msu1` | **feature** | unused | `dp`&times;7, `reg` | &mdash; |
+| `msu1` | **feature** | unused | `dp`&times;9, `reg` | &mdash; |
 | `msu1_fmv` | **feature** | unused | `vram`&times;4, `cgram`, `dp`&times;8, `hdma`&times;2, `reg`, `dma` | `msu1` |
 | `mtap` | **feature** | unused | `dp`&times;9, `reg` | `input`, `input2` |
 | `oam_sprites` | **feature** | global | `wram`, `hdma`, `dma` | &mdash; |
