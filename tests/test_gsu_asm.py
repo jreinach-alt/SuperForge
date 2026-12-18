@@ -233,3 +233,24 @@ def test_cli_writes_image_and_ca65_include(tmp_path):
     assert "GSU_ORG = $0400" in text and "GSU_GO = $0400" in text
     assert "GSU_SIZE = 5" in text
     assert ".byte $F1, $00, $04, $00, $01" in s.read_text()
+
+
+def test_include_and_map_sym_key(tmp_path):
+    """`.include` pulls generated tables in; --org-symbol reads the
+    allocator's symbol_map.json, whose placements key the name as "sym"."""
+    import json
+    from tools.gsu import asm
+    inc = tmp_path / "gen"
+    inc.mkdir()
+    (inc / "tab.gsu").write_text("tab: .word 1, 2\n")
+    src = tmp_path / "m.gsu"
+    src.write_text('start: nop\n.include "tab.gsu"\nend:\n')
+    m = tmp_path / "symbol_map.json"
+    m.write_text(json.dumps({"globals": [{"sym": "ES_G_X", "class": "gsu_ram",
+                                          "start": 0x400, "size": 16}]}))
+    out = tmp_path / "o.bin"
+    incf = tmp_path / "o.inc"
+    assert asm.main([str(src), "-o", str(out), "--inc", str(incf), "-I",
+                     str(inc), "--org-symbol", "ES_G_X", "--map", str(m)]) == 0
+    assert out.read_bytes() == bytes([0x01, 1, 0, 2, 0])
+    assert "GSU_ORG = $0400" in incf.read_text()

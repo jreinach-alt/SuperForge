@@ -295,6 +295,8 @@ class Assembler:
         self.symbols: dict[str, int] = dict(defines or {})
         self.exports: list[str] = []
         self.warnings: list[str] = []
+        self.include_dirs: list[str] = []
+        self._depth = 0
 
     # -- source -> statements ------------------------------------------
     def parse(self, text: str, fname: str) -> list[Stmt]:
@@ -322,7 +324,9 @@ class Assembler:
                     raise AsmError(f"cannot parse {line!r}", where)
                 word, rest = m.group(1).lower(), m.group(2).strip()
                 if word.startswith("."):
-                    if word == ".equ":
+                    if word == ".include":
+                        stmts.extend(self._include(rest, fname, where))
+                    elif word == ".equ":
                         a = _split_operands(rest)
                         stmts.append(Stmt(where, raw, "equ", a[0], [a[1]],
                                           scope=scope))
@@ -334,6 +338,26 @@ class Assembler:
                                       _split_operands(rest), scope=scope))
                 break
         return stmts
+
+    def _include(self, rest: str, fname: str, where: str) -> list[Stmt]:
+        """`.include "file"` — searched beside the including file, then in
+        each -I directory. Generated tables (sin/recip LUTs, meshes) arrive
+        this way, so the hand-written source stays readable."""
+        name = rest.strip()
+        if not (len(name) >= 2 and name[0] == name[-1] == '"'):
+            raise AsmError(".include wants a quoted file name", where)
+        name = name[1:-1]
+        for d in [Path(fname).parent, *self.include_dirs]:
+            cand = Path(d) / name
+            if cand.is_file():
+                self._depth += 1
+                if self._depth > 16:
+                    raise AsmError(".include nested too deep", where)
+                try:
+                    return self.parse(cand.read_text(), str(cand))
+                finally:
+                    self._depth -= 1
+        raise AsmError(f".include: {name!r} not found", where)
 
     # -- symbols -------------------------------------------------------
     def _qual(self, name: str, scope: str) -> str:
@@ -824,9 +848,11 @@ def ca65_source(res: Result, prefix: str, src_name: str) -> str:
 
 def assemble_text(text: str, org: int | None = None, strict: bool = False,
                   fname: str = "<src>",
-                  defines: dict[str, int] | None = None) -> Result:
-    return Assembler(org=org, strict=strict, defines=defines).assemble(text,
-                                                                       fname)
+                  defines: dict[str, int] | None = None,
+                  include_dirs: list[str] | None = None) -> Result:
+    a = Assembler(org=org, strict=strict, defines=defines)
+    a.include_dirs = list(include_dirs or [])
+    return a.assemble(text, fname)
 
 
 def _org_from_map(map_path: str, symbol: str) -> int:
@@ -841,7 +867,7 @@ def _find_symbol(node, symbol):
     if isinstance(node, dict):
         if symbol in node and isinstance(node[symbol], int):
             return node[symbol]
-        if node.get("symbol") == symbol:
+        if node.get("symbol") == symbol or node.get("sym") == symbol:
             for k in ("start", "offset", "value", "addr"):
                 if isinstance(node.get(k), int):
                     return node[k]
@@ -869,6 +895,8 @@ def main(argv=None) -> int:
     ap.add_argument("--map")
     ap.add_argument("--prefix", default="GSU_")
     ap.add_argument("--strict", action="store_true")
+    ap.add_argument("-I", dest="incdir", action="append", default=[],
+                    help="extra .include search directory")
     ap.add_argument("-D", action="append", default=[],
                     help="NAME=VALUE constant visible to the source")
     args = ap.parse_args(argv)
@@ -887,7 +915,8 @@ def main(argv=None) -> int:
     src = Path(args.src)
     try:
         res = assemble_text(src.read_text(), org=org, strict=args.strict,
-                            fname=str(src), defines=defines)
+                            fname=str(src), defines=defines,
+                            include_dirs=args.incdir)
     except AsmError as e:
         print(f"gsu asm: error: {e}", file=sys.stderr)
         return 1
