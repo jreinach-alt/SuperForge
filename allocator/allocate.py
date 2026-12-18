@@ -1810,6 +1810,8 @@ def place_gsu_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
     def geom(c):
         if c.kind != "screen":
             return ()
+        if c.obj_tiles:     # OBJ mode: a 5th element, the tile prefix
+            return (c.height, c.colors, c.buffers, c.buffer_bytes, c.obj_tiles)
         return (c.height, c.colors, c.buffers, c.buffer_bytes)
 
     for c, who in sorted([t for t in claims if t[0].at is not None],
@@ -3706,7 +3708,26 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
                       f"{s}_BANK = ${bank:02X}",
                       f"{s}_LONG = ${bank:02X}{p.start:04X}",
                       f"{s}_SIZE = {p.size}"]
-            if p.kind == "screen":
+            if p.kind == "screen" and len(p.geom) == 5:
+                # OBJ mode (SCMR HT1:HT0 = 3): PLOT tiles the 256 x 256
+                # screen in the PPU's 2-D OBJ order, so the claim's tile
+                # prefix IS OBJ VRAM's layout — one linear copy per buffer.
+                h, colors, nbuf, bb, ot = p.geom
+                md = {4: 0, 16: 1}[colors]
+                scmr = md | (1 << 2) | (1 << 5)
+                lines += [f"{s}_SCMR = ${scmr:02X}"
+                          f"    ; {colors} colours, OBJ mode",
+                          f"{s}_BPP = {bb * 8 // (ot * 64)}",
+                          f"{s}_BUFFERS = {nbuf}",
+                          f"{s}_BUF_BYTES = {bb}",
+                          f"{s}_OBJ_TILES = {ot}"
+                          f"    ; OBJ order: (y/8 & 15)*16 + (x/8 & 15) "
+                          f"+ (x/128)*256 + (y/128)*512"]
+                for k in range(nbuf):
+                    off = p.start + k * bb
+                    lines += [f"{s}_B{k} = ${off:04X}",
+                              f"{s}_SCBR{k} = ${off // 1024:02X}"]
+            elif p.kind == "screen":
                 h, colors, nbuf, bb = p.geom
                 md = {4: 0, 16: 1, 256: 3}[colors]
                 ht = {128: 0, 160: 1, 192: 2}[h]

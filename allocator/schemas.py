@@ -1415,6 +1415,14 @@ FEATURE_ROLES: dict[str, str] = {
 
 GSU_RAM_KINDS = ("data", "screen")
 GSU_SCREEN_HEIGHTS = (128, 160, 192)          # SCMR HT1:HT0 = 0, 1, 2
+# SCMR HT1:HT0 = 3 is OBJ mode: a 256 x 256 screen tiled in the PPU's own
+# 2-D OBJ order (fullsnes "GSU Bitmap I/O"). Declared as height = "obj" with
+# `obj_tiles` = the PREFIX of that order the claim owns (tiles 0..N-1), so a
+# sprite atlas pays only for the tiles it draws. N is whole 16-tile OBJ rows
+# and at most 512: the PPU names OBJ tiles 0..511 only.
+GSU_OBJ_HEIGHT = "obj"
+GSU_OBJ_TILE_ROW = 16
+GSU_OBJ_MAX_TILES = 512
 GSU_SCREEN_COLORS = {4: 2, 16: 4, 256: 8}     # colours -> bits per pixel
 
 
@@ -1440,6 +1448,7 @@ class GsuRamClaim:
     colors: int = 0
     buffers: int = 1
     snes_window: bool = False
+    obj_tiles: int = 0          # OBJ mode (height = "obj"): the tile prefix
 
     @property
     def bpp(self) -> int:
@@ -1447,6 +1456,8 @@ class GsuRamClaim:
 
     @property
     def buffer_bytes(self) -> int:
+        if self.kind == "screen" and self.obj_tiles:
+            return self.obj_tiles * 8 * self.bpp
         if self.kind == "screen":
             return 256 * self.height * self.bpp // 8
         return self.bytes
@@ -1765,8 +1776,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     for i, t in enumerate(_as_list_of_tables(claims.get("gsu_ram", []), where)):
         w = f"{where} [[claims.gsu_ram]] #{i}"
         _table(t, w, {"name": str, "kind": str},
-               {"bytes": int, "at": int, "height": int, "colors": int,
-                "buffers": int, "snes_window": bool})
+               {"bytes": int, "at": int, "height": (int, str), "colors": int,
+                "buffers": int, "snes_window": bool, "obj_tiles": int})
         kind = t["kind"]
         if kind not in GSU_RAM_KINDS:
             raise SchemaError(f"{w}: kind must be one of {GSU_RAM_KINDS}")
@@ -1777,16 +1788,41 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                     f"buffers - do not declare bytes (a narrated size is a "
                     f"second copy that can disagree)")
             h, c = t.get("height"), t.get("colors")
-            if h not in GSU_SCREEN_HEIGHTS:
+            ot = t.get("obj_tiles", 0)
+            if h == GSU_OBJ_HEIGHT:
+                if c == 256:
+                    raise SchemaError(
+                        f"{w}: an OBJ-mode screen is 4 or 16 colours - OBJ "
+                        f"tiles are 4bpp and the PPU has no 8bpp sprite")
+                if (not ot or ot % GSU_OBJ_TILE_ROW
+                        or ot > GSU_OBJ_MAX_TILES):
+                    raise SchemaError(
+                        f"{w}: height = 'obj' needs obj_tiles = whole "
+                        f"{GSU_OBJ_TILE_ROW}-tile OBJ rows, at most "
+                        f"{GSU_OBJ_MAX_TILES} (the PPU names OBJ tiles "
+                        f"0..511 only)")
+            elif "obj_tiles" in t:
+                raise SchemaError(f"{w}: obj_tiles applies to height = 'obj' "
+                                  f"only")
+            elif h not in GSU_SCREEN_HEIGHTS:
                 raise SchemaError(f"{w}: height must be one of "
-                                  f"{GSU_SCREEN_HEIGHTS} (SCMR HT1:HT0)")
+                                  f"{GSU_SCREEN_HEIGHTS} or 'obj' "
+                                  f"(SCMR HT1:HT0)")
             if c not in GSU_SCREEN_COLORS:
                 raise SchemaError(f"{w}: colors must be one of "
                                   f"{sorted(GSU_SCREEN_COLORS)} (SCMR MD)")
             nb = t.get("buffers", 1)
             if nb < 1:
                 raise SchemaError(f"{w}: buffers must be >= 1")
-            size = nb * 256 * h * GSU_SCREEN_COLORS[c] // 8
+            if h == GSU_OBJ_HEIGHT:
+                size = nb * ot * 8 * GSU_SCREEN_COLORS[c]
+                if nb > 1 and (ot * 8 * GSU_SCREEN_COLORS[c]) % 1024:
+                    raise SchemaError(
+                        f"{w}: {nb} buffers of {ot} OBJ tiles: each buffer "
+                        f"must be whole KB, because SCBR addresses a screen "
+                        f"in 1 KB units")
+            else:
+                size = nb * 256 * h * GSU_SCREEN_COLORS[c] // 8
         else:
             for k in ("height", "colors", "buffers"):
                 if k in t:
@@ -1796,12 +1832,14 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                 raise SchemaError(f"{w}: a data claim needs bytes > 0")
         if "at" in t and t["at"] < 0:
             raise SchemaError(f"{w}: at must be non-negative")
+        hh = t.get("height", 0)
         gsu_ram.append(GsuRamClaim(name=_name_ok(t["name"], w), kind=kind,
                                    bytes=size, at=t.get("at"),
-                                   height=t.get("height", 0),
+                                   height=256 if hh == GSU_OBJ_HEIGHT else hh,
                                    colors=t.get("colors", 0),
                                    buffers=t.get("buffers", 1),
-                                   snes_window=t.get("snes_window", False)))
+                                   snes_window=t.get("snes_window", False),
+                                   obj_tiles=t.get("obj_tiles", 0)))
 
     cgram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("cgram", []), where)):

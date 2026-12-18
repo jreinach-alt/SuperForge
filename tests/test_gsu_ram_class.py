@@ -196,3 +196,49 @@ def test_gsu_table_survives_the_measured_write_back():
     text = (Path(__file__).resolve().parent.parent / "allocator" /
             "substrate.toml").read_text()
     assert 0 <= text.index("\n[gsu]") < text.index("\n[measured]")
+
+
+# ---- OBJ mode (SCMR HT1:HT0 = 3): a sprite atlas in PLOT's OBJ order -------
+
+OBJ_SCREEN = ('[[claims.gsu_ram]]\nname = "atlas"\nkind = "screen"\n'
+              'height = "obj"\nobj_tiles = 128\ncolors = 16\nbuffers = 2\n')
+
+
+def test_obj_screen_size_scmr_and_buffers(tmp_path):
+    alloc = one(tmp_path, CODE + OBJ_SCREEN)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    atlas = next(p for p in alloc.globals_map if p.name == "atlas")
+    assert atlas.size == 2 * 128 * 32 == 8192         # 128 4bpp tiles x 2
+    assert atlas.start % 1024 == 0
+    # HT1 (bit 5) + HT0 (bit 2) = OBJ mode, MD = 1 (16 colours)
+    assert "ES_G_ATLAS_SCMR = $25" in ginc
+    assert "ES_G_ATLAS_BUF_BYTES = 4096" in ginc
+    assert "ES_G_ATLAS_OBJ_TILES = 128" in ginc
+    assert f"ES_G_ATLAS_SCBR0 = ${atlas.start // 1024:02X}" in ginc
+    assert f"ES_G_ATLAS_SCBR1 = ${(atlas.start + 4096) // 1024:02X}" in ginc
+
+
+def test_obj_screen_4_colours(tmp_path):
+    body = OBJ_SCREEN.replace("colors = 16", "colors = 4").replace(
+        "buffers = 2", "buffers = 1")
+    alloc = one(tmp_path, body)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert "ES_G_ATLAS_SCMR = $24" in ginc
+    assert "ES_G_ATLAS_BUF_BYTES = 2048" in ginc
+
+
+@pytest.mark.parametrize("bad,match", [
+    ('height = "obj"\ncolors = 256\nobj_tiles = 128\n', "4 or 16"),
+    ('height = "obj"\ncolors = 16\n', "obj_tiles"),
+    ('height = "obj"\ncolors = 16\nobj_tiles = 24\n', "obj_tiles"),
+    ('height = "obj"\ncolors = 16\nobj_tiles = 528\n', "511"),
+    ('height = 128\ncolors = 16\nobj_tiles = 128\n', "only"),
+    ('height = "obj"\ncolors = 16\nobj_tiles = 16\nbuffers = 2\n', "whole KB"),
+    ('height = "tall"\ncolors = 16\n', "height"),
+])
+def test_obj_schema_refusals(tmp_path, bad, match):
+    with pytest.raises(SchemaError, match=match):
+        feature(tmp_path, "gs", f'[[claims.gsu_ram]]\nname = "x"\n'
+                                f'kind = "screen"\n{bad}')
