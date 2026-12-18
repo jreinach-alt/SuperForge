@@ -46,7 +46,7 @@ LD65    := ld65
 	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
-	mtap-probe stomper scroll_run brawler \
+	gsu_demo mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
 	split_h_demo shd-autodemo shp-assets split_h_persp_demo shp-autodemo \
@@ -367,6 +367,58 @@ $(BUILD)/hud_game.sfc: $(HD_ASM) $(HD)/hud.inc \
 	$(PY) tools/fix_checksum.py $@
 
 hud_game: $(BUILD)/hud_game.sfc
+
+# ---- gsu_demo: the SuperFX (GSU-2) rail -------------------------------------
+# A SuperFX cart: the allocator derives the header from the gsu_ram claims,
+# the GSU program is assembled by tools/gsu/asm.py AT its allocator-placed
+# Game Pak RAM offset (--org-symbol reads symbol_map.json), and the tables,
+# meshes and object tables it includes come from tools/gsu/poly_ref.py — the
+# same file the tests use as the bit-exact reference renderer.
+GD      := game/gsu_demo
+GD_MAP  := $(BUILD)/gd
+GD_GEN  := $(BUILD)/gd/gen
+GD_ASM  := $(GD)/main.asm $(wildcard $(GD)/scenes/*.asm) \
+           $(wildcard engine/features/*/*.asm)
+
+$(GD_MAP)/engine_state_globals.inc $(GD_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(GD)/game.toml \
+		$(GD)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(GD) --features-dir engine/features \
+		--out $(GD_MAP)
+
+$(GD_GEN)/poly_data.gsu $(GD_GEN)/gsu_poly_pal.bin \
+		$(GD_GEN)/gsu_poly_counts.inc: tools/gsu/poly_ref.py \
+		$(wildcard $(GD)/meshes/*.obj) | $(BUILD)
+	$(PY) tools/gsu/poly_ref.py gen $(GD_GEN) --meshes $(GD)/meshes
+
+$(GD_GEN)/gsu_poly.bin $(GD_GEN)/gsu_poly.inc: \
+		engine/features/gsu_poly/poly.gsu $(GD_GEN)/poly_data.gsu \
+		tools/gsu/asm.py tools/gsu/isa.py $(GD_MAP)/symbol_map.json
+	$(PY) tools/gsu/asm.py engine/features/gsu_poly/poly.gsu --strict \
+		-I $(GD_GEN) --org-symbol ES_G_GPOLY_IMG --map $(GD_MAP)/symbol_map.json \
+		-o $(GD_GEN)/gsu_poly.bin --inc $(GD_GEN)/gsu_poly.inc \
+		--list $(GD_GEN)/gsu_poly.lst
+
+$(BUILD)/gsu_demo.sfc: $(GD_ASM) $(GD)/gd.inc \
+		$(GD_MAP)/engine_state_globals.inc \
+		$(GD_GEN)/gsu_poly.bin $(GD_GEN)/gsu_poly.inc \
+		$(GD_GEN)/gsu_poly_pal.bin $(GD_GEN)/gsu_poly_counts.inc \
+		$(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_gsu_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(GD_MAP)/symbol_map.json $(GD_ASM)
+	$(CA65) -I $(GD_MAP) -I $(VROM) -I $(GD) -I $(GD_GEN) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/input2 -I engine/features/mtap \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/gsu -I engine/features/gsu_poly \
+		--bin-include-dir $(BUILD)/assets --bin-include-dir $(GD_GEN) \
+		-o $(BUILD)/gsu_demo.o $(GD)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_512k.cfg -o $@ $(BUILD)/gsu_demo.o
+	$(PY) tools/fix_checksum.py $@
+
+gsu_demo: $(BUILD)/gsu_demo.sfc
 
 # ---- sprite_game: the OBJ-only catch game -
 # The oam_sprites ISOLATION rail: no BG feature, no text — two 8x8 sprites
@@ -3729,6 +3781,7 @@ gates: | $(BUILD)
 	run sa1_demo; run sa1_boost_demo; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
+	run gsu_demo; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -3750,7 +3803,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo gsu_demo msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -3926,7 +3979,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4173,7 +4226,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads gsu_demo msu1_demo stomper \
 	msu1_fmv_demo \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

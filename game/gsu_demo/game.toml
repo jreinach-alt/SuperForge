@@ -1,0 +1,27 @@
+# gsu_demo — flat-shaded polygons drawn by the SuperFX (GSU-2) coprocessor.
+#
+# ONE SCENE. The GSU draws a 256x128, 16-colour bitmap of up to 12 spinning
+# solids (meshes imported from game/gsu_demo/meshes/*.obj) in Game Pak RAM;
+# the NMI copies each finished bitmap to BG1 inside a forced-blank band and
+# starts the next one (engine/features/gsu). BG3 carries the HUD: faces,
+# triangles, measured fps, GSU clock.
+#
+# CONTROLS (held / edge as noted): Up/Down (edge) one object more / fewer;
+# L or R (edge) toggle the GSU clock 10.74 <-> 21.48 MHz; Select (edge)
+# mixed solids <-> icosahedra only; Start (edge) pause the rotation.
+#
+# THE POWER RULE (fullsnes "GSU Power Consumption"): a running GSU adds to
+# the console's current draw, and a multiplayer adaptor on top of it can
+# overload the supply. `mtap` detects an adaptor at boot; the demo then never
+# starts the GSU and says so on the HUD.
+# REGION PARITY IS NOT THIS RAIL'S SUBJECT. Its measured quantity is GSU
+# pictures per VBlank (docs/gsu.md §5), and its spin is a frame-indexed test
+# pattern whose angles the tests read back and re-render: one angle step per
+# FRAME is the contract, on NTSC and PAL alike. (On PAL the frame is 312
+# lines, so the GSU gets more of each one; the table is NTSC-measured.)
+globals = ["scene_mgr", "input", "input2", "mtap", "fade", "text_dp",
+           "font_rom", "gpoly_rom"]
+
+[[scene]]
+id = "play"
+features = ["bg_text", "gsu", "gsu_poly"]

@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 199 dirs under `engine/features/` accounted for.** 103 feature &middot; 51 blob &middot; 3 companion &middot; 29 consumer &middot; 13 game_logic.
+**All 202 dirs under `engine/features/` accounted for.** 105 feature &middot; 52 blob &middot; 3 companion &middot; 29 consumer &middot; 13 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -711,6 +711,9 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `font_rom` | **blob** | global | `rom` | &mdash; |
 | `fp_obj` | **consumer** | unused | `vram`, `cgram`, `oam`&times;2, `dma_init`, `reg` | `oam_sprites`, `fp_rom`, `mtap` |
 | `fp_rom` | **blob** | unused | `rom`&times;2 | &mdash; |
+| `gpoly_rom` | **blob** | unused | `rom`&times;2 | &mdash; |
+| `gsu` | **feature** | unused | `vram`&times;2, `dp`, `dma_init`, `reg`, `gsu_ram` | &mdash; |
+| `gsu_poly` | **feature** | unused | `cgram`, `dp`, `gsu_ram` | `gsu`, `gpoly_rom` |
 | `haze` | **feature** | unused | `dp`&times;2, `hdma`&times;2, `reg` | `hz_rom` |
 | `hero_rom` | **blob** | unused | `rom`&times;2 | &mdash; |
 | `hud_obj` | **consumer** | unused | `vram`, `cgram`, `oam`&times;2, `dma_init`, `reg` | `oam_sprites`, `hud_rom` |
