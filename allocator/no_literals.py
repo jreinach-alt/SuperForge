@@ -290,6 +290,19 @@ def _allocated_hit(value: int, placements: list[dict]) -> str | None:
             long_start, long_end = 0x7E0000 + start, 0x7E0000 + end
             if long_start <= value < long_end:
                 return f"WRAM claim {p['sym']} [${long_start:06X}..${long_end:06X})"
+        elif cls == "iram":
+            # SA-1 I-RAM, in the shared $3000 view the allocator emits
+            lo, hi = 0x3000 + start, 0x3000 + end
+            if lo <= (value & 0xFFFF) < hi and (value >> 16) in (0x00, 0x80):
+                return f"I-RAM claim {p['sym']} [${lo:04X}..${hi:04X})"
+        elif cls == "bwram":
+            # SA-1 BW-RAM: the $40-bank long form and the $60 bitmap view
+            # can only be hand-narrated cart RAM addresses
+            if 0x400000 + start <= value < 0x400000 + end:
+                return (f"BW-RAM claim {p['sym']} "
+                        f"[${0x400000 + start:06X}..${0x400000 + end:06X})")
+            if 0x600000 + 2 * start <= value < 0x600000 + 4 * end:
+                return f"BW-RAM bitmap view of claim {p['sym']}"
         elif cls == "sram":
             # the wram rule's shape at bank $70: a bare
             # 16-bit hit needs value >= $100 (below that it is
@@ -1170,6 +1183,28 @@ def _substrate():
         _SUBSTRATE_CACHE.append(
             schemas.load_substrate(Path(__file__).parent / "substrate.toml"))
     return _SUBSTRATE_CACHE[0]
+
+
+def _cart_io(path: Path, io: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """A file's io_allowed: the map's, plus its board's port window when the
+    file is a feature whose feature.toml declares a `cart`.
+
+    The SA-1 register window ($2200-$23FF) is silicon only on that board.
+    Every rail scans every feature's asm, so the window cannot be a map-wide
+    allowance on a plain cart — but the feature that DECLARES the board is
+    exactly the code entitled to name its ports, on any map. (The map itself
+    opens the window for a composition that resolves to the board.)"""
+    toml = path.parent / "feature.toml"
+    if path.suffix != ".asm" or not toml.exists():
+        return io
+    try:
+        cart = _tomllib().loads(toml.read_text()).get("cart")
+    except Exception:
+        return io
+    if cart != "sa1":
+        return io
+    lo, hi = _substrate().raw["sa1"]["io_ports"]
+    return io + [(lo, hi)]
 
 
 def _tomllib():
@@ -3560,7 +3595,8 @@ def main(argv=None) -> int:
             print(f"no_literals: {p} not found", file=sys.stderr)
             return 2
         paths.append(p)
-        all_findings += scan_file(p, io, placements, raw_map, stats)
+        all_findings += scan_file(p, _cart_io(p, io), placements, raw_map,
+                                  stats)
     # Whole-invocation, after every file is read: "is this claim backed
     # anywhere in the composition" is a question no single file can answer.
     if args.partial_files:

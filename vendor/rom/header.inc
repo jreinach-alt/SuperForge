@@ -17,7 +17,13 @@
     .byte $20
 .endrepeat
 
-.byte $30                   ; $FFD5 map mode: LoROM + FastROM
+.ifndef SF_HDR_MAP_MODE
+SF_HDR_MAP_MODE = $30       ; default: LoROM + FastROM. The allocator emits
+                            ; $23 (the SA-1 board) into the generated globals
+                            ; inc when the composition's cart is "sa1"
+                            ; (docs/sa1.md) — never hand-set.
+.endif
+.byte SF_HDR_MAP_MODE       ; $FFD5 map mode
 .ifndef SF_HDR_CART_TYPE
 SF_HDR_CART_TYPE = $00      ; default: ROM only. The allocator emits $02
                             ; (ROM+RAM+battery) into the generated globals

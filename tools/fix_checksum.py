@@ -100,7 +100,10 @@ def _validate_layout(image: bytes, path: Path) -> None:
             f"{path}: no printable 21-char title at ${HDR:04X} — not the "
             f"LoROM layout this tool patches (HiROM? headered .smc?)")
     mapmode = image[OFF_MAPMODE]
-    if mapmode & 0x01:
+    # Low nibble: 0 = LoROM, 1 = HiROM, 3 = the SA-1 board (LoROM-layout
+    # header at $7FC0, docs/sa1.md), 5 = ExHiROM. Bit 0 alone would call the
+    # SA-1's $23 a HiROM.
+    if (mapmode & 0x0F) in (0x1, 0x5):
         raise SystemExit(f"{path}: map mode ${mapmode:02X} is HiROM; this "
                          f"tool patches LoROM images only")
     _check_rom_size(image, path)

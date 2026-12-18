@@ -1,0 +1,52 @@
+# sa1 — the SA-1 cartridge: a second 65816 at 10.74 MHz (docs/sa1.md).
+#
+# Composing this feature MAKES THE ROM AN SA-1 CART. `cart = "sa1"` is what
+# the allocator reads (allocate.resolve_cart): it emits the SA-1 header bytes
+# ($FFD5 = $23, $FFD6 = $33/$34, $FFD8 from bwram demand), keeps the S-CPU on
+# slow ROM (SF_HDR_MEMSEL = 0 — the shared-bus rule), opens the chip's
+# $2200-$23FF register window to no_literals, and makes the two cart memories
+# (`iram`, `bwram`) claimable. Any feature may then claim I-RAM / BW-RAM; the
+# claims are placed PROGRAM-wide because both CPUs share them and the SA-1
+# keeps running across scene edges.
+#
+# What this feature supplies:
+#   S-CPU side  sa1_boot     vectors + write-enables + release from reset,
+#                            returns once the SA-1 has signed in
+#               sa1_call     "run this routine on the SA-1" (non-blocking):
+#                            a mailbox in I-RAM + an IRQ through CCNT
+#               sa1_poll     Z set when the last call has finished
+#               sa1_wait     block until it has
+#               sa1_cc1_open / sa1_cc1_close   bracket an S-CPU GP-DMA that
+#                            reads a BW-RAM bitmap as planar tiles
+#                            (character conversion type 1)
+#   SA-1 side   the reset / IRQ / NMI handlers, and SA-1-callable helpers
+#               sa1x_dma_rom_iram (normal DMA) and sa1x_cc1_arm (DCNT)
+#
+# The SA-1 runs ONLY code that lives in this ROM, and reaches only ROM, I-RAM,
+# BW-RAM and its own ports: S-CPU WRAM, the PPU and the APU are invisible to
+# it. A job's inputs and outputs therefore live in iram/bwram claims.
+name = "sa1"
+role = "feature"
+cart = "sa1"
+
+# The mailbox, S-CPU -> SA-1 and back (one job in flight at a time):
+#  +0 routine address (bank $00, called with jsr)   +2 argument (X on entry)
+#  +4 call sequence (S-CPU bumps)                   +6 done sequence (SA-1)
+[[claims.iram]]
+name = "sa1_mbox"
+bytes = 8
+
+# The boot record the SA-1 writes before it signs in — values only code
+# running ON the SA-1 can produce (tests/test_sa1_demo.py reads them):
+#  +0 "S1" magic   +2..+5 the maths unit's product of SA1_SIG_A * SA1_SIG_B
+#  +6 CFR ($2301 — an SA-1-side port; the S-CPU reads open bus there)
+#  +7 the SA-1's own reset count (+1 per sign-in)
+[[claims.iram]]
+name = "sa1_sig"
+bytes = 8
+
+# The SA-1's stack. Its interrupt handler pushes A/X/Y/D/B (9 bytes) on top
+# of a job's own depth; 192 B is ample for the kernels in this tree.
+[[claims.iram]]
+name = "sa1_stack"
+bytes = 192

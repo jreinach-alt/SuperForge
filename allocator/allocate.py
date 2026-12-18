@@ -154,6 +154,8 @@ class Allocation:
     # ES_SM_REARM_MASK and printed in the report, so "the pool was full" is
     # said only when it is true (engine re-arm audit-1 F2).
     share_why: str = ""
+    # the composition's board (resolve_cart): None = the plain LoROM cart
+    cart: str | None = None
 
 
 # --------------------------------------------------------------------------
@@ -1621,6 +1623,97 @@ def place_sram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
     return place_bytes("sram", claims, GLOBAL, fl, sub.sram_bytes)
 
 
+def resolve_cart(global_feats, scene_feats) -> str | None:
+    """The composition's ONE cart (docs/sa1.md), or None for the plain board.
+
+    A feature that needs a board declares it (`cart = "sa1"`). The answer is
+    PROGRAM-wide — a ROM is one board — so every scene's closure is read.
+    Three refusals, each naming what it found:
+
+      * two features asking for different boards;
+      * an `iram`/`bwram` claim in a composition that is not an SA-1 cart —
+        those memories do not exist on any other board, and an emitted symbol
+        for them would address open bus;
+      * an `sram` claim on an SA-1 cart — the board has no $70 window; its
+        cart RAM IS the BW-RAM, so a save belongs in a bwram claim.
+    """
+    carts: dict[str, list[str]] = {}
+    feats: dict[str, object] = {}
+    for f in global_feats:
+        feats[f.name] = f
+    for fs in scene_feats.values():
+        for f in fs:
+            feats[f.name] = f
+    for f in feats.values():
+        if f.cart is not None:
+            carts.setdefault(f.cart, []).append(f.name)
+    if len(carts) > 1:
+        raise AllocationError(
+            "CART: the composition asks for more than one board — "
+            + "; ".join(f"{c} by {sorted(n)}" for c, n in sorted(carts.items()))
+            + ". A ROM is one board; compose features for one of them.")
+    cart = next(iter(carts), None)
+    if cart != "sa1":
+        for f in feats.values():
+            for cls in ("iram", "bwram"):
+                for c in getattr(f, cls):
+                    raise AllocationError(
+                        f"CART: {f.name} claims {cls} '{c.name}' but the "
+                        f"composition is not an SA-1 cart (no feature declares "
+                        f"cart = \"sa1\" — compose engine/features/sa1). "
+                        f"{cls.upper()} exists only on that board.")
+    else:
+        for f in feats.values():
+            for c in f.sram:
+                raise AllocationError(
+                    f"CART: {f.name} claims sram '{c.name}' on an SA-1 cart. "
+                    f"That board has no $70 SRAM window — its cart RAM is the "
+                    f"BW-RAM, so declare the save as a bwram claim.")
+    return cart
+
+
+def place_program_wide(cls: str, global_feats, scene_feats,
+                       cap: int) -> list[Placement]:
+    """place_sram's shape for any program-wide byte class (iram, bwram).
+
+    One free list over the union of every feature's `cls` claims across the
+    globals and every scene, deduped by feature name, placed once into the
+    globals map. Both SA-1 memories are shared by two CPUs and outlive scene
+    edges (the SA-1 keeps running a job across one), which is the lifetime
+    argument place_sram makes for the battery window.
+    """
+    seen: set[str] = set()
+    claims: list[tuple[BytesClaim, str]] = []
+    for f in [*global_feats, *(f for fs in scene_feats.values() for f in fs)]:
+        if f.name in seen:
+            continue
+        seen.add(f.name)
+        claims += [(c, f"engine:{f.name}") for c in getattr(f, cls)]
+    if not claims:
+        return []
+    # a DMA-source bwram claim must not span a 64 KiB bank (A1B is constant)
+    return place_bytes(cls, claims, GLOBAL, FreeList(0, cap), cap,
+                       bank_bytes=0x10000 if cls == "bwram" else None)
+
+
+def sa1_header_bytes(placements: list[Placement],
+                     sub: Substrate) -> tuple[int, int, int]:
+    """(map mode $FFD5, cart type $FFD6, BW-RAM size $FFD8) for an SA-1 cart.
+
+    The BW-RAM size byte is sram_header_bytes' rule applied to bwram demand —
+    the smallest 1024<<N covering it — so the cart declares what the game
+    claims. No bwram claims -> ROM-only chipset and size 0.
+    """
+    sa1 = sub.raw["sa1"]
+    total = sum(p.size for p in placements if p.cls == "bwram")
+    if total == 0:
+        return sa1["map_mode"], sa1["cart_type_rom"], 0
+    n = 1
+    while (1024 << n) < total:
+        n += 1
+    return sa1["map_mode"], sa1["cart_type_ram"], n
+
+
 def sram_header_bytes(placements: list[Placement],
                       sub: Substrate) -> tuple[int, int] | None:
     """Derive the cart header's ($FFD8 size, $FFD6 type) from packed demand.
@@ -2649,6 +2742,15 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # below so the symbols emit once, in the globals inc.
     sram_map = place_sram(global_feats, scene_feats, sub)
 
+    # The SA-1 cart's two memories — program-wide packers too, gated on the
+    # composition actually being that board (resolve_cart refuses otherwise).
+    cart = resolve_cart(global_feats, scene_feats)
+    if cart == "sa1":
+        sram_map += place_program_wide("iram", global_feats, scene_feats,
+                                       sub.raw["sa1"]["iram_bytes"])
+        sram_map += place_program_wide("bwram", global_feats, scene_feats,
+                                       sub.raw["sa1"]["bwram_bytes"])
+
     # -- 2. reserve globals ------------------------------------------------
     # Global claims are placed once; every scene's free lists start as
     # (console - system reservations - globals).
@@ -2980,7 +3082,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        edge_styles=edge_styles,
                        blend_edge_warnings=blend_warns,
                        blend_edges_checked=blend_edges,
-                       share_why=share_why)
+                       share_why=share_why, cart=cart)
     verify(alloc)
     return alloc
 
@@ -2997,6 +3099,9 @@ def verify(alloc: Allocation):
     caps = {"dp": sub.dp_bytes, "wram": sub.wram_bytes, "vram": sub.vram_words,
             "cgram": sub.cgram_words, "oam": sub.oam_sprites,
             "sram": sub.sram_bytes}
+    if "sa1" in sub.raw:
+        caps["iram"] = sub.raw["sa1"]["iram_bytes"]
+        caps["bwram"] = sub.raw["sa1"]["bwram_bytes"]
 
     def check_set(placements: list[Placement], scope: str):
         by_cls: dict[str, list[Placement]] = {}
@@ -3168,7 +3273,8 @@ def verify(alloc: Allocation):
 
 def _sym(p: Placement) -> str:
     prefix = {"dp": "ES", "wram": "ES", "vram": "ES_V", "cgram": "ES_C",
-              "oam": "ES_O", "rom": "ES_R", "sram": "ES_S"}[p.cls]
+              "oam": "ES_O", "rom": "ES_R", "sram": "ES_S",
+              "iram": "ES_I", "bwram": "ES_B"}[p.cls]
     if p.consumer == "user":
         prefix = {"dp": "US", "wram": "US"}.get(p.cls, "US")
     return f"{prefix}_{p.name.upper()}"
@@ -3240,6 +3346,28 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
             lines += [f"{s} = ${p.start:04X}",
                       f"{s}_BANK = ${bank:02X}",
                       f"{s}_LONG = ${bank:02X}{p.start:04X}",
+                      f"{s}_SIZE = {p.size}"]
+        elif p.cls == "iram":
+            # ONE name for both CPUs: the $3000 view is I-RAM on the SNES side
+            # and on the SA-1 side alike (the SA-1's extra $0000 view is not
+            # emitted). _OFS is the chip-relative offset — what DDA takes.
+            base = sub.raw["sa1"]["iram_base"]
+            lines += [f"{s} = ${base + p.start:04X}",
+                      f"{s}_OFS = ${p.start:04X}",
+                      f"{s}_SIZE = {p.size}"]
+        elif p.cls == "bwram":
+            # BW-RAM at $40-$43 for both CPUs (_LONG), the chip-relative
+            # offset (_OFS — what SDA/DDA take for a BW-RAM device), and the
+            # SA-1-only packed-pixel views at $60-$6F (one byte per pixel).
+            sa1 = sub.raw["sa1"]
+            long_ = (sa1["bwram_bank"] << 16) + p.start
+            bmp = sa1["bwram_bitmap_bank"] << 16
+            lines += [f"{s} = ${long_ & 0xFFFF:04X}",
+                      f"{s}_BANK = ${long_ >> 16:02X}",
+                      f"{s}_LONG = ${long_:06X}",
+                      f"{s}_OFS = ${p.start:05X}",
+                      f"{s}_BMP4_LONG = ${bmp + 2 * p.start:06X}",
+                      f"{s}_BMP2_LONG = ${bmp + 4 * p.start:06X}",
                       f"{s}_SIZE = {p.size}"]
         elif p.cls == "vram":
             lines += [f"{s} = ${p.start:04X}",
@@ -3625,6 +3753,25 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         glines += _placement_lines(alloc.globals_map, sub)
         glines.append("")
     hdr = sram_header_bytes(alloc.globals_map, sub)
+    if alloc.cart == "sa1":
+        # The SA-1 board's header + the shared-bus rule, derived from the
+        # cart (docs/sa1.md). header.inc / init.inc read these through their
+        # .ifndef defaults, so every plain rail stays byte-identical.
+        mm, ct, n = sa1_header_bytes(alloc.globals_map, sub)
+        bw = sum(p.size for p in alloc.globals_map if p.cls == "bwram")
+        glines += [
+            "; ---- cart: SA-1 (docs/sa1.md) ----",
+            "SF_CART_SA1 = 1",
+            f"SF_HDR_MAP_MODE = ${mm:02X}    ; $FFD5: SA-1 map mode",
+            f"SF_HDR_CART_TYPE = ${ct:02X}    ; $FFD6: SA-1 chipset"
+            + (" + BW-RAM, no battery" if n else ", ROM only"),
+            f"SF_HDR_SRAM_SIZE = ${n:02X}    ; $FFD8: BW-RAM 1024<<{n}"
+            f" ({bw} B demanded)" if n else
+            "SF_HDR_SRAM_SIZE = $00    ; $FFD8: no BW-RAM claimed",
+            f"SF_HDR_MEMSEL = {sub.raw['sa1']['snes_memsel']}"
+            "    ; $420D: the SNES CPU stays slow-ROM on this board",
+            "",
+        ]
     if hdr is not None:
         # Derived cart-header encodings — the _SC_BASE/_NBA family applied to
         # the header: header.inc consumes these through its .ifndef defaults
@@ -3699,7 +3846,8 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         rep.append("-" * 60)
         for cls, unit, fmt in (("dp", "B", "02X"), ("wram", "B", "04X"),
                                ("vram", "words", "04X"), ("cgram", "words", "d"),
-                               ("oam", "sprites", "d"), ("rom", "B", "05X")):
+                               ("oam", "sprites", "d"), ("rom", "B", "05X"),
+                               ("iram", "B", "03X"), ("bwram", "B", "05X")):
             ps = sorted((p for p in [*alloc.globals_map, *sm.placements]
                          if p.cls == cls), key=lambda p: p.start)
             if not ps:
@@ -3720,7 +3868,10 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             else:
                 cap = {"dp": sub.dp_bytes, "wram": sub.wram_bytes,
                        "vram": sub.vram_words, "cgram": sub.cgram_words,
-                       "oam": sub.oam_sprites}[cls]
+                       "oam": sub.oam_sprites,
+                       "iram": sub.raw.get("sa1", {}).get("iram_bytes", 0),
+                       "bwram": sub.raw.get("sa1", {}).get("bwram_bytes", 0),
+                       }[cls]
             rep.append(f"  {cls.upper():6} {used}/{cap} {unit} used, "
                        f"{cap - used} free")
             for p in ps:
@@ -3862,7 +4013,11 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                           # needs the program-wide occupant (no_literals,
                           # load_feature); and from streaming it by a
                           # declared transfer, check_msu1_exclusivity.
-                          + [list(sub.msu1_ports)],
+                          + [list(sub.msu1_ports)]
+                          # the SA-1 register window is silicon ONLY on
+                          # that board (resolve_cart)
+                          + ([list(sub.raw["sa1"]["io_ports"])]
+                             if alloc.cart == "sa1" else []),
             "spc_bytes": sub.spc_bytes,
             "sram_bytes": sub.sram_bytes,
             "sram_base_addr": sub.sram_bank << 16,

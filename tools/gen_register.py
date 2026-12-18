@@ -116,6 +116,8 @@ CLAIM_CLASSES = [
     # states", and a claim class it does not know about breaks it silently.
     ("video", "video"), ("offset", "offset"),
     ("offset_bands", "offset_bands"),
+    # The SA-1 cart's memories (docs/sa1.md).
+    ("iram", "iram"), ("bwram", "bwram"),
 ]
 
 BEGIN = "<!-- BEGIN GENERATED: %s -->"

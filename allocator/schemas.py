@@ -1377,6 +1377,11 @@ class RomClaim:
 # neither is build-visible or checkable, and a declared field that no gate can
 # ever enforce is a second hand-maintained list -- exactly what the generator
 # exists to abolish.
+# The boards the substrate models beyond the plain LoROM cart (docs/sa1.md).
+# A feature that needs one says so (`cart = "sa1"`); the allocator derives the
+# header, the I/O window and the RAM classes from the composition's one cart.
+CART_KINDS = frozenset({"sa1"})
+
 FEATURE_ROLES: dict[str, str] = {
     "feature":   "supplies a demanded capability (bg_text, vwf, col_map)",
     "blob":      "ROM data, no behaviour -- ONLY claims.rom (car_rom, "
@@ -1436,6 +1441,12 @@ class FeatureDecl:
     blank_lines_per_frame: int = 0
     # NMI CPU time besides the DMA, master clocks (charged at the DMA rate)
     vblank_cpu_mc: int = 0
+    # The CART a feature requires (docs/sa1.md), and the two memories only
+    # that cart has. Defaulted for the same reason as the vocabularies above:
+    # every feature that predates the chip declares none of them.
+    cart: str | None = None
+    iram: tuple[BytesClaim, ...] = ()
+    bwram: tuple[BytesClaim, ...] = ()
 
     def claim_names(self) -> set[str]:
         return {c.name for group in (self.vram, self.dp, self.wram, self.sram,
@@ -1443,7 +1454,8 @@ class FeatureDecl:
                                      self.dma_init, self.rom, self.reg,
                                      self.spc, self.screen, self.blend,
                                      self.video, self.offset,
-                                     self.offset_bands, self.msu1)
+                                     self.offset_bands, self.msu1,
+                                     self.iram, self.bwram)
                 for c in group}
 
 
@@ -1517,7 +1529,12 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         d = tomllib.load(f)
     where = str(path)
     _table(d, where, {"name": str, "role": str},
-           {"depends": list, "claims": dict, "init": dict})
+           {"depends": list, "claims": dict, "init": dict, "cart": str})
+    cart = d.get("cart")
+    if cart is not None and cart not in CART_KINDS:
+        raise SchemaError(
+            f"{where}: cart '{cart}' is not one of {sorted(CART_KINDS)} — a "
+            f"cart is a board the substrate models, not a free-form label")
     name = _name_ok(d["name"], where)
     if path.parent.name != name:
         raise SchemaError(
@@ -1542,6 +1559,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             "cgram": (list, dict), "oam": (list, dict), "hdma": (list, dict),
             "rom": (list, dict), "dma": dict, "dma_init": (list, dict),
             "reg": (list, dict), "spc": (list, dict), "sram": (list, dict),
+            "iram": (list, dict), "bwram": (list, dict),
             "screen": (list, dict), "blend": (list, dict),
             "video": (list, dict), "offset": (list, dict),
             "offset_bands": (list, dict), "msu1": (list, dict)})
@@ -1665,6 +1683,18 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     # Total demand also derives the cart header's $FFD8 size
     # byte + $FFD6 battery type at emit time — see allocate.sram_header_bytes.
     sram = bytes_claims("sram", dma_source_allowed=False)
+
+    # iram / bwram — the SA-1 cart's two memories (docs/sa1.md). BytesClaims
+    # placed PROGRAM-wide like sram (allocate.place_program_wide): both CPUs
+    # share them and the SA-1 keeps running across scene edges, so a scene-
+    # scoped reuse would hand one scene's buffer to a job the other CPU is
+    # still running. Legal only in a composition whose cart is "sa1"
+    # (allocate.resolve_cart refuses otherwise). bwram may be a DMA source:
+    # the SNES GP-DMA reads it, and character conversion is exactly that.
+    # Never in [init] zero (the init contract covers dp/wram only): the SA-1
+    # side owns what it writes, and its own code inits it.
+    iram = bytes_claims("iram", dma_source_allowed=False)
+    bwram = bytes_claims("bwram", dma_source_allowed=True)
 
     cgram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("cgram", []), where)):
@@ -2129,13 +2159,15 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        offset_bands=tuple(offset_bands), msu1=tuple(msu1),
                        blank_bytes_per_frame=blank_bpf,
                        blank_lines_per_frame=blank_lpf,
-                       vblank_cpu_mc=vblank_cpu_mc)
+                       vblank_cpu_mc=vblank_cpu_mc,
+                       cart=cart, iram=tuple(iram), bwram=tuple(bwram))
 
     names = [c.name for group in (decl.vram, decl.dp, decl.wram, decl.sram,
                                   decl.cgram, decl.oam, decl.hdma,
                                   decl.dma_init, decl.rom, decl.reg,
                                   decl.spc, decl.screen, decl.blend,
-                                  decl.video, decl.offset, decl.msu1)
+                                  decl.video, decl.offset, decl.msu1,
+                                  decl.iram, decl.bwram)
              for c in group]
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:

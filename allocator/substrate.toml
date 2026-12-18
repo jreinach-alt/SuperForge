@@ -59,6 +59,47 @@ bank = 0x70                     # canonical access bank (reference convention:
                                 # 8 mc/access, MEMSEL-independent; never
                                 # quote /6 for a save copy.
 
+[sa1]                           # the SA-1 cartridge (docs/sa1.md). A CART, not a
+                                # console fact: these resources exist only on a
+                                # composition that declares `cart = "sa1"` (a
+                                # feature.toml key — engine/features/sa1). Sources:
+                                # fullsnes "SNES Cart SA-1", re-derived against
+                                # Mesen2 Core/SNES/Coprocessors/SA1/Sa1.cpp.
+map_mode = 0x23                 # $FFD5: the SA-1 map mode (LoROM-style header
+                                # + vectors in bank $00; Mesen scores the
+                                # header as LoROM, detects the chip from $FFD6)
+cart_type_rom = 0x33            # $FFD6 high nibble 3 = SA-1; low nibble 3 =
+cart_type_ram = 0x34            #   ROM only, 4 = ROM+RAM, 5 = ROM+RAM+battery.
+                                #   Derived from bwram demand at emit time; a
+                                #   battery is never declared (BW-RAM here is
+                                #   WORK ram, not a save)
+io_ports = [0x2200, 0x23FF]     # the chip's register window, both sides —
+                                # silicon on an SA-1 cart, so io_allowed grows
+                                # by exactly this range when (and only when)
+                                # the composition is an SA-1 cart
+iram_bytes = 0x800              # I-RAM: 2 KiB on-chip, 10.74 MHz for the SA-1
+iram_base = 0x3000              # both CPUs see it at $00-$3F/$80-$BF:$3000-$37FF
+                                # (the SA-1 ALSO at $0000-$07FF; emitted symbols
+                                # use the shared $3000 view so one name works
+                                # on either CPU)
+bwram_bytes = 0x40000           # BW-RAM: up to 256 KiB, banks $40-$43 on both
+bwram_bank = 0x40               # CPUs. 2 SA-1 cycles per access; 8 mc/access
+                                # for the SNES CPU (always slow)
+bwram_bitmap_bank = 0x60        # SA-1 ONLY: $60-$6F is BW-RAM as a packed
+                                # pixel array, one byte per 2/4-bit pixel
+                                # (BBF $223F picks the depth)
+sa1_mc_per_cycle = 2            # the SA-1 runs at master/2 = 10.74 MHz NTSC
+                                # (10.64 MHz PAL), and ROM/I-RAM accesses take
+                                # one cycle unless the SNES CPU hits the same
+                                # device in the same slot (a wait cycle)
+snes_memsel = 0                 # THE SHARED-BUS RULE: the SNES CPU must keep
+                                # MEMSEL ($420D) at 0 — cart ROM is a 2.68 MHz
+                                # device for it on an SA-1 board (fullsnes: the
+                                # 3.58 MHz mode "may not be used in
+                                # combination with the SA-1"). init.inc reads
+                                # the emitted SF_HDR_MEMSEL, so it is derived
+                                # from the cart rather than narrated per rail
+
 [spc]                           # the audio CPU's RAM — one flat 64 KiB space
 bytes = 0x10000                 # occupancy is EXCLUSIVE and PROGRAM-wide: the
                                 # vendored TAD driver owns and packs the whole
