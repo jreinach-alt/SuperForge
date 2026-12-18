@@ -1,0 +1,54 @@
+# sa1d_rz — sa1_demo's rotozoom renderer: ONE kernel, run by EITHER CPU.
+#
+# rz_setup + rz_rows draw a rotated, scaled 256x128 texture into a 128x128
+# packed 4-bit bitmap in BW-RAM (2x1 chunky pixels: one byte per two screen
+# pixels). The machine code is the same bytes on both CPUs: its state is a
+# 48-byte block addressed through D, and the caller points D at the block that
+# lives in ITS CPU's fast memory — I-RAM for the SA-1 (sa1d_k), direct page
+# for the S-CPU (sa1d_kc). The only CPU-dependent step is the per-image matrix
+# multiply: the SA-1 uses its maths unit, the S-CPU a shift-add (both produce
+# the same bits — tools/gen_sa1_demo_assets.py's reference is the oracle).
+#
+# game_logic, not engine: this is the demo's content. The engine half is
+# engine/features/sa1.
+name = "sa1d_rz"
+role = "game_logic"
+cart = "sa1"
+depends = ["sa1", "sa1d_rom"]
+
+[[claims.iram]]
+name = "sa1d_k"
+bytes = 48               # the SA-1's kernel block (layout: sa1d_rz.asm K_*)
+at = 0x700               # page-aligned: a direct page whose low byte is not
+                         # zero costs a cycle on every DP access
+
+[[claims.iram]]
+name = "sa1d_sin"
+bytes = 512              # the sine table, copied from ROM by SA-1 DMA at boot
+                         # so the per-image setup reads 10.74 MHz I-RAM
+
+[[claims.iram]]
+name = "sa1d_code"
+bytes = 128              # a copy of rz_rows: the SA-1 runs the kernel from
+                         # I-RAM, where no opcode fetch contends with the S-CPU
+
+[[claims.iram]]
+name = "sa1d_ccbuf"
+bytes = 64               # character conversion's I-RAM buffer: two 4bpp tiles
+at = 0x7C0               # DDA must be aligned to the buffer size (64)
+
+[[claims.dp]]
+name = "sa1d_kc"
+bytes = 48               # the S-CPU's kernel block — same layout as sa1d_k
+
+[[claims.bwram]]
+name = "sa1d_bmp0"
+bytes = 8192             # 128 x 128 x 4 bit, the front/back pair. Pinned: SDA
+at = 0                   # wants alignment to one tile row of the bitmap (512 B)
+dma_source = true        # and both halves (+4096) keep that alignment
+
+[[claims.bwram]]
+name = "sa1d_bmp1"
+bytes = 8192
+at = 0x2000
+dma_source = true

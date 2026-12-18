@@ -2178,3 +2178,45 @@ LOW (audit-2 R1).** `scene_mgr`'s unarmed-path comment said the picture
 "repeats"; on shg_cam / sit_cam rails band 1 flashes for one frame because the
 hook re-writes band 1's origin every armed VBlank. The comment now says so;
 no behaviour change.
+## SA-1 chip lane (2026-12-17) — `docs/sa1.md`, `game/sa1_demo`
+
+**A second CPU's reset clears its own I-RAM write protection, so its first
+stack push is silently dropped — surprise, HIGH.** The SA-1 reset handler set
+the stack, then `SF_SET_DB` (`pea` / `plb` / `plb`), then wrote CIWP. Until
+CIWP lands, the push goes nowhere, `plb` loads DB from random power-on I-RAM,
+and every absolute store after it lands in a random bank. Symptom: a boot
+hang that depended on the power-on seed (the `Machine` default seed hung
+every time; `MesenRunner` hung about one run in two). Fix: write CIWP with a
+LONG store before touching the stack or DB. Any coprocessor boot path should
+assume its RAM is write-protected until it says otherwise.
+
+**`no_literals` scans every feature's asm against every rail's map —
+surprise, MEDIUM.** A test constant (`SA1_SIG_A = 1234`) in `sa1.asm` was
+fine in the SA-1 rail and refused in fourteen others, because 1234 = `$04D2`
+falls inside their WRAM claims; `-1234` was refused too (the sign is not
+part of the literal it folds). Pick magic numbers under `$100`, or as
+character codes. Likewise the board's `$22xx` ports: the map-wide
+`io_allowed` cannot hold them on plain rails, so `no_literals` now opens the
+window per FILE for features whose `feature.toml` declares `cart`.
+
+**The emulator's SA-1 conflict model charges the S-CPU's last access —
+surprise, MEDIUM.** An S-CPU parked in `WAI` after a ROM fetch still costs
+the SA-1 a wait on every ROM access in Mesen2 (`Sa1Cpu::IsAccessConflict`
+compares against the S-CPU's last memory type). Running the SA-1's hot loop
+from I-RAM took it from 5.0 to 4.0 frames per image. Hardware may differ;
+read `Core/SNES/Coprocessors/SA1/Sa1Cpu.cpp` before trusting a cycle figure.
+
+**`tools/fix_checksum.py` read the SA-1 map mode `$23` as HiROM — easy, LOW.**
+It tested bit 0; the low nibble is the mode (3 = SA-1, LoROM-layout header).
+Fixed to refuse only 1 and 5.
+
+**No `pytest` on the default `python3`; ca65 not on the non-interactive PATH
+— clunky, LOW.** `make rail-registered` imports `conftest`, which imports
+pytest. Working setup: `PATH=<repo>/.venv/bin:<cc65>/bin:$PATH`. The
+worktree has no `pytest.ini`, so pytest picks up the parent checkout's
+(`rootdir` shows the main checkout) — harmless here, worth knowing.
+
+**Breakpoints never fired on the SA-1 cart — clunky, LOW.** `set_breakpoints`
+with `SnesMemory` exec addresses returned no hit on this board (cause not
+investigated); `snes_state_snapshot().cpu_pc` sampled over time plus a `-Ln`
+label twin was enough to find the hang.

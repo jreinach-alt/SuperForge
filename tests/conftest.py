@@ -1231,6 +1231,9 @@ MAPS = {
     "build/fp/symbol_map.json": (
         "four_pads",
         ["--game", "game/four_pads", "--features-dir", "engine/features"]),
+    "build/sa1d/symbol_map.json": (
+        "sa1_demo",
+        ["--game", "game/sa1_demo", "--features-dir", "engine/features"]),
     "build/msd/symbol_map.json": (
         "msu1_demo",
         ["--game", "game/msu1_demo", "--features-dir", "engine/features"]),

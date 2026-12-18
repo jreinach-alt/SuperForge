@@ -1,0 +1,17 @@
+# sa1_demo — a second CPU on the cart (docs/sa1.md).
+#
+# A 128x128 rotozoom, software-rendered into a BW-RAM bitmap and delivered to
+# VRAM by the SA-1's character conversion, every image. The SAME kernel runs
+# on either CPU; A switches which one draws, and the HUD shows the measured
+# frames per image for each and the speed-up between them.
+#
+# Composing `sa1` (via sa1d_rz's depends) makes this ROM an SA-1 cart: the
+# allocator emits the $23 map mode, the SA-1 chipset byte, the BW-RAM size
+# from the bwram claims, and keeps the S-CPU on slow ROM. ONE SCENE, NO
+# EDGES, NO AUDIO.
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom",
+           "sa1", "sa1d_rom", "sa1d_rz", "region", "tick_scale"]
+
+[[scene]]
+id = "play"
+features = ["bg_text", "sa1d_bg"]

@@ -1,0 +1,40 @@
+# sa1_demo user state — one scene. Images are counted, never frames-per-tick:
+# the measurement is "frames between two finished images", read off the NMI's
+# own frame counter.
+
+[scene.play]
+eng = "u16@dp"           # who draws: 0 = the S-CPU, 1 = the SA-1
+req = "u16@dp"           # an A press waiting for the next image boundary
+job = "u16@dp"           # an image is being drawn (into the BACK bitmap)
+rows_left = "u16@dp"     # S-CPU mode: rows of the current image still to draw
+front = "u16@dp"         # which bitmap (0/1) is the one on screen
+phase = "u16@dp"         # the present: 0 idle, 1/2 = half 0/1 due next VBlank
+angf = "u16@dp"          # the angle, 4.4 fixed (angle = angf >> 4), advanced
+                         # by the timebase — so both CPUs show the same motion
+                         # per REAL second and differ only in how many images
+lastf = "u16@dp"         # the frame stamp of the previous tick: the angle
+                         # advances once per ELAPSED frame, so a tick that
+                         # overran (S-CPU mode) does not slow the turn down.
+                         # TICK: ok — a frame STAMP whose only use is to count
+                         # elapsed frames for the timebase; it is the input
+                         # that keeps the turn rate region-correct
+t4 = "u16@dp"            # the frame stamp that opened the 4-image window.
+                         # TICK: ok — a measurement: the HUD reports frames
+                         # per image, so frames are the quantity measured
+n4 = "u16@dp"            # images finished in the window (0-3)
+fpi_sa1 = "u16@dp"       # frames per image x10, the SA-1's last window.
+                         # TICK: ok — the MEASURED figure the demo exists to
+                         # show; it is reported, never used as a rate
+fpi_cpu = "u16@dp"       # ... the S-CPU's
+images = "u16@dp"        # images finished since boot
+hud = "u16@dp"           # the HUD's round-robin slot (one run per frame).
+                         # TICK: ok — a VBlank-queue scheduler: bg_text commits
+                         # one run per VBlank, so the unit is the hardware's
+ts_acc = "u16@dp"        # the carried fraction, 8.8.
+                         # TICK: ok — this word EXISTS to remove a frame
+                         # coupling, not to express one; it is the fraction the
+                         # scaler carries and has no meaning in frames.
+ts_step = "u16@dp"       # this frame's whole-unit angle step, published once
+                         # by TS_STEP.
+                         # TICK: ok — the OUTPUT of the scaler; already
+                         # expressed against the declared tick.

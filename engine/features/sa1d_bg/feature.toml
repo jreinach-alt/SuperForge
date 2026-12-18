@@ -1,0 +1,70 @@
+# sa1d_bg — sa1_demo's BG1: the software-rendered bitmap, delivered to VRAM by
+# CHARACTER CONVERSION type 1 (docs/sa1.md §5).
+#
+# The bitmap is a 128x128 packed 4-bit array in BW-RAM — not tiles. Each VBlank
+# of a present, the S-CPU opens a conversion over one half of it (64 rows =
+# 128 tiles), and one GP-DMA reading "BW-RAM" at the bitmap's address receives
+# PLANAR TILES from the SA-1 and writes them to the CHR below. Two VBlanks per
+# image: 4096 B each, inside the measured VBlank budget.
+#
+# The tilemap is static (written at enter): the 16x16-tile block in the middle
+# of the screen names tiles 0..255 in bitmap order; every other cell names the
+# blank tile 256.
+name = "sa1d_bg"
+role = "game_logic"
+depends = ["sa1d_rz"]
+
+# TWO CHR sets: a present converts the new image into the set NOT on screen
+# and flips BG12NBA once both halves have landed, so no frame ever shows half
+# of one image over half of another.
+[[claims.vram]]
+name = "sa1d_chr0"
+kind = "chr"
+layers = ["bg1"]
+tiles = 257              # 256 converted tiles + one blank for the border
+tile_bytes = 32          # 4bpp
+
+[[claims.vram]]
+name = "sa1d_chr1"
+kind = "chr"
+layers = ["bg1"]
+tiles = 257
+tile_bytes = 32
+
+[[claims.vram]]
+name = "sa1d_map"
+kind = "tilemap"
+words = 0x400            # 32x32
+
+[[claims.cgram]]
+name = "sa1d_pal"
+words = 16
+at = 0                   # BG1 palette 0; word 0 is the backdrop by hardware
+                         # contract, so this rail does not compose `backdrop`
+
+# The present: a GP-DMA in the NMI hook, VMDATA word port, 4096 B per VBlank.
+[[claims.hdma]]
+name = "rzq"
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+band = "scene"
+phase = "vblank"
+channels = 1
+
+[claims.dma]
+vblank_bytes_per_frame = 4096
+vblank_transfers_per_frame = 1
+
+# The enter-time CHR/tilemap clear is CPU stores under forced blank (no
+# channel). BG1 layer identity is the scene's to state; the scroll pin, the
+# CHR base (flipped by every present) and the present's VMAIN/VMADD are this
+# feature's own code.
+[[claims.reg]]
+name = "sa1d_layers"
+registers = ["BGMODE", "TM", "BG1SC", "BG12NBA", "BG1HOFS", "BG1VOFS"]
+scene_writes = ["BGMODE", "TM", "BG1SC"]
+
+# The HUD's speed-up figure is one S-CPU divide (WRDIV/WRDIVB -> RDDIV).
+[[claims.reg]]
+name = "sa1d_alu"
+registers = ["ALU"]

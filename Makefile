@@ -43,7 +43,7 @@ LD65    := ld65
 	m7x-assets mode7_explore pfs-assets platformer_stream scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
-	camera_follow maze jumper patrol sprite_game four_pads fp-labels \
+	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	mtap-probe stomper scroll_run brawler \
@@ -459,6 +459,48 @@ $(BUILD)/four_pads.sfc: $(FP_ASM) $(FP)/fp.inc \
 	$(PY) tools/fix_checksum.py $@
 
 four_pads: $(BUILD)/four_pads.sfc
+
+# ---- sa1_demo: a second CPU on the cart (docs/sa1.md) -----------------------
+# A rotozoom drawn by EITHER CPU through one kernel and delivered to VRAM by
+# the SA-1's character conversion; A switches the CPU, the HUD shows measured
+# frames per image for each. The only rail on an SA-1 board: composing `sa1`
+# makes the allocator emit the $23 map mode and chipset byte, and the link is
+# against sa1_512k.cfg (sa1.asm imports the symbol only that config exports).
+S1      := game/sa1_demo
+S1_MAP  := $(BUILD)/sa1d
+S1_ASM  := $(S1)/main.asm $(wildcard $(S1)/scenes/*.asm) \
+           $(wildcard engine/features/*/*.asm)
+S1_INC  := -I $(S1_MAP) -I $(VROM) -I $(S1) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/region -I engine/features/tick_scale \
+		-I engine/features/sa1 -I engine/features/sa1d_rz \
+		-I engine/features/sa1d_bg
+
+$(S1_MAP)/engine_state_globals.inc $(S1_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(S1)/game.toml \
+		$(S1)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(S1) --features-dir engine/features \
+		--out $(S1_MAP)
+
+$(BUILD)/assets/sa1d_tex.bin $(BUILD)/assets/sa1d_sin.bin \
+		$(BUILD)/assets/sa1d_pal.bin: tools/gen_sa1_demo_assets.py | $(BUILD)
+	$(PY) tools/gen_sa1_demo_assets.py $(BUILD)/assets
+
+$(BUILD)/sa1_demo.sfc: $(S1_ASM) $(S1)/sa1d.inc \
+		$(S1_MAP)/engine_state_globals.inc \
+		$(BUILD)/assets/font_2bpp.bin $(BUILD)/assets/sa1d_tex.bin \
+		$(BUILD)/assets/sa1d_sin.bin $(BUILD)/assets/sa1d_pal.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sa1_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(S1_MAP)/symbol_map.json $(S1_ASM)
+	$(CA65) $(S1_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/sa1_demo.o $(S1)/main.asm
+	$(LD65) -C $(VROM)/sa1_512k.cfg -o $@ $(BUILD)/sa1_demo.o
+	$(PY) tools/fix_checksum.py $@
+
+sa1_demo: $(BUILD)/sa1_demo.sfc
 
 # --- the labelled twin (m7_dungeon's pattern): same sources, `-g` + `-Ln`, and
 # the `cmp` proves the label file describes the binary that ships. The cost
@@ -3611,6 +3653,7 @@ gates: | $(BUILD)
 	run camera_follow; run maze; run jumper; run patrol; \
 	run sprite_game; \
 	run four_pads; \
+	run sa1_demo; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
 	run stomper; \
@@ -3634,7 +3677,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -3810,7 +3853,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
