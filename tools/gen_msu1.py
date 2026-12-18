@@ -10,6 +10,11 @@ Usage:
     gen_msu1.py video FRAMES_DIR OUT.msu [--jobs N]  (PNG frames, by name)
     gen_msu1.py fixtures OUT_DIR BASENAME       (the small test pack)
     gen_msu1.py stub OUT.msu                    (a music-only game's .msu)
+    gen_msu1.py fixtures8 OUT_DIR BASENAME [--frames N]
+                                                (msu1_fmv2's test pack, docs/105)
+
+The 8bpp v2 stream msu1_fmv2 plays (docs/105) is tools/msu1_video8.py's; the
+v2 film itself is rendered by tools/gen_msu1_fmv_content.py.
 
 The video format is msu1_fmv's (engine/features/msu1_fmv/msu1_fmv.asm header
 block is the consumer and validates the header at boot): a 64-byte header,
@@ -329,6 +334,28 @@ def write_fixtures(out_dir: Path, base: str, n_frames: int = 8) -> None:
     write_pcm(out_dir / f"{base}-1.pcm", s, loop)
 
 
+DRIFT_S = 62                     # fixtures8's drift marks run this long
+
+
+def write_fixtures8(out_dir: Path, base: str, n_frames: int = 16) -> None:
+    """msu1_fmv2's test pack (docs/105 §7): n_frames lossless distinct-palette
+    pictures in each region's stream (the PAL ones tagged, so a test knows
+    which stream it is watching), and a soundtrack of silence with a 1 kHz
+    sync mark at the instant each NTSC frame 4j is due, then one every 60
+    NTSC display frames out to DRIFT_S (the 60 s drift measure)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import msu1_video8 as v8
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ntsc = v8.encode_stream([v8.fixture_picture(k, n_frames) for k in range(n_frames)])
+    pal = v8.encode_stream([v8.fixture_picture(k, n_frames, tag=0x80)
+                            for k in range(n_frames)])
+    v8.write_file(out_dir / f"{base}.msu", ntsc, pal)
+    marks = list(v8.frame_times(v8.NTSC_HZ, n_frames)[::4])
+    marks += [60 * j / v8.NTSC_HZ for j in range(1, DRIFT_S + 1)]
+    s, loop = v8.fixture_track(DRIFT_S + 1.0, marks)
+    write_pcm(out_dir / f"{base}-1.pcm", s, loop)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -347,6 +374,10 @@ def main(argv=None) -> int:
     fx.add_argument("base")
     st = sub.add_parser("stub")
     st.add_argument("out", type=Path)
+    f8 = sub.add_parser("fixtures8")
+    f8.add_argument("out_dir", type=Path)
+    f8.add_argument("base")
+    f8.add_argument("--frames", type=int, default=16)
     args = ap.parse_args(argv)
     if args.cmd == "pcm":
         wav_to_pcm(args.wav, args.out, args.loop_sample, args.loop_seconds)
@@ -359,6 +390,8 @@ def main(argv=None) -> int:
         # exists; its content is the game's to define. A header-only video
         # file with zero frames is still a valid file for every reader.
         args.out.write_bytes(header(0))
+    elif args.cmd == "fixtures8":
+        write_fixtures8(args.out_dir, args.base, args.frames)
     else:
         write_fixtures(args.out_dir, args.base)
     return 0

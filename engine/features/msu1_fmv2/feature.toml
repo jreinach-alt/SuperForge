@@ -1,0 +1,144 @@
+# msu1_fmv2 — 8bpp full-motion video in a forced-blank letterbox (scene).
+#
+# docs/105 is the spec of record. In one paragraph: BG1 in mode 3, a 224x144
+# picture (16:9 through the SNES's 8:7 pixels) of 504 8bpp tiles under a
+# 256-colour palette sent with every frame, at 30 fps NTSC / 25 fps PAL —
+# two display frames a video frame. A frame is 32,768 bytes; VBlank alone
+# moves ~5 KB, so the picture sits in a letterbox (blank_bands): 40 forced-
+# blank lines above it and 40 below, and the stream DMAs straight from the
+# MSU-1 data port through THREE windows a display frame — the bottom band
+# (scanline IRQ), VBlank (the NMI hook) and the top band (scanline IRQ):
+# 5,632 + 5,120 + 5,632 = 16,384 B a display frame, 32,768 B a video frame.
+#
+# DOUBLE BUFFERING IN 64 KB OF VRAM. Two whole 8bpp frames (2 x 32,256 B) do
+# not fit beside their tilemaps, so the buffers SHARE a region: a frame's
+# first 344 tiles stream into its buffer's EXCLUSIVE region (chr_x for A,
+# chr_y for B) during the four windows in which the other buffer is still on
+# screen, and its last 160 tiles + palette stream into the SHARED region
+# (chr_z) during the two windows after the last line of the old picture was
+# drawn (VBlank, then the top band) — the flip follows in that same top band.
+# No line of a picture is ever drawn from a half-written buffer.
+#
+# A/V SYNC: the MSU-1 track starts (msu1_cue, then msu1_go) right after
+# the first frame's flip, a line before that picture is drawn, and every
+# later frame goes up on a fixed VBlank count after it: video time is
+# counted on the console's own clock.
+name = "msu1_fmv2"
+role = "feature"
+depends = ["msu1", "blank_bands", "irq"]
+
+# THE STREAM. Band-phase GP-DMA (fired from the scanline IRQ inside the
+# letterbox bands, docs/105) for the tiles and the palette, and one VBlank
+# transfer from the NMI hook. All three read the MSU-1 data port with the
+# A-bus address fixed (source = "msu1_data").
+[[claims.hdma]]
+name = "fv2_bq"                  # tiles, in the top and bottom bands
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "blank"
+source = "msu1_data"
+
+[[claims.hdma]]
+name = "fv2_bc"                  # the 256-colour palette, top band, at the flip
+registers = ["CGDATA"]
+mode = 0
+phase = "blank"
+source = "msu1_data"
+
+[[claims.hdma]]
+name = "fv2_vq"                  # tiles, in VBlank
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "vblank"
+source = "msu1_data"
+
+# The VBlank share of the stream: 5,120 B in one transfer.
+[claims.dma]
+vblank_bytes_per_frame = 5120
+vblank_transfers_per_frame = 1
+
+# THE BUFFERS. chr_x / chr_y: each buffer's first 344 tiles (64 B, 8bpp).
+# chr_z: the 160 tiles both buffers share, plus tile 160, the blank tile
+# every cell outside the picture points at (zeroed at arm, never streamed).
+# Each buffer is a BG12NBA page (its exclusive region's base) and a tilemap.
+[[claims.vram]]
+name = "fv2_chr_x"
+kind = "chr"
+tiles = 344
+tile_bytes = 64
+
+[[claims.vram]]
+name = "fv2_chr_y"
+kind = "chr"
+tiles = 344
+tile_bytes = 64
+
+[[claims.vram]]
+name = "fv2_chr_z"
+kind = "chr"
+tiles = 161
+tile_bytes = 64
+
+[[claims.vram]]
+name = "fv2_map_a"
+kind = "tilemap"
+words = 0x400
+
+[[claims.vram]]
+name = "fv2_map_b"
+kind = "tilemap"
+words = 0x400
+
+# The whole of CGRAM: an 8bpp BG reads all 256 colours. Word 0 (the backdrop,
+# and every pixel of index 0) stays black: the encoder never uses index 0.
+[[claims.cgram]]
+name = "fv2_pal"
+words = 256
+at = 0
+
+# The display shape (mode 3, BG1 alone on the main screen) and the flip.
+[[claims.reg]]
+name = "fv2_layer"
+registers = ["BGMODE", "TM", "BG1SC", "BG12NBA", "BG1HOFS", "BG1VOFS"]
+
+[[claims.dp]]
+name = "fv2_state"
+bytes = 2                # FV2_ST_*: off, idle, seek, run, done
+
+[[claims.dp]]
+name = "fv2_phase"
+bytes = 2                # the next window of the frame being streamed, 0..5
+
+[[claims.dp]]
+name = "fv2_frame"
+bytes = 2                # the frame being streamed
+
+[[claims.dp]]
+name = "fv2_count"
+bytes = 2                # frames in the region's stream
+
+[[claims.dp]]
+name = "fv2_front"
+bytes = 2                # the buffer on screen: 0 = A, 2 = B
+
+[[claims.dp]]
+name = "fv2_shown"
+bytes = 2                # the frame on screen ($FFFF before the first flip)
+
+[[claims.dp]]
+name = "fv2_base"
+bytes = 4                # the region's stream offset in the data file
+
+[[claims.dp]]
+name = "fv2_flags"
+bytes = 2                # b0: PAL console, b1: start the cued track at frame 0
+
+[[claims.dp]]
+name = "fv2_win"
+bytes = 2                # scratch: the window type being serviced
+
+# Diagnostics the tests read (docs/105 §7): the latest-ending line of each
+# window's DMA, the overrun count, the IRQ count, the flips.
+[[claims.wram]]
+name = "fv2_diag"
+bytes = 16
