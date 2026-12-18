@@ -2248,3 +2248,26 @@ before capturing anything after a main-thread blank.
 **The worktree guard refuses inline `python3 - <<EOF` scripts that contain
 `$` — clunky, LOW.** Patch scripts had to go through the Write tool into the
 scratchpad first; plain `sed` and the Edit tool were fine.
+
+### SA-1 rem2 (O1-O3 touch-up)
+
+**A "bounded wait" bound sized for the skip path overran VBlank once the
+timeout path ran the DMA — surprise, MEDIUM.** O1 made a conversion timeout
+still run the present's 4 KB DMA. `SA1_CC_POLLS = 256` (~23 NTSC lines) had
+been measured only with the DMA skipped (NMI end 255); with the DMA too the
+hook wrapped to line 13 of the next frame and dropped 134 tiles. The bound is
+now 24 polls (~2.1 lines, first tile due in 2-5), NMI end 259 on both
+regions. Any bound inside a VBlank budget must be re-measured on the path
+that follows it, not just the path that precedes it.
+
+**`pgrep -f "make -j2"` in a wait loop matches its own shell — clunky, LOW.**
+The `bash -c 'while pgrep -f ...'` waiter never ended because its own command
+line contains the pattern. Use `tail --pid=<pid> -f /dev/null`.
+
+**The Makefile's `test:` prerequisite line carries an order-only `| $(BUILD)`
+— clunky, LOW.** Extracting the rail list with awk dragged `|` into
+`make -j2 ...` ("No rule to make target '|'"). Strip from the bar.
+
+**`make width-check` rejects an unknown slot name in a CONTRACT block —
+easy, LOW.** `caller:` is not a slot (entry/exit/clobbers/in/out/assumes/
+tail); put caller obligations as indented prose under `assumes:`.

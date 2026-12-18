@@ -100,7 +100,12 @@ then publishes the sequence as done and writes its low nibble to SCNT (readable
 at `$2300`; no S-CPU IRQ is raised, completion is polled). One job at a time:
 call again only after `sa1_poll` reports done — `sa1_call` refuses a second
 call while one is in flight (it would overwrite the routine pointer under the
-running job) and counts the refusal in the diagnostic record (§9).
+running job) and counts the refusal in the diagnostic record (§9). The
+refusal protects the mailbox only: **do not write the job's parameters (its
+I-RAM inputs) while a job is in flight** — poll first, then write, then call;
+a caller that writes before calling has already rewritten a running job's
+inputs when the refusal comes back. `sa1_demo` branches on the returned carry,
+skips the image on a refusal and counts it (`US_SKIPS`).
 
 The boot record (`ES_I_SA1_SIG`) is the proof the SA-1 ran: `"S1"`, a signed
 product from the SA-1's maths unit (an SA-1-side port the S-CPU cannot use),
@@ -261,11 +266,11 @@ same kernel from slow ROM with its direct page block.
 
   | field | meaning | emulator baseline |
   |---|---|---|
-  | `FLAG` | bit 0 the READY wait timed out; bit 1 an `sa1_wait` timed out; bit 2 a conversion's first tile never arrived (the present skipped its DMA); bit 3 `sa1_call` refused a call (a job in flight) | `0000` |
+  | `FLAG` | bit 0 the READY wait timed out; bit 1 an `sa1_wait` timed out; bit 2 a conversion's ready flag (SFR bit 5) never rose within the bound (the present ran its DMA anyway); bit 3 `sa1_call` refused a call (a job in flight) | `0000` |
   | `BOOT` | polls the READY wait took (`FFFF` = timed out) | `0005` |
   | `WAIT` | polls the boot job's `sa1_wait` took (`FFFF` = timed out) | `000D`-`000E` |
-  | `CCPK` | the most first-tile polls any conversion needed (the bound is 256) | `0000` — the emulator converts the first tile instantly |
-  | `CCTO` | conversions abandoned on timeout | `0000` |
+  | `CCPK` | the most first-tile polls any conversion needed (the bound is 24 polls, ~2.1 NTSC lines) | `0000` — the emulator converts the first tile instantly |
+  | `CCTO` | conversions whose ready flag never rose in time (the DMA ran regardless) | `0000` |
 
   If the SA-1 never signs in or its boot job never ends, the demo starts
   with the S-CPU drawing so the screen and HUD still run.
@@ -282,10 +287,30 @@ same kernel from slow ROM with its direct page block.
   MISMATCH with a handful of tiles points at conversion lag; every tile
   points at the conversion itself (pixel order, plane layout); a check that
   never runs means no image was ever presented.
+- **Reading CCTO together with the self-check** (one console pass answers
+  the open SIE-bit-5 question). A timed-out conversion still runs its DMA,
+  so the self-check judges the data, not the flag:
+
+  | HUD shows | meaning |
+  |---|---|
+  | `CCTO` stays `0000`, `MATCH` | healthy: the flag rose, the tiles are right |
+  | `CCTO` counts up (`FLAG` bit 2 set), `MATCH` | the flag never rises while SIE bit 5 is off, but **the conversion works** — the tiles in VRAM are right. Arm SIE bit 5 with the IRQ masked, or stop gating on SFR.5 |
+  | `CCTO` counts up, `MISMATCH` (every tile, or most) | the conversion is **dead** (never started, wrong registers, wrong BW-RAM offset) |
+  | `CCTO` `0000`, `MISMATCH` with a handful of tiles | conversion lag (see the self-check above) |
+
+  Emulator proof of the first two rows: a copy of the ROM with the flag test
+  forced off (`tests/test_sa1_demo.py::test_a_conversion_ready_timeout_still_presents`)
+  shows `CCTO` rising and `MATCH`, on both regions.
 - **VBlank fit, measured** (Mesen2, `sa1d_bg/feature.toml`): the present's
   hook ends on scanline 252 and the whole NMI on 257, on both regions — 9
   lines of VRAM window to spare on NTSC, 59 on PAL. A present that spills
   past VBlank would drop VRAM writes, and the self-check would show it.
+  **On the timeout path** the DMA runs too, after up to `SA1_CC_POLLS` polls
+  (~122 master cycles each): with the ready flag forced off, the hook ends
+  on line 254 and the NMI on **259** on both regions (inside NTSC's 261).
+  That is why the bound is 24 polls — the first tile is due in 2-5, and at
+  the earlier 256 the NMI ended past VBlank on NTSC (hook end wrapped to
+  line 13 of the next frame, 134 tiles dropped).
 - Other risks, not yet checked on hardware: the per-half restart of the
   conversion; whether SFR's conversion flag sets while its interrupt enable
   (SIE bit 5) is off — `sa1_cc1_open` polls it, and a NO shows as `CCTO`

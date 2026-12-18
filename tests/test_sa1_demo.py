@@ -46,6 +46,7 @@ import gen_sa1_demo_assets as ref  # noqa: E402
 ROM = SUPERFORGE / "build" / "sa1_demo.sfc"
 LBL = SUPERFORGE / "build" / "sa1_demo.lbl"
 PROBE = SUPERFORGE / "tests" / "sa1_probe.py"
+CCTO_PROBE = SUPERFORGE / "tests" / "sa1_cc_timeout_probe.py"
 SPEC = dict(rom="build/sa1_demo.sfc", map="build/sa1d/symbol_map.json",
             warm_s=1.5, seconds=4.0, frames=16,
             shots=os.environ.get("SA1_PROBE_SHOTS", ""))
@@ -267,7 +268,7 @@ def test_no_hardware_wait_timed_out(runs, region):
           f"polls {wait}, first-tile peak {peak}, cc timeouts {ccto}, "
           f"refused {busy}")
     assert flags == 0 and ccto == 0 and busy == 0, d.hex()
-    assert boot < 0xFFFF and wait < 0xFFFF and peak < 256, d.hex()
+    assert boot < 0xFFFF and wait < 0xFFFF and peak < 24, d.hex()
 
 
 def test_both_regions_ran_the_same_rom_on_two_machines(runs):
@@ -275,3 +276,53 @@ def test_both_regions_ran_the_same_rom_on_two_machines(runs):
     f = {r: runs[r]["modes"]["sa1"]["frames"] / runs[r]["modes"]["sa1"]["real_s"]
          for r in REGIONS}
     assert 58 < f["ntsc"] < 62 and 48 < f["pal"] < 52, f
+
+
+# the last scanline of VBlank: 224-line picture, so 261 on NTSC; PAL's is 311
+LAST_VBLANK_LINE = {"ntsc": 261, "pal": 311}
+
+
+def _ccto_probe(region: str) -> dict:
+    if not ROM.exists():
+        pytest.fail(f"{ROM} is not built — run `make sa1_demo` first")
+    spec = dict(rom="build/sa1_demo.sfc", lbl="build/sa1_demo.lbl",
+                map="build/sa1d/symbol_map.json", frames=600)
+    r = subprocess.run(
+        [sys.executable, str(CCTO_PROBE), json.dumps(spec)],
+        capture_output=True, text=True, cwd=str(SUPERFORGE), timeout=600,
+        env=dict(os.environ, SF_REGION=region))
+    line = next((x for x in r.stdout.splitlines() if x.startswith("SFCCTO ")),
+                None)
+    if line is None:
+        pytest.fail(f"{region} timeout probe failed:\n{r.stdout}\n{r.stderr}")
+    return json.loads(line[len("SFCCTO "):])
+
+
+@pytest.mark.parametrize("region", REGIONS)
+def test_a_conversion_ready_timeout_still_presents(region):
+    """O1 (audit-2): with the conversion-ready flag forced never to rise
+    (`and #$20` -> `and #$00` in sa1_cc1_open), the present must still run
+    its DMA, so one console pass can tell "flag never rises, conversion
+    works" (CCTO up, MATCH) from "conversion dead" (CCTO up, MISMATCH).
+    Read from the screen's own tilemap in VRAM: the HUD's CCTO field is > 0
+    AND the self-check line says MATCH with 0 differing tiles — MATCH is
+    only possible if the DMA ran and the tiles landed in VRAM. And the whole
+    NMI, timeout path included, must end inside VBlank (a present that
+    spills past it drops VRAM writes)."""
+    o = _ccto_probe(region)
+    d = bytes.fromhex(o["diag"])
+    flags, ccpk, ccto = (int.from_bytes(d[i:i + 2], "little")
+                         for i in (0, 6, 8))
+    hud_ccto = int(o["hud_diag"][27:31], 16)          # HUD row 3, col 27
+    print(f"\n{region}: CCTO {hud_ccto} (diag {ccto}), flags {flags:04X}, "
+          f"check {o['check']}, hook end {o['hook_end']}, "
+          f"NMI end {o['nmi_end']} over {o['n']} presents")
+    assert flags & 0x04 and ccpk == 0, d.hex()        # DF_CC raised, no arrival
+    assert hud_ccto > 0, o["hud_diag"]                # the HUD shows it
+    assert abs(hud_ccto - ccto) < 64, (hud_ccto, ccto)  # (a live counter)
+    assert o["check"]["runs"] >= 1, o["check"]
+    assert o["check"]["tiles"] == 0 and o["check"]["fails"] == 0, o["check"]
+    assert o["hud_check"][2:13] == "MATCH      ", o["hud_check"]
+    assert o["skips"] == 0, o
+    assert o["n"] >= 8, o
+    assert o["nmi_end"][1] <= LAST_VBLANK_LINE[region], o

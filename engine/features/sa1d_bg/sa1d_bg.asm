@@ -114,6 +114,9 @@ sa1d_bg_arm:
 ;             to that set, so the whole new image appears at once. US_PHASE
 ;             advanced (2 -> 0 = present complete). A no-op when US_PHASE = 0
 ;   clobbers: A, X, Y, N, Z, C
+;             On a conversion timeout (SFR.5 never rose) the DMA still runs,
+;             so the present's cost is up to SA1_CC_POLLS polls longer —
+;             measured to still end inside VBlank (docs/sa1.md §9)
 ;   assumes:  VBlank, from the rail's sm_nmi_hook (A8/I16). The SA-1 armed
 ;             DCNT (sa1d_init_job). The S-CPU reads no other BW-RAM while a
 ;             conversion is open
@@ -144,10 +147,13 @@ sa1d_present_half:
     lda #SA1D_CDMA
     ldy #ES_I_SA1D_CCBUF_OFS
     jsr sa1_cc1_open            ; BW-RAM at $40:X now reads as planar tiles
-    bcs @closed                 ; ...unless the first tile never came: no
-                                ;   DMA (the diag record counts it), but
-                                ;   the present still advances — a stuck
-                                ;   pipeline would hide every other number
+                                ; C set = SFR.5 never rose (the diag record
+                                ;   counts it) — and the DMA runs ANYWAY: the
+                                ;   self-check then reads MATCH (the flag is
+                                ;   gated, the conversion works) or MISMATCH
+                                ;   (the conversion is dead): one console
+                                ;   pass tells them apart. The present still
+                                ;   advances either way
     lda #$80
     sta a:$2115                 ; VMAIN: word step after the high byte
     rep #$20
@@ -175,8 +181,6 @@ sa1d_present_half:
     sta a:SA1D_BG_REGS + 4      ; A1B: BW-RAM's bank (both bitmaps share it)
     lda #(1 << ES_H_RZQ_CH)
     sta a:$420B                 ; fire
-@closed:
-    .a8
     lda #SA1D_CDMA
     jsr sa1_cc1_close
     lda z:US_PHASE

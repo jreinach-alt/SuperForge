@@ -26,6 +26,8 @@ fpi_sa1 = "u16@dp"       # frames per image x10, the SA-1's last window.
                          # TICK: ok — the MEASURED figure the demo exists to
                          # show; it is reported, never used as a rate
 fpi_cpu = "u16@dp"       # ... the S-CPU's
+skips = "u16@dp"         # images skipped because sa1_call refused (a job was
+                         # still in flight) — 0 by construction
 images = "u16@dp"        # images finished since boot
 hud = "u16@dp"           # the HUD's round-robin slot (one run per frame).
                          # TICK: ok — a VBlank-queue scheduler: bg_text commits

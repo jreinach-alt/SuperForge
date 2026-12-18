@@ -13,7 +13,9 @@
 # lines of VRAM window to spare on NTSC (VBlank ends after line 261) and 59
 # on PAL (after 311). The DMA's length is fixed by the hardware, so the
 # console should land within a line or two of this; the conversion self-check
-# would show a miss as MISMATCH (docs/sa1.md §9).
+# would show a miss as MISMATCH (docs/sa1.md §9). With the ready flag forced
+# never to rise (sa1_cc1_open times out, SA1_CC_POLLS = 24, and the DMA runs
+# anyway) the hook ends on 254 and the NMI on 259 on both regions.
 #
 # The tilemap is static (written at enter): the 16x16-tile block in the middle
 # of the screen names tiles 0..255 in bitmap order; every other cell names the

@@ -140,6 +140,7 @@ enter:
     stz z:US_CHK_TILES
     stz z:US_CHK_RUNS
     stz z:US_CHK_FAILS
+    stz z:US_SKIPS
     lda a:SA1_DG_FLAGS          ; the SA-1 draws first — unless it never
     and #(SA1_DF_BOOT | SA1_DF_WAIT) ; signed in or its boot job never
     beq :+                      ;   ended (sa1_boot / sa1_wait timed out):
@@ -363,7 +364,12 @@ start_image:
     lda #JOB_DRAW
     sta z:US_JOB
     lda #sa1d_job
-    jmp sa1_call
+    jsr sa1_call
+    bcc :+                      ; C set: REFUSED — a job is still in flight
+    inc z:US_SKIPS              ;   (never reached by construction; if it is,
+:   rts                         ;   skip the image and count it. US_JOB stays
+                                ;   JOB_DRAW: the in-flight job is taken as
+                                ;   the image, so nothing sticks)
 @cpu:
     .a16
     sty z:ES_SA1D_KC + K_ANG
@@ -393,6 +399,16 @@ start_image:
 ; (only the frame counter runs), so neither the blank nor the VRAM port is
 ; touched under us. The result is written straight to the BG3 map while the
 ; blank still stands, then INIDISP comes back from scene_mgr's shadow.
+;
+; CONTRACT check (the forced-blank start)
+;   The first VRAM read must not land while the PPU still owns VRAM, so it
+;   is made true by construction, not by where the tick happens to start:
+;   after the $2100 write the routine spins to the next HBlank ($4212 bit 6)
+;   — fullsnes:815-818 is unsure a mid-frame forced blank applies at once,
+;   and an HBlank edge after the write proves it has taken effect (and, from
+;   inside VBlank where it is measured to start, costs under a line). A
+;   tick reorder can therefore not turn this into a spurious 1-tile
+;   MISMATCH that would read as conversion lag.
 check:
     .a16
     .i16
@@ -401,6 +417,8 @@ check:
     .a8
     lda #$80
     sta a:$2100                 ; REG-LINT: ok $2100 — forced blank for the readback; the NMI is unarmed for the whole tick, and the shadow is restored below
+:   bit a:$4212                 ; HVBJOY bit 6: wait for the next HBlank so
+    bvc :-                      ;   the blank has certainly taken effect
     rep #$20
     .a16
     jsr sa1d_cc_check           ; A = differing tiles

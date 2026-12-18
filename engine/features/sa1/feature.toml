@@ -52,7 +52,7 @@ bytes = 8
 # console (docs/sa1.md §9). Written only by the S-CPU, zeroed by sa1_boot.
 #  +0 u16 flags: bit 0 BOOT  the READY wait timed out
 #                bit 1 WAIT  an sa1_wait timed out
-#                bit 2 CC    a conversion's first tile never arrived
+#                bit 2 CC    a conversion's ready flag never rose in time
 #                bit 3 BUSY  sa1_call refused: a job was still in flight
 #  +2 u16 polls the READY wait took ($FFFF = timed out)
 #  +4 u16 polls the last sa1_wait took ($FFFF = timed out)

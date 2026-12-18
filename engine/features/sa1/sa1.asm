@@ -42,10 +42,15 @@ SA1_DF_BUSY = $08                ; sa1_call refused (a job in flight)
 ; The bounds, in polls. READY arrives after a few hundred SA-1 cycles;
 ; 65,536 polls of ~13 slow-ROM cycles is ~0.3 s. sa1_wait's 65,536 polls of
 ; ~30 cycles is ~0.7 s — a frame-scale job is polled from the frame loop,
-; never waited on. A conversion's first tile is two tiles of SA-1 work; 256
-; polls is ~30,000 master cycles, about a VBlank, so a timeout costs one
-; ruined present, not a hang.
-SA1_CC_POLLS = 256
+; never waited on. A conversion's first tile is due 2-5 polls after the DDA
+; write (~250-500 mc: the converter must sustain one byte per 8 mc once the
+; DMA starts). A poll is ~122 master cycles, and since a timeout now still
+; runs the present's DMA (docs/sa1.md §9) the bound must leave the whole
+; present inside VBlank: the NMI ends on line 257 of NTSC's 261, so ~4 lines
+; (~5,400 mc, ~44 polls) are spare. 24 polls = ~2,900 mc = ~2.1 lines (5-12
+; times the expected arrival), measured NMI end 259 with the wait forced to
+; time out. A timeout costs one counted present, not a hang.
+SA1_CC_POLLS = 24
 ; Every access below is `a:` with DB=0: the record must sit in the low-WRAM
 ; mirror that bank $00 reaches (the first 8 KiB of bank $7E: bits 13-15 of
 ; the record's last byte all clear).
@@ -166,7 +171,15 @@ sa1_boot:
 ;   assumes:  nothing in flight (sa1_poll returned Z). One job at a time is
 ;             the mailbox's contract, and this is its guard: a second call
 ;             before the first ends would overwrite the routine pointer
-;             under a running job, so it is refused instead
+;             under a running job, so it is refused instead. The caller
+;             MUST NOT write the job's parameter block (its I-RAM inputs,
+;             anything the routine reads) while a job is in flight — only
+;             after sa1_poll returns Z. The refusal protects the MAILBOX
+;             alone; a caller that fills its parameters BEFORE calling has
+;             already rewritten a running job's inputs by the time C comes
+;             back set. Check sa1_poll first, or treat C set as "the
+;             parameters are lost, abandon this job" (sa1_demo skips the
+;             image and counts it in US_SKIPS)
 ;   tail:     rts
 sa1_call:
     .a16
@@ -269,10 +282,15 @@ sa1_wait:
 ;   out:      C clear: the conversion running — until sa1_cc1_close, an
 ;             S-CPU read of BW-RAM at $40:X onward returns the bitmap as
 ;             PLANAR TILES, in tile order, row-major across the bitmap:
-;             point a GP-DMA there. C SET: the first tile did not arrive
-;             within SA1_CC_POLLS polls — do NOT run the DMA, but still call
-;             sa1_cc1_close; SA1_DF_CC raised and the timeout counted. The
-;             record's peak keeps the most polls any conversion needed
+;             point a GP-DMA there. C SET: SFR bit 5 never rose within
+;             SA1_CC_POLLS polls; SA1_DF_CC raised and the timeout counted.
+;             The conversion itself IS running (CDMA/DDA were written), so
+;             the caller should still run its DMA and still call
+;             sa1_cc1_close: whether the data is right then tells a flag
+;             that never rises (the DMA delivers good tiles) from a
+;             conversion that is dead (it does not) — sa1_demo's self-check
+;             reads MATCH or MISMATCH (docs/sa1.md §9). The record's peak
+;             keeps the most polls any ARRIVED conversion needed
 ;   clobbers: A, N, Z, C
 ;   assumes:  the SA-1 armed DCNT with sa1x_cc1_arm; the bitmap lies in the
 ;             first 64 KiB of BW-RAM (SDA's top byte is written 0); the
@@ -297,8 +315,8 @@ sa1_cc1_open:
     inx
     cpx #SA1_CC_POLLS
     bcc @ready
-    rep #$20                    ; timed out: record it; the caller skips
-    .a16                        ;   the DMA
+    rep #$20                    ; timed out: record it; the caller still
+    .a16                        ;   runs its DMA (diagnostic, see CONTRACT)
     lda #SA1_DF_CC
     tsb a:SA1_DG_FLAGS
     inc a:SA1_DG_CCTO
