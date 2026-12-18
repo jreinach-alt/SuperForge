@@ -2357,3 +2357,73 @@ M7A-M7D ($211B-E), which share one write-twice latch (`M7_old`), do not
 conflict. Enforcing the plain build's condition needs either a latch group in
 `REGISTER_FOOTPRINT` or boost claiming the scroll registers (which would
 refuse benign scene-enter writes); left as documented v2 work.
+## SuperFX (GSU-2): assembler, cart, runtime, polygon demo (2026-12-17)
+
+### `cc65` is not on an agent shell's PATH — **clunky, MEDIUM**
+
+The venv puts `python` on PATH but not `ca65`/`ld65`, and every `make`-backed
+test then fails as a build error that looks like the test's own fault
+(`test_c2_sram_class` was the first red, and the cause was only PATH). Each
+command needed the toolchain directory prepended by hand. A line in AGENTS.md
+or a check in `tests/conftest.py` that names the missing binary would save
+the first ten minutes of every lane.
+
+### The harness's `MemoryType` has no Game Pak RAM entry — **clunky, LOW**
+
+Mesen2 exposes SuperFX RAM as memory type 28 (`GsuWorkRam`), but the
+vendored enum stops short of it, so `tests/test_gsu_demo.py` reads with a
+bare `28` and a comment. Adding the member (and SA-1's, for the next lane) is
+a two-line change to `vendor/mesen_runner.py`.
+
+### A ROM claim in a scene feature has no `.incbin` site — **surprise, LOW**
+
+`gsu_poly` first declared its program image and palette as `[[claims.rom]]`
+on the scene feature. The allocator placed them, and only on reading other
+rails did it become clear that every rail backs ROM claims from a GLOBAL
+`role = "blob"` feature (`font_rom`, `maze_rom`), whose `.incbin` sits in
+`main.asm` in the allocator's packing order. Split out as `gpoly_rom`. The
+rule is real but appears only as precedent; one sentence in docs/09 would
+state it.
+
+### `no_literals` read a tile count as a WRAM address — **easy, LOW**
+
+`GSU_BLANK_TILE = 512` was refused as "inside WRAM claim ES_SM_HDMA". The
+gate is right to refuse it: the fix is to derive the number from the claim
+(`ES_G_GSU_CANVAS_BUF_BYTES / 32`), and the message said what to do.
+
+### A screenshot spends a frame — **surprise, LOW**
+
+The first fps test advanced one frame and then captured, so it sampled every
+other frame and read a 30 fps scene as 60. `Machine.take_screenshot`'s
+docstring says it plainly ("THAT ONE FRAME IS SPENT"); the miss was mine.
+Recorded because any frame-rate-from-pictures test will hit it.
+
+### The allocator has no model of a forced-blank band — **clunky, MEDIUM**
+
+The GSU canvas copy is 16 KB in one DMA, which only fits by blanking the top
+~96 lines of the next frame. The canvas's screen line (72), the band's
+length, and the HUD's rows all agree only because `gsu.asm` and the scene
+say so in comments; the test `test_band_ends_above_the_canvas` is the only
+thing that checks it. A `[[claims.band]]` (lines owned by forced blank, and
+a layer's visible rows refused inside them) would make this a refusal rather
+than a convention. Left for v2 (docs/gsu.md §7).
+
+### Worktree isolation refuses compound shell commands — **clunky, MEDIUM**
+
+`cd` combined with other commands, multiple heredocs in one command, and git
+in a pipeline were refused by the isolation layer, so every multi-step edit
+went through a scratch script outside the repo. Workable, but it doubled the
+step count of every check-and-edit cycle.
+
+### `make measure` deletes any substrate table after `[measured.rebuild]` — **surprise, HIGH**
+
+The `[gsu]` table was appended at the end of `allocator/substrate.toml`.
+`pin_budgets.py`'s rebuild write-back regenerates the file from
+`[measured.rebuild]` to EOF, so the first `make measure` in a gate run deleted
+the table, and every rail after it failed in the allocator with
+`KeyError: 'gsu'` — while `make gsu_demo` alone kept passing because its map
+was already up to date. ~20 min to trace a 46-rail red to a file nobody had
+edited. Moved `[gsu]` above `[measured]` with a comment saying why, and
+`test_gsu_table_survives_the_measured_write_back` pins the order. The
+write-back would be safer replacing only its own section (or refusing when
+anything follows it).
