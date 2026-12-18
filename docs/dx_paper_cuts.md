@@ -1806,3 +1806,47 @@ easy, LOW.** `scan_msu1_reads` reuses `_store_port`'s resolution and
 ($2000 is included because a 16-bit or indexed read there reaches $2001).
 Stated limits are in the pass's comment block (indirect operands, relocated
 DP, byte-split sources, data tables).
+
+## MSU-1 FMV v2 lane (2026-12-17) — `docs/105_msu1_fmv2.md`
+
+**Mesen2 starts an MSU-1 track on its per-frame audio-mix boundary, not at
+the `$2007` write — surprise, MEDIUM.** A first A/V measurement read
++4.87 ms (video after audio) and looked like a design offset. A scratch
+build that issued the start a whole VBlank earlier gave the same onset to
+the sample. So the emulator resolves an MSU-1 start only to one frame, and
+the test now claims "< one frame, identical for every mark" plus the exact
+8-frame spacing (the real lock evidence). It does not claim a sub-frame
+offset. Cart start latency is unmeasured.
+
+**A stepped audio recording is contiguous emulated time — easy, LOW (a
+technique worth reusing).** `start_audio_recording` refuses while parked,
+but a recording started free-running survives `frame_step`: parked time
+makes no samples. The free-run lead is then `total − N × samples_per_frame`,
+which puts every park on the WAV's timeline to the sample.
+`tests/test_msu1_fmv_audio.py` uses it. Before this, recordings could only
+be timed relative to themselves.
+
+**A demo that auto-replays poisons long recordings — clunky, LOW.** The first
+62 s drift run found 149 "marks": the film's end-card hold timed out and
+re-cued the soundtrack every few seconds. The hold now also waits for the
+track to finish (`msu1_playing`), which is better behaviour anyway.
+
+**`width_lint` keys cheap-local labels by name across global scopes — clunky,
+LOW.** Two `@vbl:` in different routines of one file produced an
+"annotation contradicts arrival" finding that pointed at the wrong
+predecessor. The fix was to rename one. Either scope cheap locals by the
+enclosing global label, or say in the message that two labels share the
+name.
+
+**No pytest outside the project venv — easy, LOW.** `/usr/bin/python3` has
+no pytest, and `tools/rail_registered.py` imports `tests/conftest.py`, which
+imports pytest, so the bare `make rail-registered` fails with a
+ModuleNotFoundError traceback rather than a hint. Ran the gates with
+the repository venv's python; the Makefile's `PY := python3`
+does not pick it up.
+
+**The Mesen2 source tree is not on disk — clunky, LOW.** A `find /` for it
+ran past the two-minute tool limit.
+Only `/tmp/Mesen2/InteropDLL/` exists after the reboot, so CLAUDE.md
+rule 6's "check the emulator's source" was not possible this session. The
+behaviour above was established by experiment instead.
