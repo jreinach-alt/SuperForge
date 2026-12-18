@@ -1818,19 +1818,22 @@ the test now claims "< one frame, identical for every mark" plus the exact
 8-frame spacing (the real lock evidence). It does not claim a sub-frame
 offset. Cart start latency is unmeasured.
 
-**A stepped audio recording is contiguous emulated time — only while the
-steps are quick — surprise, MEDIUM.** `start_audio_recording` refuses while
-parked, but a recording started free-running survives `frame_step`. With
-fast steps the WAV is emulated time end to end: the free-run lead
-(`total − N × samples_per_frame`) came out at 1-2 frames, and sync marks
-landed to the sample. `tests/test_msu1_fmv_audio.py` uses that. With a
-screenshot on every step the same recipe produced a WAV twice the stepped
-length: the recorder pads parked wall time with silence. A test built on the
-technique must assert something the padding would break (here, the exact
-mark spacing) so it fails rather than passing on a skewed timeline. The MP4
-deliverable therefore carries the track file placed at frame 0's flip
-(read from `ES_FV2_SHOWN` per park), not a stepped recording. A harness
-"recording counts emulated samples only" mode would remove the trap.
+**`take_screenshot` advances one emulated frame, even when parked —
+surprise, MEDIUM.** It absorbs the presentation lag by stepping a frame
+(its docstring says so; the call site does not). A capture loop of
+`frame_step(1)` + `take_screenshot` therefore covers 2 display frames per
+iteration. My first MP4 assembled those captures at 60 fps: the picture ran
+at double speed against a 1x soundtrack, and the recording was twice the
+expected length. Recording `ppu_frame_count()` per capture showed the step
+of 2. The deliverable now assembles at 30 fps, which for this film is one
+capture per film frame. It identifies each capture's film frame by
+matching window pixels against the decoded records: 874 of 875
+distinguishable captures show frame (capture − 1). The soundtrack file is
+placed at frame 0's flip. A recording made while stepping WITHOUT
+screenshots is contiguous emulated time (lead = total − N × samples/frame),
+which `tests/test_msu1_fmv_audio.py` relies on; its exact mark spacing
+would catch a hidden extra frame per step. A `take_screenshot(advance=False)`
+for parked callers, or a louder name, would remove the trap.
 
 **A demo that auto-replays poisons long recordings — clunky, LOW.** The first
 62 s drift run found 149 "marks": the film's end-card hold timed out and

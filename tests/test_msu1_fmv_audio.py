@@ -9,10 +9,10 @@ The soundtrack is tools/gen_msu1.py's `fixtures8` track: silence with a
 62 s. The video clock is the console's VBlank count; the marks put the audio
 on that clock, so
 
-  * OFFSET — a recording made while stepping exact frames QUICKLY is
-    contiguous emulated time (the free-run lead before the first park is
-    total - N * samples_per_frame; slow steps pad parked wall time with
-    silence, which the exact-spacing claim below would catch) puts each mark's
+  * OFFSET — a recording made while stepping exact frames (and taking no
+    screenshots: take_screenshot steps a frame of its own) is contiguous
+    emulated time, the free-run lead before the first park being
+    total - N * samples_per_frame; it puts each mark's
     onset beside the park at which its frame first shows. Mesen2 starts an
     MSU-1 track on its per-frame audio-mix boundary, not at the $2007 write
     (measured: moving the write a whole VBlank earlier moved no onset by a
