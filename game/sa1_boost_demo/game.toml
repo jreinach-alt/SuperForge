@@ -1,0 +1,23 @@
+# sa1_boost_demo — "Boost": the whole per-frame update on the SA-1
+# (docs/sa1_boost.md).
+#
+# A swarm of sparks chasing a wandering attractor, every spark integrated
+# through SBD_SUBSTEPS physics substeps a frame with the engine's multiply.
+# The D-pad raises or lowers the spark count; at boot the game sweeps the
+# count up by itself until a frame is missed, and the HUD shows the largest
+# count that held the full frame rate.
+#
+# THE SAME SOURCE BUILDS TWO CARTS. This file asks for the SA-1 board with
+# the update boosted onto it; `allocate.py --board plain` builds the same
+# game for a plain LoROM cart (Makefile: sa1_boost_demo_plain), where the
+# update runs on the S-CPU and its state sits in ordinary DP/WRAM. The game
+# code is not edited between the two: only the allocator's map differs.
+cart = "sa1"
+boost = true
+
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "boost",
+           "region"]
+
+[[scene]]
+id = "play"
+features = ["bg_text", "sbd_obj"]

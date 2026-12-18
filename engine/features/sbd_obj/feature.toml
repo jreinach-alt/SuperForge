@@ -1,0 +1,42 @@
+# sbd_obj — sa1_boost_demo's picture: the sparks' OBJ tiles and palettes,
+# the backdrop, and the S-CPU's HUD bookkeeping (docs/sa1_boost.md).
+#
+# game_logic, not engine: this is the demo's content. The sparks themselves
+# are drawn by the game's UPDATE into engine/features/boost's OAM shadow; this
+# feature only owns what the S-CPU sets up once (CHR, CGRAM, OBSEL, the BG
+# mode) and the presentation state its present half keeps between frames —
+# S-CPU-only state, so it stays in S-CPU DP on both builds.
+name = "sbd_obj"
+role = "game_logic"
+depends = ["boost", "bg_text"]
+
+[[claims.vram]]
+name = "sbd_obj_chr"
+kind = "chr"
+obj = true
+words = 64               # 4 tiles x 16 words (4bpp): spark sizes 0-3
+
+[[claims.cgram]]
+name = "sbd_bg_pal"
+words = 16
+at = 0                   # word 0 is the backdrop by hardware contract
+
+[[claims.cgram]]
+name = "sbd_obj_pal"
+words = 64
+at = 128                 # OBJ palettes 0-3 (hardware: OBJ CGRAM from 128)
+
+# HUD state (S-CPU only):
+#  +0 slot   the HUD's round-robin line (one bg_text run per VBlank)
+#  +2 pubs   updates published since the window opened
+#  +4 t0     the frame stamp that opened the window.
+#            TICK: ok — a measurement window, refresh-rate frames long
+#  +6 ups    the last window's updates per second
+[[claims.dp]]
+name = "sbd_hud"
+bytes = 8
+
+[[claims.reg]]
+name = "sbd_layers"
+registers = ["BGMODE", "TM", "OBSEL"]
+scene_writes = ["BGMODE", "TM", "OBSEL"]

@@ -2271,3 +2271,40 @@ line contains the pattern. Use `tail --pid=<pid> -f /dev/null`.
 **`make width-check` rejects an unknown slot name in a CONTRACT block —
 easy, LOW.** `caller:` is not a slot (entry/exit/clobbers/in/out/assumes/
 tail); put caller obligations as indented prose under `assumes:`.
+
+## SA-1 Boost lane (2026-12-17) — `docs/sa1_boost.md`, `game/sa1_boost_demo`
+
+**`sta` sets no flags: a sign test after it reads the CALLER's flags —
+surprise, HIGH.** The plain build's `bst_mul_q8` began `sta v; bpl
+positive`. The N flag it tested came from the caller's last flag-setting
+instruction (`ldx #k`, always positive), so every negative velocity was
+multiplied as a huge positive one. The SA-1 build, using the maths unit,
+was right, and only the reference test against both builds caught the
+split (the plain sparks flew off-screen within one update). Test the sign
+explicitly (`cmp #$8000`) after storing.
+
+**Whole OAM images recur in a damped, periodically driven system — surprise,
+MEDIUM.** The probe first matched each frame's OAM against the reference by
+a global image→update lookup. Once the sparks lock onto the attractor's
+cycle, images repeat a period apart, so the lookup reported a frame as
+"127 updates in the past". An unbounded forward search failed the same way
+one run later: the frame before the snapshot (update -1) equals update 127.
+Match in order inside a short window (a frame advances at most one update:
+look 4 ahead, 8 behind) and treat a match found only behind as the failure.
+
+**A sweep that holds a count for less than the workload's period finds a
+count that later fails — surprise, MEDIUM.** On the plain build the
+multiply's cost depends on the sign of its input, so the per-update cost
+varies with the attractor's phase. Holding each count for 32 updates found
+a PAL count that ran at 0.87 of full rate later on. Hold for one whole period
+(128 updates). Say so in any "largest count at 60 fps" figure.
+
+**The worktree guard refuses heredocs and commands containing an
+apostrophe in a quoted string — clunky, LOW.** Write scratch scripts with
+the Write tool into the lane's scratch dir and run them with a plain
+command.
+
+**`machine.advance` stops only at frame boundaries — clunky, LOW.** A
+boosted update can run across the whole frame, so at the best count there is
+no frame boundary at which the SA-1 is idle and the state is whole. The probe
+checks state at 3/4 of the best count instead, where idle instants exist.

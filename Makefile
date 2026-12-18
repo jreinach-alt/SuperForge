@@ -43,7 +43,7 @@ LD65    := ld65
 	m7x-assets mode7_explore pfs-assets platformer_stream scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
-	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo \
+	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	mtap-probe stomper scroll_run brawler \
@@ -512,6 +512,56 @@ $(BUILD)/sa1_demo.lbl: $(BUILD)/sa1_demo.sfc
 	cmp $(BUILD)/sa1_demo_dbg.sfc $(BUILD)/sa1_demo.sfc
 
 sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
+
+# ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
+# ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:
+# the allocator places the update's state in I-RAM/BW-RAM and the rail links
+# against sa1_512k.cfg. `--board plain` re-allocates the SAME game for a plain
+# LoROM cart (update on the S-CPU, state in DP/WRAM, lorom_512k.cfg) — the
+# sources are not touched; only the map differs. Both are built by this target.
+SBD      := game/sa1_boost_demo
+SBD_MAP  := $(BUILD)/sbd
+SBDP_MAP := $(BUILD)/sbd_plain
+SBD_ASM  := $(SBD)/main.asm $(wildcard $(SBD)/scenes/*.asm) \
+            $(wildcard engine/features/*/*.asm)
+SBD_INC  := -I $(VROM) -I $(SBD) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/region -I engine/features/sa1 \
+		-I engine/features/boost
+SBD_DEPS := allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(SBD)/game.toml \
+		$(SBD)/state.toml
+
+$(SBD_MAP)/engine_state_globals.inc $(SBD_MAP)/symbol_map.json: $(SBD_DEPS) | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SBD) --features-dir engine/features \
+		--out $(SBD_MAP)
+
+$(SBDP_MAP)/engine_state_globals.inc $(SBDP_MAP)/symbol_map.json: $(SBD_DEPS) | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SBD) --features-dir engine/features \
+		--board plain --out $(SBDP_MAP)
+
+$(BUILD)/sa1_boost_demo.sfc: $(SBD_ASM) $(SBD)/sbd.inc \
+		$(SBD_MAP)/engine_state_globals.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sa1_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SBD_MAP)/symbol_map.json $(SBD_ASM)
+	$(CA65) -I $(SBD_MAP) $(SBD_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/sa1_boost_demo.o $(SBD)/main.asm
+	$(LD65) -C $(VROM)/sa1_512k.cfg -o $@ $(BUILD)/sa1_boost_demo.o
+	$(PY) tools/fix_checksum.py $@
+
+$(BUILD)/sa1_boost_demo_plain.sfc: $(SBD_ASM) $(SBD)/sbd.inc \
+		$(SBDP_MAP)/engine_state_globals.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SBDP_MAP)/symbol_map.json $(SBD_ASM)
+	$(CA65) -I $(SBDP_MAP) $(SBD_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/sa1_boost_demo_plain.o $(SBD)/main.asm
+	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/sa1_boost_demo_plain.o
+	$(PY) tools/fix_checksum.py $@
+
+sa1_boost_demo: $(BUILD)/sa1_boost_demo.sfc $(BUILD)/sa1_boost_demo_plain.sfc
 
 # --- the labelled twin (m7_dungeon's pattern): same sources, `-g` + `-Ln`, and
 # the `cmp` proves the label file describes the binary that ships. The cost
@@ -3664,7 +3714,7 @@ gates: | $(BUILD)
 	run camera_follow; run maze; run jumper; run patrol; \
 	run sprite_game; \
 	run four_pads; \
-	run sa1_demo; \
+	run sa1_demo; run sa1_boost_demo; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
 	run stomper; \
@@ -3688,7 +3738,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -3864,7 +3914,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \

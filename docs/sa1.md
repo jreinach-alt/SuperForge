@@ -188,7 +188,11 @@ SA-1: scene state is S-CPU direct page and WRAM by construction, which the
 SA-1 cannot see, and the PPU is the S-CPU's. Doing that ("the whole update,
 no code changes") needs the allocator to place a scene's state in BW-RAM and
 the engine to split each tick into an SA-1 half and an S-CPU commit half.
-That is v2.
+That is **Boost** (docs/sa1_boost.md): `cart = "sa1"` plus `boost = true`
+moves a game's state into I-RAM and BW-RAM, runs its whole update on the
+SA-1, and leaves the S-CPU the OAM commit; `--board plain` builds the same
+game for a LoROM cart. The update must still be written to Boost's contract
+(D = the page, DB = the block, no PPU); an unmodified rail does not boost.
 
 **What the demo measures, and what it does not.** `tests/test_sa1_demo.py`
 reads two figures off the emulator, same kernel, same ROM, A switching the

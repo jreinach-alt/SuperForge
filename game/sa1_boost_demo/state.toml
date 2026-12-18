@@ -1,0 +1,34 @@
+# sa1_boost_demo — the game's UPDATE state. Every word here is read and
+# written only by the update (THE UPDATE CONTRACT, engine/features/boost):
+# on the boosted build the allocator places the @dp words in the SA-1's
+# I-RAM page and the arrays in BW-RAM; on the plain build, in S-CPU DP and
+# bank-$7E WRAM. The code is the same either way.
+#
+# The physics is per UPDATE, not per real second: a game that misses frames
+# slows down, which is what "holds 60 fps" means and what the sweep measures.
+
+[scene.play]
+n = "u16@dp"             # sparks alive (1..SBD_MAX)
+upd = "u16@dp"           # updates run since boot.
+                         # TICK: ok — the attractor's phase is per UPDATE by
+                         # design (the demo measures updates per second)
+sweep = "u16@dp"         # 0 = the boot sweep is still raising n; 1 = done
+okrun = "u16@dp"         # consecutive full-rate updates at this n.
+                         # TICK: ok — counts UPDATES that held one frame each
+settle = "u16@dp"        # updates to ignore after n changes.
+                         # TICK: ok — counts updates, not time
+step = "u16@dp"          # the sweep's stride: SBD_COARSE, then 1
+best = "u16@dp"          # the largest n that held the full rate (0 = none yet)
+drawn = "u16[2]@dp"      # sprites drawn in each OAM image (parks the rest)
+ax = "u16@dp"            # the attractor, pixels
+ay = "u16@dp"
+tx = "u16@dp"           # this spark's target: the attractor + its offset
+ty = "u16@dp"
+i = "u16@dp"             # the object loop: index x2
+cnt = "u16@dp"           # ...objects left
+sub = "u16@dp"           # ...substeps left
+t = "u16@dp"             # scratch
+px = "u16[128]"          # position, 1/128 px (0..SBD_XMAX)
+py = "u16[128]"
+vx = "u16[128]"          # velocity, 1/128 px per substep (signed)
+vy = "u16[128]"
