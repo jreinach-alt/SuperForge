@@ -500,7 +500,18 @@ $(BUILD)/sa1_demo.sfc: $(S1_ASM) $(S1)/sa1d.inc \
 	$(LD65) -C $(VROM)/sa1_512k.cfg -o $@ $(BUILD)/sa1_demo.o
 	$(PY) tools/fix_checksum.py $@
 
-sa1_demo: $(BUILD)/sa1_demo.sfc
+# The labelled twin (fp-labels' pattern): tests/test_sa1_demo.py compares the
+# SA-1's I-RAM copy of the kernel with the ROM bytes between the rz_rows and
+# rz_rows_end labels, and the `cmp` proves the labels describe the shipped ROM.
+$(BUILD)/sa1_demo.lbl: $(BUILD)/sa1_demo.sfc
+	$(CA65) $(S1_INC) --bin-include-dir $(BUILD)/assets -g \
+		-o $(BUILD)/sa1_demo_dbg.o $(S1)/main.asm
+	$(LD65) -C $(VROM)/sa1_512k.cfg -Ln $@ \
+		-o $(BUILD)/sa1_demo_dbg.sfc $(BUILD)/sa1_demo_dbg.o
+	$(PY) tools/fix_checksum.py $(BUILD)/sa1_demo_dbg.sfc
+	cmp $(BUILD)/sa1_demo_dbg.sfc $(BUILD)/sa1_demo.sfc
+
+sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
 
 # --- the labelled twin (m7_dungeon's pattern): same sources, `-g` + `-Ln`, and
 # the `cmp` proves the label file describes the binary that ships. The cost

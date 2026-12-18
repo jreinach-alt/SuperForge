@@ -26,6 +26,32 @@ SA1_READY    = $A5              ; boot record +7, written LAST
 SA1_BOOT_MSG = $05              ; the CCNT message nibble at release; the
                                 ;   SA-1 reads it back through CFR ($2301)
 
+; THE DIAGNOSTIC RECORD (feature.toml, sa1_diag). Every hardware wait below is
+; BOUNDED: a console that never sets a flag the emulator always sets must show
+; a code on screen, not hang (docs/sa1.md §9).
+SA1_DG_FLAGS  = ES_SA1_DIAG + 0
+SA1_DG_BOOT   = ES_SA1_DIAG + 2
+SA1_DG_WAIT   = ES_SA1_DIAG + 4
+SA1_DG_CCPEAK = ES_SA1_DIAG + 6
+SA1_DG_CCTO   = ES_SA1_DIAG + 8
+SA1_DG_BUSY   = ES_SA1_DIAG + 10
+SA1_DF_BOOT = $01                ; the READY wait timed out
+SA1_DF_WAIT = $02                ; an sa1_wait timed out
+SA1_DF_CC   = $04                ; a conversion's first tile never arrived
+SA1_DF_BUSY = $08                ; sa1_call refused (a job in flight)
+; The bounds, in polls. READY arrives after a few hundred SA-1 cycles;
+; 65,536 polls of ~13 slow-ROM cycles is ~0.3 s. sa1_wait's 65,536 polls of
+; ~30 cycles is ~0.7 s — a frame-scale job is polled from the frame loop,
+; never waited on. A conversion's first tile is two tiles of SA-1 work; 256
+; polls is ~30,000 master cycles, about a VBlank, so a timeout costs one
+; ruined present, not a hang.
+SA1_CC_POLLS = 256
+; Every access below is `a:` with DB=0: the record must sit in the low-WRAM
+; mirror that bank $00 reaches (the first 8 KiB of bank $7E: bits 13-15 of
+; the record's last byte all clear).
+.assert ES_SA1_DIAG_BANK = $7E && ((ES_SA1_DIAG + ES_SA1_DIAG_SIZE - 1) >> 13) = 0, error, "sa1_diag must sit in the low-WRAM mirror"
+.assert ES_SA1_DIAG_SIZE >= 12, error, "sa1_diag is smaller than its record"
+
 SA1_MB_ROUTINE = ES_I_SA1_MBOX + 0
 SA1_MB_ARG     = ES_I_SA1_MBOX + 2
 SA1_MB_CALL    = ES_I_SA1_MBOX + 4
@@ -42,15 +68,25 @@ SA1_MB_DONE    = ES_I_SA1_MBOX + 6
 ;   out:      the SA-1 running its idle loop (WAI, IRQ from the S-CPU
 ;             enabled); the boot record signed; the mailbox's sequences
 ;             equal (nothing in flight); BW-RAM and I-RAM writable from
-;             both CPUs; Super MMC at its default LoROM-compatible banks
-;   clobbers: A, N, Z, C
-;   assumes:  boot code, once per power-on, before any sa1_call. Blocks
-;             until the SA-1 signs in (a few hundred SA-1 cycles)
+;             both CPUs; Super MMC at its default LoROM-compatible banks;
+;             the diagnostic record zeroed, then the READY wait's poll
+;             count written. C clear = signed in; C SET = the READY wait
+;             timed out (SA1_DF_BOOT raised, the poll count $FFFF)
+;   clobbers: A, X, N, Z, C
+;   assumes:  boot code, once per power-on, before any sa1_call. Waits
+;             for the SA-1 to sign in (a few hundred SA-1 cycles), at most
+;             65,536 polls
 ;   tail:     rts
 sa1_boot:
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "sa1_boot"
+    stz a:SA1_DG_FLAGS          ; the diagnostic record: power-on WRAM is
+    stz a:SA1_DG_BOOT           ;   random (rule 5), and the HUD reads
+    stz a:SA1_DG_WAIT           ;   every field
+    stz a:SA1_DG_CCPEAK
+    stz a:SA1_DG_CCTO
+    stz a:SA1_DG_BUSY
     sep #$20
     .a8
     lda #$20
@@ -91,13 +127,28 @@ sa1_boot:
     .a8
     lda #SA1_BOOT_MSG
     sta a:$2200                 ; CCNT: reset released, message nibble = 5
+    ldx #0                      ; X = polls so far (I16)
 @wait:
     .a8
     lda a:ES_I_SA1_SIG + 7
     cmp #SA1_READY
-    bne @wait
+    beq @ready
+    inx
+    bne @wait                   ; 65,536 polls, then give up
     rep #$20
     .a16
+    lda #$FFFF
+    sta a:SA1_DG_BOOT
+    lda #SA1_DF_BOOT
+    tsb a:SA1_DG_FLAGS
+    sec                         ; timed out
+    rts
+@ready:
+    .a8
+    rep #$20
+    .a16
+    stx a:SA1_DG_BOOT
+    clc
     rts
 
 ; --- sa1_call: run a routine on the SA-1 (non-blocking) ---------------------
@@ -106,18 +157,34 @@ sa1_boot:
 ;   exit:     A16 I16
 ;   in:       A = the routine's address (bank $00 — this ROM's CODE), X = a
 ;             16-bit argument the routine receives in X
-;   out:      the job queued and the SA-1 interrupted; it runs the routine
-;             with A16 I16 DB=0 and an UNDEFINED D (the routine sets its own
-;             — see sa1_irq_handler), then publishes completion
+;   out:      C clear: the job queued and the SA-1 interrupted; it runs the
+;             routine with A16 I16 DB=0 and an UNDEFINED D (the routine sets
+;             its own — see sa1_irq_handler), then publishes completion.
+;             C SET: REFUSED — the last job has not published done; nothing
+;             was written, SA1_DF_BUSY raised and the refusal counted
 ;   clobbers: A, N, Z, C
 ;   assumes:  nothing in flight (sa1_poll returned Z). One job at a time is
-;             the mailbox's contract; a second call before the first ends
-;             would overwrite the routine pointer under a running job
+;             the mailbox's contract, and this is its guard: a second call
+;             before the first ends would overwrite the routine pointer
+;             under a running job, so it is refused instead
 ;   tail:     rts
 sa1_call:
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "sa1_call"
+    pha
+    lda a:SA1_MB_CALL
+    cmp a:SA1_MB_DONE
+    beq @free
+    pla                         ; a job in flight: refuse, loudly
+    lda #SA1_DF_BUSY
+    tsb a:SA1_DG_FLAGS
+    inc a:SA1_DG_BUSY
+    sec
+    rts
+@free:
+    .a16
+    pla
     sta a:SA1_MB_ROUTINE
     stx a:SA1_MB_ARG
     lda a:SA1_MB_CALL
@@ -130,6 +197,7 @@ sa1_call:
     sta a:$2200                 ;   nibble as the message (reset/wait stay 0)
     rep #$20
     .a16
+    clc                         ; queued
     rts
 
 ; --- sa1_poll: has the last call finished? -----------------------------------
@@ -152,18 +220,41 @@ sa1_poll:
 ; CONTRACT sa1_wait
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
+;   out:      C clear: the job finished. C SET: it did not finish within
+;             65,536 polls (~0.7 s) — SA1_DF_WAIT raised. Either way the
+;             poll count is in the diagnostic record (+4; $FFFF = timed out)
 ;   clobbers: A, N, Z, C
-;   assumes:  a call is in flight or already done. The loop reads I-RAM from
-;             ROM-resident code, so every iteration can cost the SA-1 a wait
-;             cycle on a shared-bus conflict — prefer sa1_poll from a frame
-;             loop that blocks in WAI (docs/sa1.md §4)
+;   assumes:  a call is in flight or already done, and it is SHORT (a boot
+;             job, a DMA): a frame-scale job is polled with sa1_poll from
+;             the frame loop. The loop reads I-RAM from ROM-resident code,
+;             so every iteration can cost the SA-1 a wait cycle on a
+;             shared-bus conflict — prefer sa1_poll from a frame loop that
+;             blocks in WAI (docs/sa1.md §4)
 ;   tail:     rts
 sa1_wait:
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "sa1_wait"
-:   jsr sa1_poll
-    bne :-
+    phx
+    ldx #0                      ; X = polls so far
+@poll:
+    .a16
+    jsr sa1_poll
+    beq @done
+    inx
+    bne @poll                   ; 65,536 polls, then give up
+    lda #SA1_DF_WAIT
+    tsb a:SA1_DG_FLAGS
+    lda #$FFFF
+    sta a:SA1_DG_WAIT
+    plx
+    sec                         ; timed out
+    rts
+@done:
+    .a16
+    stx a:SA1_DG_WAIT
+    plx
+    clc
     rts
 
 ; --- sa1_cc1_open: start character conversion type 1 ------------------------
@@ -175,13 +266,18 @@ sa1_wait:
 ;             offset (an ES_B_*_OFS, aligned to one tile row of the bitmap),
 ;             Y = the I-RAM buffer's offset (an ES_I_*_OFS, aligned to two
 ;             tiles' bytes)
-;   out:      the conversion running: until sa1_cc1_close, an S-CPU read of
-;             BW-RAM at $40:X onward returns the bitmap as PLANAR TILES, in
-;             tile order, row-major across the bitmap — point a GP-DMA there
-;   clobbers: A, N, Z
+;   out:      C clear: the conversion running — until sa1_cc1_close, an
+;             S-CPU read of BW-RAM at $40:X onward returns the bitmap as
+;             PLANAR TILES, in tile order, row-major across the bitmap:
+;             point a GP-DMA there. C SET: the first tile did not arrive
+;             within SA1_CC_POLLS polls — do NOT run the DMA, but still call
+;             sa1_cc1_close; SA1_DF_CC raised and the timeout counted. The
+;             record's peak keeps the most polls any conversion needed
+;   clobbers: A, N, Z, C
 ;   assumes:  the SA-1 armed DCNT with sa1x_cc1_arm; the bitmap lies in the
 ;             first 64 KiB of BW-RAM (SDA's top byte is written 0); the
-;             S-CPU touches no other BW-RAM until close
+;             S-CPU touches no other BW-RAM until close. It runs inside the
+;             NMI on sa1_demo, so the poll is bounded (about a VBlank)
 ;   tail:     rts
 sa1_cc1_open:
     .a8
@@ -191,11 +287,38 @@ sa1_cc1_open:
     stx a:$2232                 ; SDA lo, mid
     stz a:$2234                 ; SDA hi
     sty a:$2235                 ; DDA lo, mid — the mid write starts it
+    phx                         ; X is the caller's (the DMA source)
+    ldx #0                      ; X = polls so far
 @ready:
     .a8
     lda a:$2300                 ; SFR bit 5: the first tile is in I-RAM
     and #$20
-    beq @ready
+    bne @arrived
+    inx
+    cpx #SA1_CC_POLLS
+    bcc @ready
+    rep #$20                    ; timed out: record it; the caller skips
+    .a16                        ;   the DMA
+    lda #SA1_DF_CC
+    tsb a:SA1_DG_FLAGS
+    inc a:SA1_DG_CCTO
+    sep #$20
+    .a8
+    plx
+    sec
+    rts
+@arrived:
+    .a8
+    rep #$20
+    .a16
+    txa
+    cmp a:SA1_DG_CCPEAK
+    bcc :+
+    sta a:SA1_DG_CCPEAK         ; a new peak
+:   sep #$20
+    .a8
+    plx
+    clc
     rts
 
 ; --- sa1_cc1_close: end character conversion type 1 -------------------------

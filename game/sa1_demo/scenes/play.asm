@@ -27,6 +27,23 @@ HUD_ROW_SPD   = 25
 HUD_ROW_NOW   = 26
 HUD_VAL_C     = 25                  ; the four digits' column
 HUD_LBL_C     = 2
+; The console-run lines (docs/sa1.md §9): one pass must be decisive.
+;   row 2/3  the sa1 feature's diagnostic record, hex: FLAG = the timeout /
+;            refusal bits, BOOT = READY polls, WAIT = the init job's polls,
+;            CCPK = the most first-tile polls a conversion needed, CCTO =
+;            conversions abandoned on timeout
+;   row 4/5  the conversion self-check: MATCH / MISMATCH, and in decimal the
+;            checks run, the checks that failed, the last check's bad tiles
+HUD_ROW_DGH   = 2
+HUD_ROW_DG    = 3
+HUD_ROW_CKH   = 4
+HUD_ROW_CK    = 5
+HUD_DG_C0     = 7                   ; five 4-digit fields, 5 columns apart
+HUD_CK_C0     = 17                  ; three, likewise
+HUD_SLOTS     = 9                   ; hud_tick's round robin
+
+CHK_FIRST = 8                       ; the automatic check: the 8th image,
+CHK_EVERY = 256                     ;   then every 256th (X: on demand)
 
 JOB_IDLE = 0
 JOB_DRAW = 1
@@ -101,9 +118,35 @@ enter:
     lda #.loword(s_now)
     ldx #(ES_V_TEXT_MAP + HUD_ROW_NOW * 32 + HUD_LBL_C)
     jsr puts
+    lda #.loword(s_dg_hdr)
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DGH * 32 + HUD_LBL_C)
+    jsr puts
+    lda #.loword(s_dg)
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG * 32 + HUD_LBL_C)
+    jsr puts
+    lda #.loword(s_ck_hdr)
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_CKH * 32 + HUD_LBL_C)
+    jsr puts
+    lda #.loword(s_ck_none)
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_CK * 32 + HUD_LBL_C)
+    jsr puts
     ; ---- state: every word state.toml declares, written before read -------
-    lda #SA1D_ENG_SA1
-    sta z:US_ENG
+    stz z:US_CHK_REQ
+    stz z:US_CHK_T
+    stz z:US_CHK_VM
+    stz z:US_CHK_BAD
+    stz z:US_CHK_P01
+    stz z:US_CHK_P23
+    stz z:US_CHK_TILES
+    stz z:US_CHK_RUNS
+    stz z:US_CHK_FAILS
+    lda a:SA1_DG_FLAGS          ; the SA-1 draws first — unless it never
+    and #(SA1_DF_BOOT | SA1_DF_WAIT) ; signed in or its boot job never
+    beq :+                      ;   ended (sa1_boot / sa1_wait timed out):
+    lda #SA1D_ENG_CPU           ;   then the S-CPU, so the screen still
+    bra :++                     ;   runs and the HUD still reports
+:   lda #SA1D_ENG_SA1
+:   sta z:US_ENG
     stz z:US_REQ
     stz z:US_JOB
     stz z:US_ROWS_LEFT
@@ -168,6 +211,18 @@ ang_done:
     beq :+
     lda #1
     sta z:US_REQ
+:   lda z:ES_INP_PRESS
+    and #JOY_X
+    beq :+
+    lda #1
+    sta z:US_CHK_REQ
+:   lda z:US_CHK_REQ            ; a self-check due, and the screen's CHR set
+    beq :+                      ;   stable? (no present in flight, and at
+    lda z:US_PHASE              ;   least one image presented)
+    bne :+
+    lda z:US_IMAGES
+    beq :+
+    jsr check
 :   lda z:US_JOB
     cmp #JOB_DRAW
     bne @check_done
@@ -200,6 +255,13 @@ ang_done:
     jmp hud_tick
 
 ; --- cpu_slice: SA1D_CPU_SLICE rows on the S-CPU ----------------------------
+; THE D RELOCATION IS ONLY SAFE AT $0000. The kernel runs with D = its block
+; for the whole image (~12 frames), so NMIs land under it, and sm_nmi_core
+; does NOT set D: it reads z:ES_SM_NMI, and the hook (sa1d_present_half,
+; text_vblank_commit) its z: state, relative to the interrupted D. The claim
+; is pinned at 0 (sa1d_rz/feature.toml); this assert fails the build if it
+; ever moves, at both `tcd` sites below.
+.assert ES_SA1D_KC = 0, error, "sa1d_kc must be DP $00: the NMI runs on the kernel's D"
 cpu_slice:
     .a16
     .i16
@@ -226,7 +288,13 @@ image_done:
     lda #1
     sta z:US_PHASE              ; the NMI hook presents it, half per VBlank
     inc z:US_IMAGES
-    ; ---- measure: frames for 4 images, x10 / 4 = x5 / 2 -------------------
+    lda z:US_IMAGES             ; the automatic self-check: this image,
+    and #(CHK_EVERY - 1)        ;   once its present has finished
+    cmp #CHK_FIRST
+    bne :+
+    lda #1
+    sta z:US_CHK_REQ
+:   ; ---- measure: frames for 4 images, x10 / 4 = x5 / 2 -------------------
     lda z:US_N4
     inc a
     sta z:US_N4
@@ -318,6 +386,66 @@ start_image:
     pld
     rts
 
+; --- check: the conversion self-check, and its HUD line ---------------------
+; Forced blank for about a quarter of a second: sa1d_cc_check reads the CHR
+; back through the VRAM port. Safe from inside a tick because the NMI is not
+; armed until sm_frame_sync — sm_nmi_core skips its INIDISP commit and hook
+; (only the frame counter runs), so neither the blank nor the VRAM port is
+; touched under us. The result is written straight to the BG3 map while the
+; blank still stands, then INIDISP comes back from scene_mgr's shadow.
+check:
+    .a16
+    .i16
+    stz z:US_CHK_REQ
+    sep #$20
+    .a8
+    lda #$80
+    sta a:$2100                 ; REG-LINT: ok $2100 — forced blank for the readback; the NMI is unarmed for the whole tick, and the shadow is restored below
+    rep #$20
+    .a16
+    jsr sa1d_cc_check           ; A = differing tiles
+    inc z:US_CHK_RUNS
+    cmp #0
+    beq :+
+    inc z:US_CHK_FAILS
+:   lda #TXT_ATTR
+    sta z:ES_TXT_TMP
+    ldy #.loword(s_ck_match)
+    lda z:US_CHK_TILES
+    beq :+
+    ldy #.loword(s_ck_miss)
+:   tya
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_CK * 32 + HUD_LBL_C)
+    jsr puts
+    lda z:US_CHK_RUNS
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_CK * 32 + HUD_CK_C0)
+    jsr put_dec4
+    lda z:US_CHK_FAILS
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_CK * 32 + HUD_CK_C0 + 5)
+    jsr put_dec4
+    lda z:US_CHK_TILES
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_CK * 32 + HUD_CK_C0 + 10)
+    jsr put_dec4
+    sep #$20
+    .a8
+    lda z:ES_SM_NMI + 1
+    sta a:$2100                 ; REG-LINT: ok $2100 — the blank lifted to scene_mgr's own INIDISP shadow (the value its NMI commits)
+    rep #$20
+    .a16
+    stz z:US_N4                 ; the blank is not drawing time: restart
+    lda a:ES_SM_FRAME           ;   the frames-per-image window
+    sta z:US_T4
+    rts
+
+; put_dec4: A = a value < 10000, X = the cell, in decimal (forced blank).
+put_dec4:
+    .a16
+    .i16
+    phx
+    jsr bcd16
+    plx
+    jmp text_put_hex4
+
 ; --- hud_tick: one run per frame, round robin --------------------------------
 ; TICK: ok — paced by bg_text's one-run-per-VBlank queue, which IS per frame
 ; bg_text's queue takes ONE run of up to 4 cells per VBlank; four lines share
@@ -327,10 +455,34 @@ hud_tick:
     .i16
     lda z:US_HUD
     inc a
-    and #3
-    sta z:US_HUD
+    cmp #HUD_SLOTS
+    bcc :+
+    lda #0
+:   sta z:US_HUD
     lda #TXT_ATTR
     sta z:ES_TXT_TMP
+    lda z:US_HUD
+    cmp #4
+    bcc @mine
+    ; ---- 4-8: the diagnostic record, one hex field each ---------------------
+    sbc #4                      ; C set: the field index 0-4
+    asl a
+    tax
+    lda a:ES_SA1_DIAG, x        ; +0 flags, +2 boot, +4 wait, +6 peak, +8 TO
+    pha
+    txa                         ; the cell: 5 columns per field, from
+    sta z:ES_TXT_PTR            ;   X = index * 2: X * 2 + X / 2
+    lsr z:ES_TXT_PTR            ;   (ES_TXT_PTR: borrowed scratch)
+    asl a
+    clc
+    adc z:ES_TXT_PTR
+    clc
+    adc #(ES_V_TEXT_MAP + HUD_ROW_DG * 32 + HUD_DG_C0)
+    tax
+    pla
+    jmp text_queue_hex4
+@mine:
+    .a16
     lda z:US_HUD
     beq @sa1
     cmp #1
@@ -442,8 +594,14 @@ bcd16:
 s_title:   .byte "SA-1 ROTOZOOM  CHAR CONV 1", 0
 s_sa1:     .byte "SA-1 FRAMES/IMAGE X10", 0
 s_cpu:     .byte "SNES FRAMES/IMAGE X10", 0
-s_spd:     .byte "SPEED-UP X10", 0
+s_spd:     .byte "IMAGES/S GAIN X10", 0   ; the PIPELINE ratio (docs/sa1.md §7)
 s_now:     .byte "DRAWING (A SWITCHES)", 0
+s_dg_hdr:  .byte "SA-1 FLAG BOOT WAIT CCPK CCTO", 0
+s_dg:      .byte "DIAG", 0
+s_ck_hdr:  .byte "CC SELF-CHECK  RUNS FAIL TILE", 0
+s_ck_none: .byte "NOT RUN (X)", 0
+s_ck_match: .byte "MATCH      ", 0     ; padded: each overwrites the last
+s_ck_miss: .byte "MISMATCH   ", 0
 s_eng_sa1: .byte "SA-1"
 s_eng_cpu: .byte "SNES"
 .segment "CODE"

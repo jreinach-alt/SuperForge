@@ -5,7 +5,15 @@
 # of a present, the S-CPU opens a conversion over one half of it (64 rows =
 # 128 tiles), and one GP-DMA reading "BW-RAM" at the bitmap's address receives
 # PLANAR TILES from the SA-1 and writes them to the CHR below. Two VBlanks per
-# image: 4096 B each, inside the measured VBlank budget.
+# image: 4096 B each. MEASURED in Mesen2 (exec breakpoints on sm_nmi_hook's
+# entry and final rts, a read breakpoint on the core's RDNMI ack; 60 SA-1-mode
+# and 20 S-CPU-mode present VBlanks per region, 2026-12-17): the hook — the
+# half's GP-DMA plus the HUD run — ends on scanline 252, and the whole NMI
+# (HDMA-shadow MVN included) on 257, the same on NTSC and PAL. That is 9
+# lines of VRAM window to spare on NTSC (VBlank ends after line 261) and 59
+# on PAL (after 311). The DMA's length is fixed by the hardware, so the
+# console should land within a line or two of this; the conversion self-check
+# would show a miss as MISMATCH (docs/sa1.md §9).
 #
 # The tilemap is static (written at enter): the 16x16-tile block in the middle
 # of the screen names tiles 0..255 in bitmap order; every other cell names the
@@ -64,7 +72,7 @@ name = "sa1d_layers"
 registers = ["BGMODE", "TM", "BG1SC", "BG12NBA", "BG1HOFS", "BG1VOFS"]
 scene_writes = ["BGMODE", "TM", "BG1SC"]
 
-# The HUD's speed-up figure is one S-CPU divide (WRDIV/WRDIVB -> RDDIV).
+# The HUD's images-per-second gain is one S-CPU divide (WRDIV/WRDIVB -> RDDIV).
 [[claims.reg]]
 name = "sa1d_alu"
 registers = ["ALU"]

@@ -11,7 +11,18 @@ Every assertion reads an output region:
                 Python's planar encoding of that re-render — written from the
                 PPU's tile format, not from the SA-1's conversion algorithm
   * VRAM again  images presented per REAL second, counted off the CHR, in
-                each mode — the speed-up is measured, never a constant
+                each mode — the speed-up is measured, never a constant; and
+                the pure-compute ratio from per-frame busy samples (the
+                SA-1's mailbox, the S-CPU's kernel block)
+  * the SCREEN  16 consecutive frames per CPU per region: every frame's
+                128x128 block is exactly ONE angle's render — no frame ever
+                shows half of one image over half of another
+  * ROM/I-RAM   the SA-1's copy of the kernel equals the ROM bytes between
+                the rz_rows / rz_rows_end labels (build/sa1_demo.lbl)
+  * WRAM, VRAM  the self-check (the console run's decisive readout): MATCH
+                on an honest run; on a run corrupted on purpose, exactly the
+                corrupted tiles counted and MISMATCH on the HUD; and the
+                diagnostic record: no bounded wait ever timed out
 
 The probe runs as a subprocess per region (tests/sa1_probe.py).
 
@@ -33,9 +44,11 @@ sys.path.insert(0, str(SUPERFORGE / "tools"))
 import gen_sa1_demo_assets as ref  # noqa: E402
 
 ROM = SUPERFORGE / "build" / "sa1_demo.sfc"
+LBL = SUPERFORGE / "build" / "sa1_demo.lbl"
 PROBE = SUPERFORGE / "tests" / "sa1_probe.py"
 SPEC = dict(rom="build/sa1_demo.sfc", map="build/sa1d/symbol_map.json",
-            warm_s=1.5, seconds=4.0)
+            warm_s=1.5, seconds=4.0, frames=16,
+            shots=os.environ.get("SA1_PROBE_SHOTS", ""))
 SIG_A, SIG_B, BOOT_MSG = -123, 77, 0x05
 
 
@@ -98,8 +111,25 @@ def test_the_sa1_dma_copied_the_sine_table_and_the_kernel_into_iram(runs,
     assert bytes.fromhex(run["iram_sin"]) == bytes(
         b for v in ref.sin_lut() for b in (v & 0xFFFF).to_bytes(2, "little"))
     code = bytes.fromhex(run["iram_code"])
-    # the copy is a verbatim run of the CODE window (bank 0), 64 bytes in
-    assert rom[:0x8000].find(code[:64]) >= 0
+    # the copy is EXACTLY the ROM bytes of rz_rows .. rz_rows_end, located by
+    # the labelled twin (whose `cmp` proved it describes this ROM): bank $00,
+    # LoROM, so file offset = address - $8000
+    lbl = _labels()
+    start, end = lbl["rz_rows"], lbl["rz_rows_end"]
+    assert start >> 16 == 0 and 0x8000 <= start < end <= 0x10000
+    n = end - start
+    assert 32 <= n <= len(code), n
+    assert code[:n] == rom[start - 0x8000:end - 0x8000]
+
+
+def _labels() -> dict:
+    if not LBL.exists():
+        pytest.fail(f"{LBL} is not built — run `make sa1_demo` first")
+    out = {}
+    for line in LBL.read_text().splitlines():
+        _, addr, name = line.split()
+        out.setdefault(name.lstrip("."), int(addr, 16))
+    return out
 
 
 @pytest.mark.parametrize("region", REGIONS)
@@ -127,6 +157,13 @@ def test_vram_holds_character_converted_tiles_of_the_render(runs, region,
     assert not bad, f"{region}/{mode}: {len(bad)} tiles differ, first {bad[:8]}"
     # and the tiles are not the linear bitmap smuggled through
     assert got != bitmap
+    # SENSITIVE to pixel order inside a byte: the texture's half-texel
+    # samples leave many bytes with two different pixels, so a conversion
+    # that took the left pixel from the HIGH nibble would not match
+    mixed = sum(1 for b in bitmap if b >> 4 != b & 15)
+    assert mixed >= 256, f"only {mixed} bytes carry two different pixels"
+    swapped = bytes(((b & 15) << 4) | (b >> 4) for b in bitmap)
+    assert ref.planar_4bpp(swapped) != want
 
 
 @pytest.mark.parametrize("region", REGIONS)
@@ -140,6 +177,97 @@ def test_the_speed_up_is_measured_from_vram(runs, region):
           f"speed-up {rate['sa1'] / rate['cpu']:.2f}x")
     assert m["cpu"]["images"] >= 3, "too few S-CPU images to time"
     assert rate["sa1"] > 2.5 * rate["cpu"], rate
+
+
+@pytest.mark.parametrize("region", REGIONS)
+def test_the_pure_compute_ratio_is_measured_from_the_busy_samples(runs,
+                                                                  region):
+    """The images/s figure is the PIPELINE's: S-CPU mode also holds off
+    while each present runs, and the SA-1 idles from its job's end until
+    the next poll. The compute alone: frames spent drawing per image,
+    sampled every frame — the SA-1's mailbox has a call in flight, the
+    S-CPU's kernel block has rows left."""
+    m = runs[region]["modes"]
+    bpi = {k: m[k]["busy"] / max(1, m[k]["images"]) for k in ("sa1", "cpu")}
+    fpi = {k: m[k]["frames"] / max(1, m[k]["images"]) for k in ("sa1", "cpu")}
+    print(f"\n{region}: compute frames/image SA-1 {bpi['sa1']:.2f} "
+          f"(of {fpi['sa1']:.2f}), S-CPU {bpi['cpu']:.2f} "
+          f"(of {fpi['cpu']:.2f}), compute ratio "
+          f"{bpi['cpu'] / bpi['sa1']:.2f}x")
+    assert 0 < bpi["sa1"] < fpi["sa1"]          # the SA-1 has idle frames
+    assert 0 < bpi["cpu"] <= fpi["cpu"]
+    assert bpi["cpu"] > 3 * bpi["sa1"], bpi
+
+
+def _indices(bitmap: bytes) -> bytes:
+    """A packed bitmap as one palette index per pixel, left pixel first."""
+    return bytes(v for b in bitmap for v in (b & 15, b >> 4))
+
+
+@functools.lru_cache(maxsize=None)
+def _render_px(angle: int) -> bytes:
+    return _indices(_render(angle))
+
+
+@pytest.mark.parametrize("region", REGIONS)
+@pytest.mark.parametrize("mode", ("sa1", "cpu"))
+def test_no_frame_shows_a_torn_or_half_converted_image(runs, region, mode):
+    """The user-visible invariant of the double-buffered present: every
+    frame on screen is ONE whole image. 16 consecutive frames' 128x128
+    block, read off the screenshots, must each equal exactly one angle's
+    full render; a frame showing half of one image over half of another, or
+    a half-converted set, matches none."""
+    frames = runs[region]["modes"][mode]["screens"]
+    assert len(frames) == 16
+    seen = []
+    for i, f in enumerate(frames):
+        px = bytes.fromhex(f)
+        hits = [a for a in range(256) if _render_px(a) == px]
+        if not hits:
+            top = [a for a in range(256) if _render_px(a)[:8192] == px[:8192]]
+            bot = [a for a in range(256) if _render_px(a)[8192:] == px[8192:]]
+            pytest.fail(f"{region}/{mode} frame {i}: matches no whole image "
+                        f"(top half = angles {top[:4]}, bottom {bot[:4]})")
+        seen.append(hits[0])
+    # and the window saw the image change (not one frozen picture)
+    assert len(set(seen)) >= 2, seen
+
+
+@pytest.mark.parametrize("region", REGIONS)
+def test_the_self_check_reports_match_and_catches_corruption(runs, region):
+    """The console run's readout (docs/sa1.md §9, H2). On an honest run it
+    says MATCH: the automatic check (the 8th image, the SA-1 drawing) and
+    one on an X press (the S-CPU drawing). Then a check corrupted on purpose
+    while in progress — two on-screen CHR tiles, and one bitmap byte under
+    a third — must count EXACTLY those 3 tiles and put MISMATCH on the HUD
+    (read back from the BG3 tilemap in VRAM)."""
+    c = runs[region]["check"]
+    a, x, k = c["auto"], c["x"], c["corrupt"]
+    assert a["runs"] >= 1 and a["fails"] == 0 and a["tiles"] == 0, a
+    assert a["hud"][2:13] == "MATCH      ", a["hud"]
+    assert x["runs"] == a["runs"] + 1, (a, x)
+    assert x["fails"] == 0 and x["tiles"] == 0, x
+    assert x["hud"][2:13] == "MATCH      ", x["hud"]
+    assert x["hud"][17:31] == f"{x['runs']:04d} 0000 0000", x["hud"]
+    assert k["runs"] == x["runs"] + 1, k
+    assert k["tiles"] == 3 and k["fails"] == 1, k
+    assert k["hud"][2:13] == "MISMATCH   ", k["hud"]
+    assert k["hud"][17:31] == f"{k['runs']:04d} 0001 0003", k["hud"]
+
+
+@pytest.mark.parametrize("region", REGIONS)
+def test_no_hardware_wait_timed_out(runs, region):
+    """The diagnostic record (the sa1 feature's WRAM): every bounded wait
+    came in under its bound, no call was refused, no conversion abandoned —
+    and the poll counts are the emulator's baseline for the console's."""
+    d = bytes.fromhex(runs[region]["diag"])
+    flags, boot, wait, peak, ccto, busy = (
+        int.from_bytes(d[i:i + 2], "little") for i in range(0, 12, 2))
+    print(f"\n{region}: diag flags {flags:04X}, READY polls {boot}, init-job "
+          f"polls {wait}, first-tile peak {peak}, cc timeouts {ccto}, "
+          f"refused {busy}")
+    assert flags == 0 and ccto == 0 and busy == 0, d.hex()
+    assert boot < 0xFFFF and wait < 0xFFFF and peak < 256, d.hex()
 
 
 def test_both_regions_ran_the_same_rom_on_two_machines(runs):

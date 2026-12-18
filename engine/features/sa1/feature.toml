@@ -15,7 +15,7 @@
 #               sa1_call     "run this routine on the SA-1" (non-blocking):
 #                            a mailbox in I-RAM + an IRQ through CCNT
 #               sa1_poll     Z set when the last call has finished
-#               sa1_wait     block until it has
+#               sa1_wait     block until it has (bounded: C set on timeout)
 #               sa1_cc1_open / sa1_cc1_close   bracket an S-CPU GP-DMA that
 #                            reads a BW-RAM bitmap as planar tiles
 #                            (character conversion type 1)
@@ -40,13 +40,29 @@ bytes = 8
 # running ON the SA-1 can produce (tests/test_sa1_demo.py reads them):
 #  +0 "S1" magic   +2..+5 the maths unit's product of SA1_SIG_A * SA1_SIG_B
 #  +6 CFR ($2301 — an SA-1-side port; the S-CPU reads open bus there)
-#  +7 the SA-1's own reset count (+1 per sign-in)
+#  +7 the READY byte $A5, written LAST — sa1_boot's wait returns on it
 [[claims.iram]]
 name = "sa1_sig"
 bytes = 8
 
 # The SA-1's stack. Its interrupt handler pushes A/X/Y/D/B (9 bytes) on top
 # of a job's own depth; 192 B is ample for the kernels in this tree.
+# The S-CPU's diagnostic record: every hardware wait in this feature is
+# BOUNDED, and a wait that runs out says so here instead of hanging the
+# console (docs/sa1.md §9). Written only by the S-CPU, zeroed by sa1_boot.
+#  +0 u16 flags: bit 0 BOOT  the READY wait timed out
+#                bit 1 WAIT  an sa1_wait timed out
+#                bit 2 CC    a conversion's first tile never arrived
+#                bit 3 BUSY  sa1_call refused: a job was still in flight
+#  +2 u16 polls the READY wait took ($FFFF = timed out)
+#  +4 u16 polls the last sa1_wait took ($FFFF = timed out)
+#  +6 u16 the most first-tile polls any conversion needed
+#  +8 u16 conversions abandoned on timeout
+# +10 u16 sa1_calls refused
+[[claims.wram]]
+name = "sa1_diag"
+bytes = 12
+
 [[claims.iram]]
 name = "sa1_stack"
 bytes = 192

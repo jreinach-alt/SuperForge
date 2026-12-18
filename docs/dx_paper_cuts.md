@@ -2220,3 +2220,31 @@ worktree has no `pytest.ini`, so pytest picks up the parent checkout's
 with `SnesMemory` exec addresses returned no hit on this board (cause not
 investigated); `snes_state_snapshot().cpu_pc` sampled over time plus a `-Ln`
 label twin was enough to find the hang.
+
+### SA-1 remediation-1 (2026-12-17) — audit-1 findings F1, H1, H2-support, T1-T3, D-1, D-2, H6, N2
+
+**S-CPU breakpoints DO fire on the SA-1 cart — easy, LOW.** Contrary to the
+entry above, `MesenRunner.set_breakpoints` with `SnesMemory` exec addresses
+(from `build/sa1_demo.lbl`) and a `read` on `$4210` hit every time for the H6
+VBlank measurement (`run_to_break(max_frames=60)`). The earlier miss was
+probably an address outside the S-CPU's view; `make sa1_demo` now always
+builds the labelled twin, so break on names.
+
+**`no_literals` read `$2000` in an `.assert` as a VRAM address — surprise,
+LOW.** `ES_SA1_DIAG + SIZE <= $2000` (the low-WRAM mirror bound) was refused
+as "the allocated base of ES_V_SA1D_CHR1". The gate cannot tell a bound
+from an address; `(… - 1) >> 13 = 0` says the same without the literal.
+
+**A CONTRACT must touch its label — easy, LOW.** Two equates between the
+`; CONTRACT` block and the label made width-check report the routine both
+"attached to nothing" and "missing a contract". The message says exactly
+what to do; put helper equates above the block.
+
+**A forced-blank check lifts the blank mid-frame — clunky, LOW.** The first
+screenshot after the self-check showed only the bottom of the HUD: the
+capture frame was the one where INIDISP came back. Advance a frame or two
+before capturing anything after a main-thread blank.
+
+**The worktree guard refuses inline `python3 - <<EOF` scripts that contain
+`$` — clunky, LOW.** Patch scripts had to go through the Write tool into the
+scratchpad first; plain `sed` and the Edit tool were fine.

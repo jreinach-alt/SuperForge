@@ -807,7 +807,7 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `rs_logic` | **game_logic** | unused | `dp` | `pool`, `rs_obj`, `mode7_persp` |
 | `rs_obj` | **consumer** | unused | `vram`, `cgram`&times;2, `oam`&times;7, `dp`, `wram`&times;2, `dma_init`, `reg` | `oam_sprites`, `pool`, `rs_rom` |
 | `rs_rom` | **blob** | unused | `rom`&times;7 | &mdash; |
-| `sa1` | **feature** | unused | `iram`&times;3 | &mdash; |
+| `sa1` | **feature** | unused | `wram`, `iram`&times;3 | &mdash; |
 | `sa1d_bg` | **game_logic** | unused | `vram`&times;3, `cgram`, `hdma`, `reg`&times;2, `dma` | `sa1d_rz` |
 | `sa1d_rom` | **blob** | unused | `rom`&times;3 | &mdash; |
 | `sa1d_rz` | **game_logic** | unused | `dp`, `iram`&times;4, `bwram`&times;2 | `sa1`, `sa1d_rom` |

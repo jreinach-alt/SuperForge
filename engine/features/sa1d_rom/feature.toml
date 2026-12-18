@@ -4,8 +4,8 @@ role = "blob"
 
 [[claims.rom]]
 name = "sa1d_tex_rom"
-bytes = 32768            # 256 x 128 texels, one byte each (the colour in both
-                         # nibbles). A WHOLE LoROM window: the kernel indexes it
+bytes = 32768            # 256 x 128 texels, one byte each (two half-texel
+                         # colours, left in the low nibble). A WHOLE LoROM window: the kernel indexes it
                          # with X = v*256 + u, v < 128, so X < $8000 and the
                          # read never leaves the bank
 

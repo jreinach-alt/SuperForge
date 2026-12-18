@@ -4,9 +4,10 @@
 Writes three blobs (all procedural; nothing here is copied from anywhere):
 
   sa1d_tex.bin  32,768 B  the rotozoom texture: 256 x 128 texels, one byte
-                          each, the 4-bit colour in BOTH nibbles — the kernel
-                          writes one byte per two screen pixels (2x1 chunky
-                          pixels), so a texel byte IS a packed bitmap byte
+                          each = two half-texel 4-bit colours, left in the
+                          low nibble — the kernel writes one byte per two
+                          screen pixels, so a texel byte IS a packed bitmap
+                          byte (and its two pixels may differ)
   sa1d_pal.bin      32 B  BG1 palette 0 (16 BGR555 words; word 0 = backdrop)
   sa1d_sin.bin     512 B  256-entry sine, signed 8.8 (round(256 sin(2 pi i/256)))
 
@@ -48,22 +49,31 @@ def palette() -> list[int]:
     return pal
 
 
+def _colour(fx: float, y: int) -> int:
+    cx, cy = fx % 32, y % 32
+    if cx < 0.5 or cy == 0:
+        return 15
+    d = math.hypot(cx - 16, cy - 16)
+    shade = max(0, min(6, 6 - int(d / 3)))
+    base = 1 if ((int(fx) // 32) + (y // 32)) & 1 else 8
+    return base + shade
+
+
 def texture() -> bytes:
     """Checker cells of two colour ramps, shaded by distance from each cell's
     centre, with white cell borders — a pattern whose rotation and scale read
-    at a glance."""
+    at a glance.
+
+    Each texel byte is TWO half-texel samples, left pixel in the low nibble
+    (the packed bitmap's order): the white border is half a texel wide and the
+    shading rings fall between the halves, so many bytes carry DIFFERENT
+    nibbles. That is what makes the VRAM test sensitive to pixel order inside
+    a byte — a conversion that swapped the nibbles would no longer match."""
     out = bytearray()
     for y in range(TEX_H):
         for x in range(TEX_W):
-            cx, cy = x % 32, y % 32
-            if cx == 0 or cy == 0:
-                c = 15
-            else:
-                d = math.hypot(cx - 16, cy - 16)
-                shade = max(0, min(6, 6 - int(d / 3)))
-                base = 1 if ((x // 32) + (y // 32)) & 1 else 8
-                c = base + shade
-            out.append(c | (c << 4))
+            left, right = _colour(x + 0.25, y), _colour(x + 0.75, y)
+            out.append(left | (right << 4))
     return bytes(out)
 
 

@@ -83,10 +83,10 @@ All in `engine/features/sa1/sa1.asm`; every routine carries a CONTRACT.
 
 | routine | CPU | what |
 |---|---|---|
-| `sa1_boot` | S-CPU | holds the SA-1 in reset, sets its reset/NMI/IRQ vectors, write-enables I-RAM and BW-RAM for the S-CPU, releases it with a message nibble, and blocks until the SA-1 signs a boot record in I-RAM |
-| `sa1_call` | S-CPU | A = a bank-0 routine, X = a 16-bit argument. Queues the job and raises the SA-1's IRQ. Non-blocking |
+| `sa1_boot` | S-CPU | holds the SA-1 in reset, sets its reset/NMI/IRQ vectors, write-enables I-RAM and BW-RAM for the S-CPU, releases it with a message nibble, and waits (at most 65,536 polls) for the SA-1 to sign a boot record in I-RAM. C set = timed out |
+| `sa1_call` | S-CPU | A = a bank-0 routine, X = a 16-bit argument. Queues the job and raises the SA-1's IRQ. Non-blocking. **Refuses** (C set, nothing written) while the last job is still in flight |
 | `sa1_poll` | S-CPU | Z set once the last call has finished |
-| `sa1_wait` | S-CPU | blocks until it has |
+| `sa1_wait` | S-CPU | waits until it has, at most 65,536 polls (~0.7 s; C set = timed out): for short jobs only, a frame-scale job is polled |
 | `sa1x_dma_rom_iram` | SA-1 | normal DMA, cart ROM → I-RAM, from a 7-byte descriptor |
 | `sa1x_cc1_arm` | SA-1 | puts the DMA unit in character-conversion type 1 |
 | `sa1_cc1_open` / `sa1_cc1_close` | S-CPU | run one conversion (§5) |
@@ -98,7 +98,9 @@ routine with **A16 I16 DB=0**, X = the argument and an **undefined D** — the
 routine sets its own D, because on the SA-1 `D = $0000` IS I-RAM offset 0 —
 then publishes the sequence as done and writes its low nibble to SCNT (readable
 at `$2300`; no S-CPU IRQ is raised, completion is polled). One job at a time:
-call again only after `sa1_poll` reports done.
+call again only after `sa1_poll` reports done — `sa1_call` refuses a second
+call while one is in flight (it would overwrite the routine pointer under the
+running job) and counts the refusal in the diagnostic record (§9).
 
 The boot record (`ES_I_SA1_SIG`) is the proof the SA-1 ran: `"S1"`, a signed
 product from the SA-1's maths unit (an SA-1-side port the S-CPU cannot use),
@@ -183,14 +185,37 @@ no code changes") needs the allocator to place a scene's state in BW-RAM and
 the engine to split each tick into an SA-1 half and an S-CPU commit half.
 That is v2.
 
-**The measured equivalent of "update time on a plain cart vs on the SA-1"**,
-from `tests/test_sa1_demo.py` (VRAM changes per real second, same kernel,
-same ROM, A switches the CPU):
+**What the demo measures, and what it does not.** `tests/test_sa1_demo.py`
+reads two figures off the emulator, same kernel, same ROM, A switching the
+CPU. Read them for what they are:
 
-| region | SA-1 | S-CPU | SA-1 time / S-CPU time | speed-up |
-|---|---|---|---|---|
-| NTSC | 4.02 frames/image (14.96 images/s) | 14.18 frames/image (4.24 images/s) | **0.28** | 3.53× |
-| PAL | 3.00 frames/image (16.67 images/s) | 11.82 frames/image (4.23 images/s) | **0.25** | 3.94× |
+- **It is the demo PIPELINE's throughput**, images presented per real
+  second (VRAM changes counted every frame), not a CPU-speed ratio. Each
+  image is also two VBlanks of presenting, and the two modes pay for that
+  differently: the S-CPU draws only once the previous present has finished
+  (its overrunning tick would hold the NMI hook off between the halves), so
+  ~2 of its frames per image are presenting, not drawing; the SA-1 is polled
+  once per tick, so it sits idle from its job's end to the next poll.
+- **The SA-1 is busy about 3 of every 4 frames** on NTSC (2 of 3 on PAL):
+  the rest is waiting for the poll and the present.
+- **The S-CPU baseline is a SLOW-ROM S-CPU** (2.68 MHz ROM access): an SA-1
+  board forbids FastROM (`MEMSEL = 0`, §4). That is the fair baseline for
+  this board, but it is not what a FastROM plain cart would run.
+
+| region | SA-1 frames/image | S-CPU frames/image | images/s, SA-1 vs S-CPU | **pipeline gain** (images/s) | compute frames/image, SA-1 vs S-CPU | **compute ratio** |
+|---|---|---|---|---|---|---|
+| NTSC | 4.02 | 14.18 | 14.96 vs 4.24 | **3.5×** | 3.02 vs 12.18 | **≈4.0×** |
+| PAL | 3.00 | 12.56 | 16.67 vs 3.98 | **4.2×** | 2.00 vs 10.50 | **≈5.3×** |
+
+"Compute frames" are sampled once per frame over the 4-second window (the
+SA-1's mailbox has a call in flight; the S-CPU's kernel block has rows left
+to draw), so each figure is good to about a frame per image — the SA-1's
+3.02 and 2.00 are upper bounds of a job that ends somewhere inside its last
+sampled frame, which is why the compute ratio is a floor. The S-CPU's
+images/s varies between runs by one image in the window (PAL measured 4.23
+images/s before this table's run); the compute figures do not. The HUD's
+"IMAGES/S GAIN X10" line is the pipeline figure, from its own
+frames-per-image windows.
 
 The SA-1 figure includes everything a frame of it costs in this demo: the
 maths-unit setup, the kernel from I-RAM, BW-RAM's 2-cycle writes, and the
@@ -200,10 +225,26 @@ same kernel from slow ROM with its direct page block.
 ## 8. Tests
 
 - `tests/test_sa1_demo.py` (NTSC + PAL, one subprocess each,
-  `tests/sa1_probe.py`): the boot record; the I-RAM sine table and kernel copy
-  against ROM; the front bitmap against `tools/gen_sa1_demo_assets.py`'s
-  re-render, exactly, in both modes; the VRAM CHR against the Python planar
-  encoding of that re-render; the speed-up from VRAM per real second.
+  `tests/sa1_probe.py`):
+  - the boot record;
+  - the I-RAM sine table against ROM, and the I-RAM kernel copy against the
+    ROM bytes between the `rz_rows` / `rz_rows_end` labels (`make sa1_demo`
+    also builds `build/sa1_demo.lbl`, the labelled twin, `cmp`-checked);
+  - the front bitmap against `tools/gen_sa1_demo_assets.py`'s re-render,
+    exactly, in both modes;
+  - the VRAM CHR against the Python planar encoding of that re-render. The
+    texture's texel bytes are two half-texel samples, so ~950 of the 8,192
+    bitmap bytes carry two different pixels: the test fails on a conversion that
+    reads the left pixel from the wrong nibble;
+  - **no torn frame**: 16 consecutive frames per CPU per region, each
+    frame's 128×128 block read off the screenshot must equal exactly one
+    angle's whole render;
+  - the pipeline gain from VRAM per real second, and the compute ratio from
+    the per-frame busy samples;
+  - the **self-check** (§9): MATCH on honest runs in both modes, and, on a
+    run corrupted on purpose while in progress, exactly the 3 corrupted
+    tiles counted and MISMATCH read back from the HUD's tilemap;
+  - the **diagnostic record** (§9): no bounded wait timed out.
 - `tests/test_sa1_cart.py`: the allocator's refusals and emission, the header
   bytes read out of the built images, and the literal gate over I-RAM,
   BW-RAM and the port window.
@@ -212,12 +253,48 @@ same kernel from slow ROM with its direct page block.
 
 - **FXPak Pro needs firmware v1.12.0 or later.** That release fixes
   character-conversion type 1 and the maths unit, both of which this demo
-  uses. On earlier firmware expect the converted image or the boot record to be wrong; that has not been tried.
-- Known risks, not yet checked on hardware: the SA-1 drawing the BACK bitmap
-  in BW-RAM while the S-CPU's conversion DMA reads the FRONT one (the
-  documentation warns that BW-RAM use during a conversion may stall); the
-  per-half restart of the conversion; whether SFR's conversion flag sets
-  while its interrupt enable (SIE bit 5) is off — `sa1_cc1_open` polls it.
+  uses. On earlier firmware expect the converted image or the boot record to
+  be wrong; that has not been tried.
+- **Nothing waits forever.** Every hardware wait in `sa1` is bounded and
+  reports into a diagnostic record in WRAM (`ES_SA1_DIAG`), which the demo
+  shows on its HUD (rows 2-3, hex):
+
+  | field | meaning | emulator baseline |
+  |---|---|---|
+  | `FLAG` | bit 0 the READY wait timed out; bit 1 an `sa1_wait` timed out; bit 2 a conversion's first tile never arrived (the present skipped its DMA); bit 3 `sa1_call` refused a call (a job in flight) | `0000` |
+  | `BOOT` | polls the READY wait took (`FFFF` = timed out) | `0005` |
+  | `WAIT` | polls the boot job's `sa1_wait` took (`FFFF` = timed out) | `000D`-`000E` |
+  | `CCPK` | the most first-tile polls any conversion needed (the bound is 256) | `0000` — the emulator converts the first tile instantly |
+  | `CCTO` | conversions abandoned on timeout | `0000` |
+
+  If the SA-1 never signs in or its boot job never ends, the demo starts
+  with the S-CPU drawing so the screen and HUD still run.
+- **The conversion self-check** (HUD rows 4-5) is the decisive readout for
+  the conversion-timing risk the emulator cannot show (its conversion is
+  instantaneous; silicon has to keep up with a GP-DMA reading a byte every 8
+  master cycles while the SA-1 writes the other bitmap). It runs on the 8th
+  image, then every 256th, and on an **X** press (hold it for a moment in
+  S-CPU mode, whose ticks are long): under a quarter-second of forced blank
+  the S-CPU reads the on-screen CHR set back out of VRAM and compares every
+  word with a software planar encoding of the front bitmap in BW-RAM. It
+  shows `MATCH` or `MISMATCH`, then in decimal the checks run, the checks
+  that failed, and how many of the 256 tiles differed in the last one. A
+  MISMATCH with a handful of tiles points at conversion lag; every tile
+  points at the conversion itself (pixel order, plane layout); a check that
+  never runs means no image was ever presented.
+- **VBlank fit, measured** (Mesen2, `sa1d_bg/feature.toml`): the present's
+  hook ends on scanline 252 and the whole NMI on 257, on both regions — 9
+  lines of VRAM window to spare on NTSC, 59 on PAL. A present that spills
+  past VBlank would drop VRAM writes, and the self-check would show it.
+- Other risks, not yet checked on hardware: the per-half restart of the
+  conversion; whether SFR's conversion flag sets while its interrupt enable
+  (SIE bit 5) is off — `sa1_cc1_open` polls it, and a NO shows as `CCTO`
+  counting up with flag bit 2.
 - The SA-1's speed relative to the S-CPU on a console will differ from the
-  emulator's figure in §7 by however the emulator's conflict model differs
+  emulator's figures in §7 by however the emulator's conflict model differs
   from the board.
+- The S-CPU-mode kernel runs for ~12 frames with D pointed at its direct-page
+  block, and the engine's NMI core uses whatever D it interrupts. That is
+  only safe because the block is pinned at DP `$00` (`sa1d_rz/feature.toml`,
+  `.assert` in `play.asm`); do not copy the `tcd` pattern to a block that
+  is not.

@@ -3,7 +3,8 @@
 # A 128x128 rotozoom, software-rendered into a BW-RAM bitmap and delivered to
 # VRAM by the SA-1's character conversion, every image. The SAME kernel runs
 # on either CPU; A switches which one draws, and the HUD shows the measured
-# frames per image for each and the speed-up between them.
+# frames per image for each and the ratio between them (the demo pipeline's
+# images-per-second gain, docs/sa1.md §7).
 #
 # Composing `sa1` (via sa1d_rz's depends) makes this ROM an SA-1 cart: the
 # allocator emits the $23 map mode, the SA-1 chipset byte, the BW-RAM size

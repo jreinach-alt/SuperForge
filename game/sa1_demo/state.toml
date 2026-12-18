@@ -38,3 +38,16 @@ ts_step = "u16@dp"       # this frame's whole-unit angle step, published once
                          # by TS_STEP.
                          # TICK: ok — the OUTPUT of the scaler; already
                          # expressed against the declared tick.
+# --- the character-conversion self-check (sa1d_bg.asm sa1d_cc_check) -------
+# X, or every 256th image from the 8th, reads the on-screen CHR set back out
+# of VRAM under forced blank and compares it, word for word, with a software
+# planar encoding of the front bitmap in BW-RAM (docs/sa1.md §9, H2).
+chk_req = "u16@dp"       # a check is due at the next idle present
+chk_t = "u16@dp"         # tiles still to compare (256 -> 0)
+chk_vm = "u16@dp"        # the current tile's first VRAM word
+chk_bad = "u16@dp"       # words of the current tile that differ
+chk_p01 = "u16@dp"       # the computed row: plane 0 (lo), plane 1 (hi)
+chk_p23 = "u16@dp"       # ... plane 2 (lo), plane 3 (hi)
+chk_tiles = "u16@dp"     # tiles that differ, this check
+chk_runs = "u16@dp"      # checks run since boot
+chk_fails = "u16@dp"     # checks that found any differing tile

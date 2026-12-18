@@ -40,6 +40,11 @@ at = 0x7C0               # DDA must be aligned to the buffer size (64)
 [[claims.dp]]
 name = "sa1d_kc"
 bytes = 48               # the S-CPU's kernel block — same layout as sa1d_k
+at = 0                   # PINNED to $00, and play.asm .asserts it: the S-CPU
+                         # runs the kernel with D = this block for ~12 frames,
+                         # and sm_nmi_core uses whatever D it interrupts
+                         # (z:ES_SM_NMI, the hook's z: state). Only D = $0000
+                         # makes that relocation invisible to the NMI.
 
 [[claims.bwram]]
 name = "sa1d_bmp0"

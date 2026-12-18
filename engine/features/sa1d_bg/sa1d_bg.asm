@@ -144,6 +144,10 @@ sa1d_present_half:
     lda #SA1D_CDMA
     ldy #ES_I_SA1D_CCBUF_OFS
     jsr sa1_cc1_open            ; BW-RAM at $40:X now reads as planar tiles
+    bcs @closed                 ; ...unless the first tile never came: no
+                                ;   DMA (the diag record counts it), but
+                                ;   the present still advances — a stuck
+                                ;   pipeline would hide every other number
     lda #$80
     sta a:$2115                 ; VMAIN: word step after the high byte
     rep #$20
@@ -171,6 +175,8 @@ sa1d_present_half:
     sta a:SA1D_BG_REGS + 4      ; A1B: BW-RAM's bank (both bitmaps share it)
     lda #(1 << ES_H_RZQ_CH)
     sta a:$420B                 ; fire
+@closed:
+    .a8
     lda #SA1D_CDMA
     jsr sa1_cc1_close
     lda z:US_PHASE
@@ -188,12 +194,149 @@ sa1d_present_half:
     sta z:US_PHASE
     rts
 
-; --- sa1d_speedup: the HUD's speed-up figure, one hardware divide -----------
+SA1D_BW_BASE = ES_B_SA1D_BMP0_LONG - ES_B_SA1D_BMP0_OFS ; BW-RAM offset 0
+SA1D_BMP_ROW = 64               ; packed bytes per bitmap row (128 px)
+
+; --- sa1d_cc_check: does the on-screen CHR equal the front bitmap? ---------
+; CONTRACT sa1d_cc_check
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   in:       US_FRONT (with US_PHASE = 0: CHR set US_FRONT is on screen and
+;             holds the conversion of the front bitmap)
+;   out:      A = US_CHK_TILES = how many of the 256 tiles differ in ANY word
+;             from a software planar encoding of the front bitmap — written
+;             from the PPU's 4bpp tile format (planes 0/1 interleaved in
+;             words 0-7, planes 2/3 in words 8-15, the left pixel in bit 7)
+;             and the packed bitmap's layout (left pixel in the low nibble),
+;             never from the SA-1's conversion. 0 = the hardware conversion
+;             delivered exactly the bitmap the SA-1 drew
+;   clobbers: A, X, Y, N, Z, C; VMAIN, VMADD; US_CHK_T/VM/BAD/P01/P23
+;   assumes:  FORCED BLANK set by the caller (VRAM is read through the
+;             port), the main thread inside a tick (the NMI is unarmed, so
+;             it touches neither VRAM nor BW-RAM), no present in flight
+;             (US_PHASE = 0) and no conversion open. Measured: 16 frames
+;             (NTSC, either CPU drawing) — about a quarter of a second
+;   tail:     rts
+sa1d_cc_check:
+    .a16
+    .i16
+    SF_ASSERT_WIDTH 16, 16, "sa1d_cc_check"
+    sep #$20
+    .a8
+    lda #$80
+    sta a:$2115                 ; VMAIN: step after the high byte ($213A)
+    rep #$20
+    .a16
+    lda #ES_V_SA1D_CHR0
+    ldx #ES_B_SA1D_BMP0_OFS
+    ldy z:US_FRONT
+    beq :+
+    lda #ES_V_SA1D_CHR1
+    ldx #ES_B_SA1D_BMP1_OFS
+:   sta z:US_CHK_VM             ; tile 0's first word
+    stz z:US_CHK_TILES
+    lda #256
+    sta z:US_CHK_T
+@tile:
+    .a16
+    stz z:US_CHK_BAD
+    phx                         ; X = the tile's top row in the bitmap
+    ldy #0                      ; Y = the row, 0-7
+@row:
+    .a16
+    sep #$20
+    .a8
+    lda f:SA1D_BW_BASE + 0, x   ; four packed bytes = the row's 8 pixels
+    jsr cc_px2
+    lda f:SA1D_BW_BASE + 1, x
+    jsr cc_px2
+    lda f:SA1D_BW_BASE + 2, x
+    jsr cc_px2
+    lda f:SA1D_BW_BASE + 3, x
+    jsr cc_px2
+    rep #$20
+    .a16
+    tya
+    clc
+    adc z:US_CHK_VM
+    sta a:$2116                 ; VMADD: the row's planes 0/1 word (the
+    lda a:$2139                 ;   write prefetches it; 16-bit read =
+    cmp z:US_CHK_P01            ;   $2139 then $213A)
+    beq :+
+    inc z:US_CHK_BAD
+:   tya
+    clc
+    adc z:US_CHK_VM
+    clc
+    adc #8
+    sta a:$2116                 ; VMADD: the row's planes 2/3 word
+    lda a:$2139
+    cmp z:US_CHK_P23
+    beq :+
+    inc z:US_CHK_BAD
+:   txa
+    clc
+    adc #SA1D_BMP_ROW
+    tax
+    iny
+    cpy #8
+    bcc @row
+    plx
+    lda z:US_CHK_BAD
+    beq :+
+    inc z:US_CHK_TILES
+:   lda z:US_CHK_VM
+    clc
+    adc #16                     ; the next tile: 16 words on in VRAM...
+    sta z:US_CHK_VM
+    txa
+    clc
+    adc #4                      ; ...4 bytes on in the bitmap
+    tax
+    dec z:US_CHK_T
+    beq @done
+    lda z:US_CHK_T
+    and #15
+    bne @tile
+    txa                         ; a whole tile row done: the next one
+    clc                         ;   starts 8 bitmap rows below this one
+    adc #(SA1D_BMP_ROW * 7)
+    tax
+    bra @tile
+@done:
+    .a16
+    lda z:US_CHK_TILES
+    rts
+
+; cc_px2: one packed byte (two pixels) into the row's four plane bytes.
+; In: A8 = the byte (left pixel = low nibble). Each `rol` shifts the pixel's
+; plane bit in from the right, so after 8 pixels the left one is bit 7.
+cc_px2:
+    .a8
+    lsr a
+    rol z:US_CHK_P01            ; plane 0
+    lsr a
+    rol z:US_CHK_P01 + 1        ; plane 1
+    lsr a
+    rol z:US_CHK_P23            ; plane 2
+    lsr a
+    rol z:US_CHK_P23 + 1        ; plane 3
+    lsr a                       ; the right pixel (high nibble)
+    rol z:US_CHK_P01
+    lsr a
+    rol z:US_CHK_P01 + 1
+    lsr a
+    rol z:US_CHK_P23
+    lsr a
+    rol z:US_CHK_P23 + 1
+    rts
+
+; --- sa1d_speedup: the HUD's images-per-second gain, one hardware divide -----
 ; CONTRACT sa1d_speedup
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
 ;   in:       A = the S-CPU's frames per image x10, X = the SA-1's (x10)
-;   out:      A = A * 10 / X (the speed-up x10); 0 until both are measured,
+;   out:      A = A * 10 / X (the pipeline's images/s gain x10); 0 until both are measured,
 ;             or when X does not fit the divider's 8-bit divisor
 ;   clobbers: A, X, N, Z, C; ES_TXT_PTR (borrowed scratch)
 ;   assumes:  the main thread (ALU is this feature's)

@@ -2,6 +2,7 @@
 ; sa1d.inc — the sa1_demo rail's vocabulary (pure equates)
 ; =============================================================================
 JOY_A     = 1 << 7
+JOY_X     = 1 << 6                ; the self-check, on demand
 
 SA1D_ENG_CPU = 0
 SA1D_ENG_SA1 = 1
