@@ -91,6 +91,7 @@ class ChannelAssign:
     bbad: int = 0       # B-bus low byte, derived from registers[0]
     dmap: int = 0       # transfer mode + indirect flag
     source: str = ""    # A-bus port source class ("" = memory) — docs/104
+    gate_of: str = ""   # the consenting owner's reg claim — docs/105
 
 
 @dataclass
@@ -319,12 +320,45 @@ def check_reg_ownership(reg: list[tuple], hdma: list[tuple],
 
     xfer = [(c, who, "hdma") for c, who in hdma] + \
            [(c, who, "dma_init") for c, _, who in dma_init]
+    # docs/105 — a GATE names its owner (HdmaClaim.gate_of) and the owner
+    # consents per register (RegClaim.gates). Both halves are checked here,
+    # before the overwriter test, so a gate that names nobody, or an owner
+    # that never consented, refuses with its own sentence.
+    owners = {a.name: (a, wa) for a, wa in reg}
+    gated: dict[str, list[str]] = {}
+    for c, wc in hdma:
+        if not c.gate_of:
+            continue
+        if c.gate_of not in owners:
+            raise AllocationError(
+                f"claims.hdma '{c.name}' ({wc}) in scene '{scope}' declares "
+                f"gate_of = '{c.gate_of}', but no [[claims.reg]] of that name "
+                f"is composed into this scene (globals included) — a gate "
+                f"with no owner is an unowned writer (docs/105)")
+        a, wa = owners[c.gate_of]
+        stray = [r for r in c.registers if r not in a.gates]
+        if stray:
+            raise AllocationError(
+                f"claims.hdma '{c.name}' ({wc}) in scene '{scope}' gates "
+                f"{stray} under '{a.name}' ({wa}), which does not consent to a "
+                f"gate on them (its `gates` = {list(a.gates)}). The owner "
+                f"opens a port to a gate, never the gate itself (docs/105)")
+        for r in c.registers:
+            gated.setdefault(r, []).append(f"{c.name} ({wc})")
+    for r, who in gated.items():
+        if len(who) > 1:
+            raise AllocationError(
+                f"two gates on {r} in scene '{scope}': {' and '.join(who)} — "
+                f"an owner consents to ONE per-scanline gate per scene "
+                f"(docs/105)")
     for a, wa in reg:
         overriders = []
         for c, wc, kind in xfer:
             shared = _register_conflicts(a.registers, c.registers)
             if not shared:
                 continue
+            if kind == "hdma" and c.gate_of == a.name:
+                continue            # the consented gate (checked above)
             if a.seed and kind == "hdma":
                 overriders.append(f"{c.name} ({wc})")
                 continue
@@ -1619,6 +1653,25 @@ def _xfer_of(assigns) -> list[tuple]:
     return out
 
 
+def _phases_collide(p1: str, p2: str) -> bool:
+    """Do two claims in these phases contend for ONE CHANNEL NUMBER (bands
+    permitting)?
+
+    Same phase: yes — the rule every existing claim was placed under.
+    `blank` against `active`: yes, WHATEVER the bands (docs/105). A blank-
+    phase transfer is a GP-DMA fired from a scanline IRQ while the display
+    is active (inside the scene's forced-blank bands), and an active-phase
+    HDMA channel is live on every line of that frame — its A2A/NLTR state
+    carries from line to line — so a GP-DMA programmed onto that channel
+    number tramples it mid-frame. The claim's `band` says where an HDMA
+    WRITES, not where its channel state is live, so the band test does not
+    apply. Every other cross-phase pair is time-disjoint (vblank vs active:
+    the NMI core re-arms every channel from the scene_mgr shadow after the
+    hook; vblank vs blank: both are serialised GP-DMA).
+    """
+    return p1 == p2 or {p1, p2} == {"active", "blank"}
+
+
 def _register_exclusive(phase: str) -> bool:
     """Does this phase give a claim EXCLUSIVE ownership of its registers?
 
@@ -2093,7 +2146,9 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
         occupancy[r.channel].append((r.band, r.phase, r.name))
 
     def channel_free(ch: int, band, phase) -> bool:
-        return all(not (p == phase and _overlaps(band, b))
+        return all(not (_phases_collide(p, phase)
+                        and (p == phase and _overlaps(band, b)
+                             or p != phase))
                    for b, p, _ in occupancy[ch])
 
     out: list[ChannelAssign] = []
@@ -2104,7 +2159,8 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             for ch in range(c.channel, c.channel + need):
                 if ch >= sub.channel_count or not channel_free(ch, c.band, c.phase):
                     holders = [n for b, p, n in occupancy.get(ch, [])
-                               if p == c.phase and _overlaps(c.band, b)]
+                               if _phases_collide(p, c.phase)
+                               and (p != c.phase or _overlaps(c.band, b))]
                     raise AllocationError(
                         f"HDMA channel contention in scene '{scope}', band "
                         f"{c.band[0]}-{c.band[1]}: {c.name} ({who}) pinned to ch{ch} "
@@ -2129,7 +2185,8 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
         for ch in got:
             occupancy[ch].append((c.band, c.phase, c.name))
             out.append(ChannelAssign(c.name, ch, c.registers, c.band, c.phase,
-                                     scope, who, c.bbad, c.dmap, c.source))
+                                     scope, who, c.bbad, c.dmap, c.source,
+                                     c.gate_of))
     return out
 
 
@@ -2524,6 +2581,14 @@ def verify(alloc: Allocation):
         occ: dict[tuple[int, str], list[tuple[tuple[int, int], str]]] = {}
         for ca in [*alloc.global_channels, *sm.channels]:
             occ.setdefault((ca.channel, ca.phase), []).append((ca.band, ca.name))
+        # docs/105: a blank-phase GP-DMA may not share a channel NUMBER with
+        # any active-phase HDMA claim, whatever the bands (_phases_collide).
+        for (ch, phase), entries in occ.items():
+            if phase == "blank" and (ch, "active") in occ:
+                raise AssertionError(
+                    f"VERIFY: channel {ch} in '{sid}' carries blank-phase "
+                    f"{[n for _, n in entries]} and active-phase "
+                    f"{[n for _, n in occ[(ch, 'active')]]}")
         for (ch, phase), entries in occ.items():
             entries.sort()
             for (b1, n1), (b2, n2) in zip(entries, entries[1:]):
@@ -3287,7 +3352,11 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                                        "registers": list(c.registers),
                                        "band": list(c.band), "phase": c.phase,
                                        "bbad": c.bbad, "dmap": c.dmap,
-                                       "consumer": c.consumer}
+                                       "consumer": c.consumer,
+                                       # docs/105: present only on a gate,
+                                       # so every other map is unchanged
+                                       **({"gate_of": c.gate_of}
+                                          if c.gate_of else {})}
                                       for c in [*alloc.global_channels,
                                                 *sm.channels]],
                          # forced_blank phase: enter-time GP-DMA, declared so

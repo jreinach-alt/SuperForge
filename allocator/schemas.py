@@ -486,14 +486,23 @@ DMAP_INDIRECT = 0x40
 DMAP_FIXED = 0x08       # bit 3: A-bus address does not step (a port source)
 
 # claims.hdma `source` values -> the occupant class that supplies the port.
-# Only the VBlank GP-DMA phase may name one: an HDMA table walk steps its
-# A-bus address by construction, so it cannot read a port (docs/104).
+# Only the GP-DMA phases (vblank, blank) may name one: an HDMA table walk
+# steps its A-bus address by construction, so it cannot read a port
+# (docs/104, docs/105).
 DMA_SOURCES = {"msu1_data": "msu1"}
 
 # active  — HDMA drives the port every scanline of the band: EXCLUSIVE.
 # vblank  — serialised NMI-hook queue entries: shared by construction.
-# (claims.dma_init declares the third phase, forced_blank; see DmaInitClaim.)
-HDMA_PHASES = ("active", "vblank")
+# blank   — GP-DMA fired from a scanline IRQ inside the FORCED-BLANK BANDS of
+#           the active display (docs/105: a letterbox whose bands carry VRAM
+#           traffic). Serialised like vblank (one IRQ handler fires them one
+#           after another), so the registers are shared — but it runs WHILE
+#           the scene's HDMA channels run, so its channel number may not be
+#           any active-phase claim's (fullsnes: "Do not use channels for
+#           GP-DMA which are activated as H-DMA in HDMAEN"); see
+#           _phases_collide in allocate.py.
+# (claims.dma_init declares the fourth phase, forced_blank; see DmaInitClaim.)
+HDMA_PHASES = ("active", "vblank", "blank")
 
 
 def register_ports(names) -> dict[int, int]:
@@ -694,6 +703,20 @@ class HdmaClaim:
     # bit is derived here rather than narrated at the write site — and it is
     # legal only in a composition that declares the MSU-1 occupant.
     source: str = ""
+    # gate_of: the name of the [[claims.reg]] that OWNS this claim's
+    # registers, when that owner has consented (RegClaim.gates) to a
+    # per-scanline GATE over its value (docs/105). The one live shape is the
+    # forced-blank letterbox: scene_mgr owns INIDISP (brightness + forced
+    # blank, committed every NMI) and `blank_bands` drives INIDISP per line
+    # with an INDIRECT table whose picture band points AT scene_mgr's own
+    # INIDISP shadow — so the owner's value (its fades) still reaches every
+    # shown line, and the bands above and below read forced blank. Without
+    # this the transfer meets the owner in check_reg_ownership as an
+    # ordinary overwriter and refuses, which is right for every transfer
+    # that does NOT carry the owner's value through. Active phase and
+    # indirect only: the pointers are what let a band carry the owner's
+    # live shadow instead of a copy that goes stale.
+    gate_of: str = ""
 
     @property
     def bbad(self) -> int:
@@ -829,6 +852,14 @@ class RegClaim:
     # must write it. Hence a declared escape rather than a rule with one
     # permanent exception.
     scene_writes_shared: tuple[str, ...] = ()
+    # gates: the subset of `registers` the owner lets ONE declared active-
+    # phase hdma claim per scene GATE per scanline (HdmaClaim.gate_of names
+    # this claim back). The owner's CONSENT, the scene_writes shape: absent
+    # by default, so every existing transfer on an owned port still refuses.
+    # The live instance is sm_display's INIDISP (docs/105) — the forced-blank
+    # letterbox gate reads the owner's shadow through an indirect pointer,
+    # so ownership of brightness stays where it is.
+    gates: tuple[str, ...] = ()
 
 
 # --------------------------------------------------------------------------
@@ -1597,7 +1628,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         w = f"{where} [[claims.hdma]] #{i}"
         _table(t, w, {"registers": list},
                {"name": str, "channels": int, "band": (str, list), "phase": str,
-                "channel": int, "mode": int, "indirect": bool, "source": str})
+                "channel": int, "mode": int, "indirect": bool, "source": str,
+                "gate_of": str})
         regs = _parse_registers(t, w)
         _reject_non_b_bus(regs, w)
         mode = _parse_mode(t, w, regs)
@@ -1609,13 +1641,21 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             raise SchemaError(f"{w}: source '{source}' is not a known A-bus "
                               f"port source {sorted(DMA_SOURCES)}; omit the "
                               f"key for an ordinary memory source")
-        if source and (phase != "vblank" or t.get("indirect", False)):
+        if source and (phase not in ("vblank", "blank")
+                       or t.get("indirect", False)):
             raise SchemaError(
-                f"{w}: source '{source}' needs phase = \"vblank\" and a "
-                f"direct transfer. The source is a PORT the transfer reads "
-                f"with its A-bus address held fixed; an HDMA table walk "
-                f"steps that address every line, so it cannot read one "
-                f"(docs/104)")
+                f"{w}: source '{source}' needs phase = \"vblank\" or "
+                f"\"blank\" and a direct transfer. The source is a PORT the "
+                f"transfer reads with its A-bus address held fixed; an HDMA "
+                f"table walk steps that address every line, so it cannot read "
+                f"one (docs/104)")
+        gate_of = t.get("gate_of", "")
+        if gate_of and (phase != "active" or not t.get("indirect", False)):
+            raise SchemaError(
+                f"{w}: gate_of = '{gate_of}' needs phase = \"active\" and "
+                f"indirect = true. A gate drives its port per scanline, and "
+                f"its table's POINTERS are what let the shown band carry the "
+                f"owner's live shadow rather than a stale copy (docs/105)")
         chan = t.get("channel")
         if chan is not None and not (0 <= chan < substrate.channel_count):
             raise SchemaError(f"{w}: pinned channel {chan} out of range "
@@ -1625,7 +1665,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             channels=t.get("channels", 1), registers=regs,
             band=_parse_band(t.get("band", "scene"), substrate.visible_lines, w),
             phase=phase, channel=chan, mode=mode,
-            indirect=bool(t.get("indirect", False)), source=source))
+            indirect=bool(t.get("indirect", False)), source=source,
+            gate_of=gate_of))
 
     dma_init = []
     for i, t in enumerate(_as_list_of_tables(claims.get("dma_init", []), where)):
@@ -1649,7 +1690,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         w = f"{where} [[claims.reg]] #{i}"
         _table(t, w, {"registers": list},
                {"name": str, "seed": bool,
-                "scene_writes": list, "scene_writes_shared": list})
+                "scene_writes": list, "scene_writes_shared": list,
+                "gates": list})
         # NO _reject_non_b_bus here on purpose: claims.reg is the one class
         # that may name a CPU-bus register, because it declares a CPU WRITE
         # rather than a transfer target.
@@ -1671,9 +1713,14 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                            "the shared list says 'and I write it too', which "
                            "is only meaningful about a register scene code "
                            "was permitted to write in the first place")
+        gt = (_parse_registers(t, w, "gates") if "gates" in t else ())
+        _reject_not_subset(gt, regs, w, "gates", "registers",
+                           "a claim can only consent to a gate over a "
+                           "register it holds (docs/105)")
         reg.append(RegClaim(name=t.get("name", f"{name}_reg{i if i else ''}"),
                             registers=regs, seed=bool(t.get("seed", False)),
-                            scene_writes=sw, scene_writes_shared=sws))
+                            scene_writes=sw, scene_writes_shared=sws,
+                            gates=gt))
 
     screen = []
     for i, t in enumerate(_as_list_of_tables(claims.get("screen", []), where)):

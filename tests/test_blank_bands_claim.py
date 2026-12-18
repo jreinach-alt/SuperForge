@@ -1,0 +1,198 @@
+"""Forced-blank bands in the allocator (docs/105 §3).
+
+Two additions to the declarative model, each read from the allocator's
+verdict, its diagnostic text or the emitted symbol_map:
+
+  * THE BLANK PHASE — `phase = "blank"` declares a GP-DMA fired from a
+    scanline IRQ inside the scene's forced-blank bands. It may read the MSU-1
+    data port (`source`), shares channels and registers with the VBlank
+    queue (both are serialised GP-DMA), and may NOT share a channel number
+    with any active-phase HDMA claim, whatever the bands — the HDMA channel's
+    state is live on every line of the frame;
+  * THE GATE — an owner of a register (`[[claims.reg]]`) may consent
+    (`gates = [...]`) to ONE active-phase indirect hdma claim per scene that
+    names it (`gate_of`); every other transfer on an owned port still
+    refuses. The live instance: scene_mgr's sm_display consents to
+    blank_bands' INIDISP gate, and nothing else changes.
+"""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SUPERFORGE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SUPERFORGE / "allocator"))
+
+from allocate import AllocationError, allocate, emit  # noqa: E402
+from schemas import (SchemaError, StateDecl, load_feature,  # noqa: E402
+                     load_manifest, load_substrate)
+
+SUB = load_substrate(SUPERFORGE / "allocator" / "substrate.toml")
+NO_STATE = StateDecl((), {})
+
+MSU = '[[claims.msu1]]\nname = "chip"\n'
+BAND_Q = ('[[claims.hdma]]\nname = "bq"\nregisters = ["VMDATAL", "VMDATAH"]\n'
+          'mode = 1\nphase = "blank"\nsource = "msu1_data"\n')
+VBL_Q = ('[[claims.hdma]]\nname = "vq"\nregisters = ["VMDATAL", "VMDATAH"]\n'
+         'mode = 1\nphase = "vblank"\n')
+OWNER = '[[claims.reg]]\nname = "disp"\nregisters = ["INIDISP"]\n'
+OWNER_GATES = OWNER + 'gates = ["INIDISP"]\n'
+GATE = ('[[claims.hdma]]\nname = "gate"\nregisters = ["INIDISP"]\nmode = 0\n'
+        'indirect = true\nphase = "active"\ngate_of = "disp"\n')
+
+
+def active(name, reg="BG1HOFS", band=None):
+    b = f'band = [{band[0]}, {band[1]}]\n' if band else ""
+    return (f'[[claims.hdma]]\nname = "{name}"\nregisters = ["{reg}"]\n'
+            f'mode = 2\nphase = "active"\n{b}')
+
+
+def feature(tmp_path, name, body="", role="fixture"):
+    d = tmp_path / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "feature.toml").write_text(f'name = "{name}"\nrole = "{role}"\n{body}')
+    return load_feature(d / "feature.toml", SUB)
+
+
+def compose(tmp_path, feats, scenes, globals_=()):
+    lines = []
+    if globals_:
+        lines.append("globals = [" + ", ".join(f'"{n}"' for n in globals_) + "]")
+    for sid, fs in scenes:
+        lines.append(f'[[scene]]\nid = "{sid}"\nfeatures = ['
+                     + ", ".join(f'"{n}"' for n in fs) + "]")
+    p = tmp_path / "game.toml"
+    p.write_text("\n".join(lines) + "\n")
+    return allocate(SUB, {f.name: f for f in feats}, NO_STATE, load_manifest(p))
+
+
+def channels(tmp_path, alloc, scene="s"):
+    out = tmp_path / "out"
+    emit(alloc, out)
+    j = json.loads((out / "symbol_map.json").read_text())
+    return {c["name"]: c for c in j["scenes"][scene]["channels"]}
+
+
+# -- the blank phase -------------------------------------------------------------
+
+def test_a_band_stream_may_read_the_port(tmp_path):
+    m = feature(tmp_path, "msu", MSU)
+    q = feature(tmp_path, "q", BAND_Q)
+    ch = channels(tmp_path, compose(tmp_path, [m, q], [("s", ["q"])],
+                                    globals_=["msu"]))
+    assert ch["bq"]["phase"] == "blank"
+    assert ch["bq"]["dmap"] == 0x09            # mode 1 | A-bus fixed
+
+
+def test_a_band_stream_is_direct_only(tmp_path):
+    with pytest.raises(SchemaError):
+        feature(tmp_path, "q", BAND_Q + "indirect = true\n")
+
+
+def test_blank_shares_with_vblank(tmp_path):
+    """Both are serialised GP-DMA: one channel can carry both."""
+    m = feature(tmp_path, "msu", MSU)
+    q = feature(tmp_path, "q", BAND_Q + VBL_Q.replace('"vq"', '"vq"'))
+    ch = channels(tmp_path, compose(tmp_path, [m, q], [("s", ["q"])],
+                                    globals_=["msu"]))
+    assert ch["bq"]["ch"] == ch["vq"]["ch"]
+
+
+def test_blank_never_lands_on_an_active_channel(tmp_path):
+    """Even with disjoint bands: an active channel's state is live all frame."""
+    m = feature(tmp_path, "msu", MSU)
+    a = feature(tmp_path, "a", active("top", band=(0, 40)))
+    q = feature(tmp_path, "q", BAND_Q)
+    ch = channels(tmp_path, compose(tmp_path, [m, a, q], [("s", ["a", "q"])],
+                                    globals_=["msu"]))
+    assert ch["bq"]["ch"] != ch["top"]["ch"]
+
+
+def test_blank_pinned_onto_an_active_channel_refused(tmp_path):
+    m = feature(tmp_path, "msu", MSU)
+    a = feature(tmp_path, "a", active("top", band=(0, 40)) + "channel = 3\n")
+    q = feature(tmp_path, "q", BAND_Q + "channel = 3\n")
+    with pytest.raises(AllocationError) as e:
+        compose(tmp_path, [m, a, q], [("s", ["a", "q"])], globals_=["msu"])
+    assert "top" in str(e.value)
+
+
+def test_eight_active_channels_leave_no_room(tmp_path):
+    m = feature(tmp_path, "msu", MSU)
+    regs = ["BG1HOFS", "BG2HOFS", "BG3HOFS", "BG4HOFS",
+            "BG1VOFS", "BG2VOFS", "BG3VOFS", "BG4VOFS"]
+    acts = [feature(tmp_path, f"a{i}", active(f"h{i}", r)) for i, r in enumerate(regs)]
+    q = feature(tmp_path, "q", BAND_Q)
+    with pytest.raises(AllocationError):
+        compose(tmp_path, [m, *acts, q], [("s", [f"a{i}" for i in range(8)] + ["q"])],
+                globals_=["msu"])
+
+
+# -- the gate --------------------------------------------------------------------
+
+def test_an_owned_port_still_refuses_a_plain_transfer(tmp_path):
+    """The control: without gate_of, the owner meets an overwriter."""
+    o = feature(tmp_path, "own", OWNER_GATES)
+    g = feature(tmp_path, "g", GATE.replace('gate_of = "disp"\n', ""))
+    with pytest.raises(AllocationError):
+        compose(tmp_path, [o, g], [("s", ["g"])], globals_=["own"])
+
+
+def test_a_consented_gate_composes(tmp_path):
+    o = feature(tmp_path, "own", OWNER_GATES)
+    g = feature(tmp_path, "g", GATE)
+    ch = channels(tmp_path, compose(tmp_path, [o, g], [("s", ["g"])],
+                                    globals_=["own"]))
+    assert ch["gate"]["gate_of"] == "disp"
+
+
+def test_a_gate_without_consent_refused(tmp_path):
+    o = feature(tmp_path, "own", OWNER)
+    g = feature(tmp_path, "g", GATE)
+    with pytest.raises(AllocationError) as e:
+        compose(tmp_path, [o, g], [("s", ["g"])], globals_=["own"])
+    assert "consent" in str(e.value)
+
+
+def test_a_gate_naming_nobody_refused(tmp_path):
+    o = feature(tmp_path, "own", OWNER_GATES)
+    g = feature(tmp_path, "g", GATE.replace('"disp"', '"nobody"'))
+    with pytest.raises(AllocationError) as e:
+        compose(tmp_path, [o, g], [("s", ["g"])], globals_=["own"])
+    assert "nobody" in str(e.value)
+
+
+def test_two_gates_on_one_port_refused(tmp_path):
+    o = feature(tmp_path, "own", OWNER_GATES)
+    """Disjoint bands, so register contention does not catch it first."""
+    g1 = feature(tmp_path, "g1", GATE + "band = [0, 100]\n")
+    g2 = feature(tmp_path, "g2", GATE.replace('"gate"', '"gate2"')
+                 + "band = [100, 224]\n")
+    with pytest.raises(AllocationError) as e:
+        compose(tmp_path, [o, g1, g2], [("s", ["g1", "g2"])], globals_=["own"])
+    assert "two gates" in str(e.value)
+
+
+@pytest.mark.parametrize("bad", ['indirect = true\n', 'phase = "active"\n'])
+def test_a_gate_is_active_and_indirect(tmp_path, bad):
+    body = GATE.replace(bad, {'indirect = true\n': '',
+                              'phase = "active"\n': 'phase = "vblank"\n'}[bad])
+    with pytest.raises(SchemaError):
+        feature(tmp_path, "g", body)
+
+
+def test_the_owner_names_only_its_own_registers(tmp_path):
+    with pytest.raises(SchemaError):
+        feature(tmp_path, "own", OWNER + 'gates = ["TM"]\n')
+
+
+# -- the shipped pair ------------------------------------------------------------
+
+def test_scene_mgr_consents_to_one_inidisp_gate():
+    sm = load_feature(SUPERFORGE / "engine/features/scene_mgr/feature.toml", SUB)
+    bb = load_feature(SUPERFORGE / "engine/features/blank_bands/feature.toml", SUB)
+    disp = [r for r in sm.reg if r.name == "sm_display"][0]
+    assert disp.gates == ("INIDISP",)
+    gate = [h for h in bb.hdma if h.gate_of][0]
+    assert gate.gate_of == "sm_display" and gate.registers == ("INIDISP",)

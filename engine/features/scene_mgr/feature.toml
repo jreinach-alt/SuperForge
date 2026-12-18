@@ -60,3 +60,13 @@ scene_writes = ["NMITIMEN"]
 # globals' union, and scene_mgr is the only globals feature declaring
 # NMITIMEN), so the rule gets a declared escape instead of an exception.
 scene_writes_shared = ["NMITIMEN"]
+# INIDISP, GATED (docs/105). scene_mgr stays the owner of brightness and
+# forced blank, and consents to ONE per-scanline gate per scene: an indirect
+# active-phase HDMA claim (`gate_of = "sm_display"`) whose picture band
+# points at THIS feature's INIDISP shadow (`SM_INIDISP_SHADOW`, scene_mgr.asm)
+# and whose bands above and below read forced blank — the letterbox a
+# streaming scene uses to move VRAM traffic through active-display lines.
+# The fade still reaches every shown line, because the shown line reads the
+# shadow the fade writes. A transfer that does NOT name this owner still
+# refuses against it as an overwriter, as before.
+gates = ["INIDISP"]

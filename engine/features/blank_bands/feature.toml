@@ -1,0 +1,41 @@
+# blank_bands — a forced-blank LETTERBOX the scene owns (scene). docs/105.
+#
+# Lines above and below a picture band are FORCED BLANK, every frame, so the
+# PPU's memories (VRAM, CGRAM, OAM) take writes through those lines exactly
+# as they do in VBlank. A streaming scene (msu1_fmv2) uses the bands as extra
+# transfer time: a 144-line picture leaves 80 blank lines a frame on top of
+# VBlank's 37.
+#
+# HOW, AND WHY IT IS NOT A SECOND INIDISP WRITER. scene_mgr owns INIDISP
+# (brightness + forced blank, committed every NMI from its shadow). This
+# feature drives INIDISP per scanline through ONE indirect HDMA channel, and
+# the table's picture band POINTS AT scene_mgr's shadow (SM_INIDISP_SHADOW):
+# every shown line carries the owner's live value — a fade still fades — and
+# only the bands read forced blank ($80, a ROM byte here). The allocator
+# lets this exactly because the owner consents (`gates = ["INIDISP"]` on
+# sm_display) and this claim names the owner back (`gate_of`); any other
+# transfer onto INIDISP still refuses as an overwriter (check_reg_ownership).
+#
+# What the scene gets: bb_arm (A = top band lines, X = picture lines), at
+# enter. The bands are what the gate draws; WHEN the CPU uses them is the
+# consumer's business (msu1_fmv2 fires GP-DMA from a scanline IRQ, through
+# the `irq` feature's timer).
+name = "blank_bands"
+role = "feature"
+
+# THE GATE: one indirect HDMA channel, mode 0, onto INIDISP, the whole frame.
+[[claims.hdma]]
+name = "bb_gate"
+registers = ["INIDISP"]
+mode = 0
+indirect = true
+phase = "active"
+gate_of = "sm_display"
+
+# The gate's table: [top, ->$80] [n1, ->shadow] [n2, ->shadow]
+# [127, ->$80] [0] = 13 bytes. The last band's count runs past line 224, so
+# the channel never reaches its terminator inside a frame (docs/105 §3: no
+# HDMA channel ENDS while a band GP-DMA may be running).
+[[claims.wram]]
+name = "bb_table"
+bytes = 13

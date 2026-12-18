@@ -89,6 +89,15 @@
     .endif
 .endmacro
 
+; --- SM_INIDISP_SHADOW: the brightness this feature commits, as an ADDRESS ---
+; The one scene_mgr value that a per-scanline gate may read (sm_display's
+; `gates = ["INIDISP"]`, docs/105): a forced-blank letterbox's indirect HDMA
+; table points its picture band HERE, so every shown line carries the fade's
+; live level and only the bands are forced blank. Bank $00 (DP = $0000
+; template-wide, init.inc), so an indirect HDMA's DASB of $00 reaches it.
+; An equate only — no byte of any ROM moves.
+SM_INIDISP_SHADOW = ES_SM_NMI + 1
+
 .ifndef SF_SM_CUT
 ; No edge in this composition declares "cut" — the cut path is not assembled.
 ; The allocator emits `SF_SM_CUT = 1` into engine_state_globals.inc (included
