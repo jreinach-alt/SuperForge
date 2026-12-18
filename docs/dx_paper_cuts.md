@@ -1818,13 +1818,19 @@ the test now claims "< one frame, identical for every mark" plus the exact
 8-frame spacing (the real lock evidence). It does not claim a sub-frame
 offset. Cart start latency is unmeasured.
 
-**A stepped audio recording is contiguous emulated time — easy, LOW (a
-technique worth reusing).** `start_audio_recording` refuses while parked,
-but a recording started free-running survives `frame_step`: parked time
-makes no samples. The free-run lead is then `total − N × samples_per_frame`,
-which puts every park on the WAV's timeline to the sample.
-`tests/test_msu1_fmv_audio.py` uses it. Before this, recordings could only
-be timed relative to themselves.
+**A stepped audio recording is contiguous emulated time — only while the
+steps are quick — surprise, MEDIUM.** `start_audio_recording` refuses while
+parked, but a recording started free-running survives `frame_step`. With
+fast steps the WAV is emulated time end to end: the free-run lead
+(`total − N × samples_per_frame`) came out at 1-2 frames, and sync marks
+landed to the sample. `tests/test_msu1_fmv_audio.py` uses that. With a
+screenshot on every step the same recipe produced a WAV twice the stepped
+length: the recorder pads parked wall time with silence. A test built on the
+technique must assert something the padding would break (here, the exact
+mark spacing) so it fails rather than passing on a skewed timeline. The MP4
+deliverable therefore carries the track file placed at frame 0's flip
+(read from `ES_FV2_SHOWN` per park), not a stepped recording. A harness
+"recording counts emulated samples only" mode would remove the trap.
 
 **A demo that auto-replays poisons long recordings — clunky, LOW.** The first
 62 s drift run found 149 "marks": the film's end-card hold timed out and
