@@ -1,0 +1,30 @@
+# gsu_poly — flat-shaded filled polygons drawn by the GSU (poly.gsu).
+#
+# The program is assembled by tools/gsu/asm.py AT the Game Pak RAM offset
+# this feature's `gpoly_img` claim is placed at (--org-symbol), copied there
+# from ROM at scene enter, and started once per displayed frame from the NMI
+# hook through the gsu runtime. Its tables, meshes (imported from .obj files)
+# and object tables come from tools/gsu/poly_ref.py, which is ALSO the
+# bit-exact reference renderer tests/test_gsu_demo.py compares against.
+name = "gsu_poly"
+role = "feature"
+depends = ["gsu", "gpoly_rom"]
+
+# Code + tables + meshes + per-object scratch. Pinned at 0: the program's
+# variables must sit below $200 for the GSU's 3-byte LMS/SMS forms.
+[[claims.gsu_ram]]
+name = "gpoly_img"
+kind = "data"
+bytes = 8192
+at = 0
+
+# BG1 palette 0: backdrop black + 3 ramps x 4 shades (indices 2..13). Word
+# 0 is the backdrop slot — one word, two meanings, one owner.
+[[claims.cgram]]
+name = "gpoly_pal"
+words = 16
+at = 0
+
+[[claims.dp]]
+name = "gpoly_st"
+bytes = 10               # ang1(2) ang2(2) nobj(2) mix(2) halt(2)

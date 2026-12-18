@@ -461,6 +461,52 @@ sm_tick:
     rts
 .endif
 
+; --- the forced-blank BAND: INIDISP's single writer lends a band ------------
+; A VRAM copy too big for VBlank (a SuperFX bitmap is 16 KB; VBlank carries
+; under 6 KB) can still be atomic if the display stays blanked from the NMI
+; into the top of the next frame and the copy ends before the first line the
+; scene draws. INIDISP stays scene_mgr's: these two routines are the only
+; other writers, and `release` re-commits the SAME shadow the NMI commits,
+; so a fade in progress is never disturbed — the band only delays when its
+; level reaches the screen. A scene using the band must keep its picture
+; below the band's last line (the gsu feature: the canvas starts at line 72).
+; Assembled only into a SuperFX cart (SF_GSU_CART, emitted by the allocator
+; from a gsu_ram claim), so every other ROM stays byte-identical.
+.ifdef SF_GSU_CART
+;
+; CONTRACT sm_blank_force
+;   entry:    A8 I16 DB=0
+;   exit:     A8 I16
+;   out:      the display forced blank ($80) until sm_blank_release
+;   clobbers: A, N, Z
+;   assumes:  the NMI hook, or forced blank already (scene enter)
+;   tail:     rts
+sm_blank_force:
+    .a8
+    .i16
+    SF_ASSERT_WIDTH 8, 16, "sm_blank_force"
+    lda #$80
+    sta a:$2100                 ; INIDISP: forced blank
+    rts
+
+; CONTRACT sm_blank_release
+;   entry:    A8 I16 DB=0
+;   exit:     A8 I16
+;   out:      INIDISP back to the shadow sm_nmi_core commits (the fade
+;             level, or forced blank if the shadow says so)
+;   clobbers: A, N, Z
+;   assumes:  called after sm_blank_force, from the NMI hook — the band
+;             ends at whatever line this runs on
+;   tail:     rts
+sm_blank_release:
+    .a8
+    .i16
+    SF_ASSERT_WIDTH 8, 16, "sm_blank_release"
+    lda z:ES_SM_NMI+1
+    sta a:$2100                 ; INIDISP from the shadow
+    rts
+.endif
+
 ; --- sm_frame_sync: arm the NMI and block until it consumed the frame -------
 ; CONTRACT sm_frame_sync
 ;   entry:    A16 I16 DB=0

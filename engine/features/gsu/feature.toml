@@ -1,0 +1,74 @@
+# gsu — the SuperFX (GSU-2) runtime: canvas, bus hand-off, frame copy.
+#
+# A GSU program (gsu_poly is the first) draws into a PLOT bitmap in Game Pak
+# RAM; this feature owns that bitmap, its BG1 layer, and the two moments the
+# 65816 and the GSU hand the bus to each other (docs/gsu.md):
+#
+#  * START (NMI hook, after the copy): SCBR/SCMR/CLSR, then the program
+#    counter — writing R15's high byte ($301F) sets GO. RON stays 0, so the
+#    65816 keeps the cart ROM and its vectors (no fake-vector stubs needed);
+#    RAN = 1 gives the GSU the RAM.
+#  * COLLECT (NMI hook, first thing): GO clear in SFR = the job STOPped. The
+#    bitmap is copied to VRAM with ONE 16 KB DMA inside a FORCED-BLANK BAND
+#    (scene_mgr's sm_blank_force/_release): VBlank alone carries under 6 KB,
+#    so the band runs on into the top of the next frame — about 96 lines at
+#    8 master clocks a byte — and the canvas is placed below it (line 72).
+#    VRAM is written only while blanked, so the picture is never torn: cart
+#    RAM is the back buffer and VRAM the front one. If the GSU is still
+#    running at the NMI the copy is skipped (the old picture stays) and the
+#    job carries on through the next frame — 60 -> 30 fps, never a half frame.
+#
+# THE TILEMAP IS THE PLOT ORDER. A 128-high bitmap is tile-numbered down
+# each 8-px column ((x/8)*16 + y/8), so BG1's map holds that number at
+# (col x, row y) and the copy is one linear transfer. Rows 16..31 point at
+# one blank tile after the 512 canvas tiles.
+name = "gsu"
+role = "feature"
+
+# The PLOT bitmap. Size, SCBR and SCMR are DERIVED by the allocator from
+# this geometry (ES_G_GSU_CANVAS_SCBR0 / _SCMR / _BUF_BYTES / _COL_TILES).
+# One buffer: the copy is atomic inside the band, so VRAM is the front
+# buffer and a second cart-RAM buffer would buy nothing (docs/gsu.md).
+[[claims.gsu_ram]]
+name = "gsu_canvas"
+kind = "screen"
+height = 128
+colors = 16
+buffers = 1
+
+[[claims.vram]]
+name = "gsu_chr"
+kind = "chr"
+tiles = 513              # 32 x 16 canvas tiles + 1 blank tile (rows 16..31)
+tile_bytes = 32          # 4bpp
+
+[[claims.vram]]
+name = "gsu_map"
+kind = "tilemap"
+words = 0x400            # 32x32
+
+# The band copy (and the enter-time CHR/map fill), word port. Declared as
+# dma_init — the forced_blank phase — because that is what the band is.
+# The allocator's VBlank byte budget does not model a mid-frame band yet
+# (v2: a `blank_band` claim that reserves the lines); docs/gsu.md records
+# the measured band end.
+[[claims.dma_init]]
+name = "gsu_copy"
+channel = 1
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+[[claims.dp]]
+name = "gsu_ctl"
+bytes = 12               # busy(1) clsr(1) shown(2) win_tick(2) win_shown(2)
+                         # fps(2) band_end(2)
+
+# No [init]: the scene's enter writes every byte before the first read
+# (scene claims are re-placed per scene; enter is their write-before-read).
+
+# The BG1 layer: written by gsu_arm (feature-strict). BGMODE/TM are the
+# scene's composition (BG1 + BG3 HUD), written by its enter code.
+[[claims.reg]]
+name = "gsu_bg1"
+registers = ["BGMODE", "TM", "BG1SC", "BG12NBA", "BG1HOFS", "BG1VOFS"]
+scene_writes = ["BGMODE", "TM"]

@@ -1,0 +1,16 @@
+# gpoly_rom — gsu_poly's ROM blobs (global: blobs are program-lifetime).
+#
+# The 65816 copies `gpoly_bin` into Game Pak RAM at scene enter (A-bus to
+# A-bus, so a CPU loop rather than DMA); the GSU never reads ROM (RON stays
+# 0), which is what keeps the 65816's vectors real while it draws.
+name = "gpoly_rom"
+role = "blob"
+
+[[claims.rom]]
+name = "gpoly_bin"
+bytes = 8192             # poly.gsu's assembled image, padded to this at the
+                         # .incbin site (gsu_poly.asm asserts it fits)
+
+[[claims.rom]]
+name = "gpoly_pal_rom"
+bytes = 32               # 16 BGR15 colours (tools/gsu/poly_ref.py)
