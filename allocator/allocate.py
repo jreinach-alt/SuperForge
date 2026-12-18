@@ -90,6 +90,7 @@ class ChannelAssign:
     consumer: str
     bbad: int = 0       # B-bus low byte, derived from registers[0]
     dmap: int = 0       # transfer mode + indirect flag
+    source: str = ""    # A-bus port source class ("" = memory) — docs/104
 
 
 @dataclass
@@ -125,6 +126,9 @@ class Allocation:
     # C1: the single program-wide SPC RAM occupant, or None. (feature, claim,
     # sorted scopes it was declared in) — check_spc_exclusivity guarantees <= 1.
     spc_owner: tuple[str, str, list[str]] | None = None
+    # docs/104: the single program-wide MSU-1 occupant, or None — the
+    # spc_owner shape. Its presence is what opens the cart port window.
+    msu1_owner: tuple[str, str, list[str]] | None = None
     #: the declared transition style per edge, (src, dst, style,
     # dst_scene_index). Carried separately from edge_reloads because it is
     # SYMBOL input rather than budget bookkeeping — emit() turns it into the
@@ -1466,6 +1470,56 @@ def check_spc_exclusivity(global_feats, scene_feats) -> tuple[str, str, list[str
     return None
 
 
+def check_msu1_exclusivity(global_feats, scene_feats
+                           ) -> tuple[str, str, list[str]] | None:
+    """docs/104: the MSU-1 chip has ONE occupant per PROGRAM.
+
+    check_spc_exclusivity's shape and its reason: the chip's seek pointer and
+    its playing track persist across scene transitions, so two holders in
+    different scenes corrupt each other at runtime and scene separation
+    cannot compose them. Then, per scene: a claims.hdma transfer whose
+    `source` is the MSU-1 data port is refused unless the program declares
+    the occupant — a DMA that streams from a port the cart may not carry,
+    with nobody owning the seek that positions it, is the composition this
+    exists to stop at build time.
+    """
+    holders: dict[str, tuple[str, set[str]]] = {}
+    for f in global_feats:
+        for c in f.msu1:
+            holders.setdefault(f.name, (c.name, set()))[1].add("globals")
+    for sid, feats in scene_feats.items():
+        for f in feats:
+            for c in f.msu1:
+                holders.setdefault(f.name, (c.name, set()))[1].add(f"scene '{sid}'")
+    if len(holders) > 1:
+        detail = "; ".join(
+            f"{feat} (claim '{cn}', declared in {', '.join(sorted(scopes))})"
+            for feat, (cn, scopes) in sorted(holders.items()))
+        raise AllocationError(
+            f"MSU-1 occupancy contention: {detail} — the chip is owner-"
+            f"exclusive and PROGRAM-wide: one occupant per game across ALL "
+            f"scenes, because its one seek pointer and one playing track "
+            f"persist across scene transitions (docs/104).")
+    owner = None
+    for feat, (cn, scopes) in holders.items():
+        owner = (feat, cn, sorted(scopes))
+    if owner is None:
+        streams = [(f.name, c.name, scope)
+                   for scope, feats in [("globals", global_feats),
+                                        *scene_feats.items()]
+                   for f in feats for c in f.hdma if c.source]
+        if streams:
+            feat, cn, scope = streams[0]
+            raise AllocationError(
+                f"claims.hdma '{cn}' ({feat}, {scope}) streams from the MSU-1 "
+                f"data port (source = \"msu1_data\"), but no feature in this "
+                f"game declares the MSU-1 occupant ([[claims.msu1]]). Compose "
+                f"the `msu1` feature — it owns the seek that positions the "
+                f"stream, and its presence is what opens the cart's port "
+                f"window (docs/104).")
+    return owner
+
+
 def place_sram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
     """C2: battery-backed cart RAM — the first PROGRAM-wide region PACKER.
 
@@ -2061,7 +2115,7 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
         for ch in got:
             occupancy[ch].append((c.band, c.phase, c.name))
             out.append(ChannelAssign(c.name, ch, c.registers, c.band, c.phase,
-                                     scope, who, c.bbad, c.dmap))
+                                     scope, who, c.bbad, c.dmap, c.source))
     return out
 
 
@@ -2093,6 +2147,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # C1 SPC RAM occupancy — PROGRAM-wide, so it runs over the resolved
     # closures before any per-scene work, and fails fast.
     spc_owner = check_spc_exclusivity(global_feats, scene_feats)
+    # docs/104 MSU-1 occupancy — program-wide, the same early position.
+    msu1_owner = check_msu1_exclusivity(global_feats, scene_feats)
 
     # C2 SRAM — the program-wide packer, same early position for the same
     # reason: it runs over the resolved closures (globals + every scene,
@@ -2390,6 +2446,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        global_dma_inits=gdma_init,
                        global_regs=greg,
                        spc_owner=spc_owner,
+                       msu1_owner=msu1_owner,
                        edge_styles=edge_styles,
                        blend_edge_warnings=blend_warns,
                        blend_edges_checked=blend_edges)
@@ -2681,7 +2738,7 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
     return lines
 
 
-def _channel_lines(chans, dma_inits=()) -> list[str]:
+def _channel_lines(chans, dma_inits=(), msu1_data_port: int = 0x2001) -> list[str]:
     """Channel number AND the register encoding, both from the declaration.
 
     The BBAD/DMAP bytes are emitted rather than hand-written in ASM for the
@@ -2700,7 +2757,15 @@ def _channel_lines(chans, dma_inits=()) -> list[str]:
                   f"    ; -> ${0x2100 | ca.bbad:04X}",
                   f"{s}_DMAP = ${ca.dmap:02X}"
                   f"    ; mode {ca.dmap & 0x07}"
-                  f"{', indirect' if ca.dmap & 0x40 else ', direct'}"]
+                  f"{', indirect' if ca.dmap & 0x40 else ', direct'}"
+                  f"{', fixed A-bus' if ca.dmap & 0x08 else ''}"]
+        if ca.source == "msu1_data":
+            # The A-bus source of a port-streaming transfer, emitted like the
+            # BBAD byte so the write site cannot narrate it (docs/104).
+            lines += [f"{s}_SRC = ${msu1_data_port:04X}"
+                      f"    ; A-bus source: the MSU-1 data port",
+                      f"{s}_SRC_BANK = $00"
+                      f"    ; any of banks $00-$3F/$80-$BF; $00 by convention"]
     for di, scope, who in sorted(dma_inits, key=lambda t: (t[0].channel, t[0].name)):
         s = f"ES_D_{di.name.upper()}"
         lines += [f"{s}_CH = {di.channel}"
@@ -2975,7 +3040,8 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             "",
         ]
     if alloc.global_channels or alloc.global_dma_inits:
-        glines += _channel_lines(alloc.global_channels, alloc.global_dma_inits)
+        glines += _channel_lines(alloc.global_channels, alloc.global_dma_inits,
+                             alloc.substrate.msu1_data_port)
     glines += _edge_lines(alloc.edge_styles)
     glines += _init_contract_lines(alloc.globals_init_zero, alloc.globals_map,
                                    "once at boot")
@@ -3000,7 +3066,8 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             lines += _placement_lines(sm.placements, sub)
             lines.append("")
         if sm.channels or sm.dma_inits:
-            lines += _channel_lines(sm.channels, sm.dma_inits)
+            lines += _channel_lines(sm.channels, sm.dma_inits,
+                                    alloc.substrate.msu1_data_port)
         lines += _screen_blend_lines(sid, sm.screen_blend)
         lines += _video_offset_lines(sid, sm.video_offset)
         lines += _init_contract_lines(sm.init_zero, sm.placements,
@@ -3154,7 +3221,18 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             # port-2 read — the only CPU-bus I/O in $4000-$41FF; docs/102),
             # and the CPU's own register window.
             "io_allowed": [[0x2100, 0x21FF], [0x4016, 0x4017],
-                           [0x4200, 0x43FF]],
+                           [0x4200, 0x43FF]]
+                          # ...and the MSU-1 block (docs/104). Cart I/O, but
+                          # fixed at one address on every cart that carries
+                          # it, so it is literal like the joypad ports. In
+                          # every map, not just a chip-holding one: each rail
+                          # lints EVERY feature file against its own map, so
+                          # gating it here would refuse msu1.asm in rails that
+                          # do not even include it. What stops a rail without
+                          # the chip from WRITING the window is ownership —
+                          # the `MSU1` register name (claims.reg) — and from
+                          # streaming it, check_msu1_exclusivity.
+                          + [list(sub.msu1_ports)],
             "spc_bytes": sub.spc_bytes,
             "sram_bytes": sub.sram_bytes,
             "sram_base_addr": sub.sram_bank << 16,
@@ -3166,6 +3244,11 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                       {"feature": alloc.spc_owner[0],
                        "claim": alloc.spc_owner[1],
                        "declared_in": alloc.spc_owner[2]}),
+        # docs/104: the program-wide MSU-1 occupant (or null).
+        "msu1_owner": (None if alloc.msu1_owner is None else
+                       {"feature": alloc.msu1_owner[0],
+                        "claim": alloc.msu1_owner[1],
+                        "declared_in": alloc.msu1_owner[2]}),
         "globals": [pj(p) for p in alloc.globals_map],
         #: the declared transition style per edge. The `.inc` block is
         # what the ASM resolves against; this is the machine-readable copy, so

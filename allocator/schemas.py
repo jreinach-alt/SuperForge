@@ -108,6 +108,11 @@ class Substrate:
                                         # mapper variant agrees on $70:0000-$7FFF)
     rom_code_windows: int = 1           # windows reserved for linker CODE/RODATA
     vblank_arm_cost_bytes: int | None = None # None until measured (the multi-queue probe)
+    # The MSU-1 cartridge port window (docs/104). CART I/O, not silicon: the
+    # ports exist only on a cart that carries the chip, so the allocator
+    # opens them to a composition only when it declares an msu1 occupant.
+    msu1_ports: tuple[int, int] = (0x2000, 0x2007)
+    msu1_data_port: int = 0x2001        # the sequential data-read port
 
     @property
     def vblank_budget(self) -> int:
@@ -172,6 +177,8 @@ def load_substrate(path: str | Path) -> Substrate:
             sram_bytes=d["sram"]["bytes"],
             sram_bank=d["sram"]["bank"],
             rom_code_windows=d["rom"].get("code_windows", 1),
+            msu1_ports=tuple(d["msu1"]["ports"]),
+            msu1_data_port=d["msu1"]["data_port"],
             vblank_arm_cost_bytes=_measure_or_int(
                 d.get("measured", {}).get("vblank", {})
                  .get("arm_cost_bytes", "MEASURE"),
@@ -373,6 +380,16 @@ REGISTER_FOOTPRINT: dict[str, tuple[int, int]] = {
     # (a 1->0 edge latches the counters; $2137 latches only while it is 1).
     # Bit 6 is port 1 pin 6. Write-only, so one owner.
     "WRIO":      (0x4201, WHOLE),
+    # THE MSU-1 PORT BLOCK (docs/104). Cartridge I/O on the A bus, $2000-$2007
+    # in banks $00-$3F/$80-$BF. Writes: $2000-$2003 the 32-bit data seek
+    # pointer (the $2003 write commits it), $2004-$2005 the audio track (the
+    # $2005 write loads it), $2006 volume, $2007 play/repeat control. Reads:
+    # $2000 status, $2001 the sequential data port, $2002-$2007 the ID
+    # string. ONE name for the block, the JOYSER/APUIO precedent: the seek
+    # pointer and the track number are multi-write latches, so a second
+    # writer anywhere in the block corrupts the first's half-written value,
+    # and the chip has ONE seek pointer and ONE playing track.
+    "MSU1":      (0x2000, WHOLE),
 }
 
 PPU_REGISTERS = frozenset(REGISTER_FOOTPRINT)
@@ -421,6 +438,8 @@ REGISTER_SPANS: dict[str, tuple[tuple[int, int], ...]] = {
     "HVIRQ": ((0x4207, 0x420A),),
     # the strobe-write port and the port-2 data port (see JOYSER above)
     "JOYSER": ((0x4016, 0x4017),),
+    # the whole MSU-1 block, one chip (see MSU1 above)
+    "MSU1": ((0x2000, 0x2007),),
 }
 
 
@@ -460,6 +479,12 @@ B_BUS_REGISTERS = frozenset(
 DMAP_MODE_SPAN = {0: 1, 1: 2, 2: 1, 3: 2, 4: 4, 5: 2, 6: 1, 7: 2}
 
 DMAP_INDIRECT = 0x40
+DMAP_FIXED = 0x08       # bit 3: A-bus address does not step (a port source)
+
+# claims.hdma `source` values -> the occupant class that supplies the port.
+# Only the VBlank GP-DMA phase may name one: an HDMA table walk steps its
+# A-bus address by construction, so it cannot read a port (docs/104).
+DMA_SOURCES = {"msu1_data": "msu1"}
 
 # active  — HDMA drives the port every scanline of the band: EXCLUSIVE.
 # vblank  — serialised NMI-hook queue entries: shared by construction.
@@ -658,6 +683,13 @@ class HdmaClaim:
     mode: int = 0             # DMAP transfer mode (bits 0-2); span must match
                               # len(registers) — see DMAP_MODE_SPAN
     indirect: bool = False    # DMAP bit 6: table holds pointers, data in DASB
+    # The A-bus SOURCE class (docs/104). "" = ordinary memory (ROM/WRAM), the
+    # address the code supplies. "msu1_data" = the MSU-1 data port $2001: a
+    # VBlank GP-DMA that STREAMS from the cartridge. That source is a PORT,
+    # so the transfer must hold the A-bus address FIXED (DMAP bit 3) — the
+    # bit is derived here rather than narrated at the write site — and it is
+    # legal only in a composition that declares the MSU-1 occupant.
+    source: str = ""
 
     @property
     def bbad(self) -> int:
@@ -671,8 +703,10 @@ class HdmaClaim:
 
     @property
     def dmap(self) -> int:
-        """The full DMAP byte: transfer mode + indirect flag (A->B)."""
-        return (self.mode & 0x07) | (DMAP_INDIRECT if self.indirect else 0)
+        """The full DMAP byte: transfer mode + indirect flag (A->B), and the
+        fixed-A-bus bit for a port source (docs/104)."""
+        return ((self.mode & 0x07) | (DMAP_INDIRECT if self.indirect else 0)
+                | (DMAP_FIXED if self.source else 0))
 
 
 @dataclass(frozen=True)
@@ -1142,6 +1176,27 @@ class SpcClaim:
 
 
 @dataclass(frozen=True)
+class MsuClaim:
+    """Exclusive occupancy of the MSU-1 cartridge chip (docs/104).
+
+    PRESENCE-ONLY and PROGRAM-WIDE — SpcClaim's shape, for the same reason.
+    The chip holds ONE data seek pointer and ONE playing audio track, and
+    both persist across scene transitions (a song keeps streaming through a
+    scene switch; the seek pointer is wherever the last reader left it). Two
+    features holding the chip in DIFFERENT scenes therefore still corrupt
+    each other — a per-scene reg intersection would pass exactly that
+    composition. check_msu1_exclusivity refuses >1 holder across the game.
+
+    What the claim also buys: the port window $2000-$2007 is opened to the
+    composition's no_literals pass ONLY when an occupant exists (`io_allowed`
+    in the symbol map), and a claims.hdma `source = "msu1_data"` transfer is
+    refused without one. The data file's interior (its layout, its size) is
+    the occupant's own format, the TAD precedent: not modelled here.
+    """
+    name: str
+
+
+@dataclass(frozen=True)
 class RomClaim:
     name: str
     bytes: int
@@ -1279,6 +1334,8 @@ class FeatureDecl:
     video: tuple[VideoClaim, ...] = ()
     offset: tuple[OffsetClaim, ...] = ()
     offset_bands: tuple[OffsetBandsClaim, ...] = ()
+    # ...and the MSU-1 occupant (docs/104), defaulted for the same reason.
+    msu1: tuple[MsuClaim, ...] = ()
 
     def claim_names(self) -> set[str]:
         return {c.name for group in (self.vram, self.dp, self.wram, self.sram,
@@ -1286,7 +1343,7 @@ class FeatureDecl:
                                      self.dma_init, self.rom, self.reg,
                                      self.spc, self.screen, self.blend,
                                      self.video, self.offset,
-                                     self.offset_bands)
+                                     self.offset_bands, self.msu1)
                 for c in group}
 
 
@@ -1387,7 +1444,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             "reg": (list, dict), "spc": (list, dict), "sram": (list, dict),
             "screen": (list, dict), "blend": (list, dict),
             "video": (list, dict), "offset": (list, dict),
-            "offset_bands": (list, dict)})
+            "offset_bands": (list, dict), "msu1": (list, dict)})
 
     vram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("vram", []), where)):
@@ -1532,13 +1589,25 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         w = f"{where} [[claims.hdma]] #{i}"
         _table(t, w, {"registers": list},
                {"name": str, "channels": int, "band": (str, list), "phase": str,
-                "channel": int, "mode": int, "indirect": bool})
+                "channel": int, "mode": int, "indirect": bool, "source": str})
         regs = _parse_registers(t, w)
         _reject_non_b_bus(regs, w)
         mode = _parse_mode(t, w, regs)
         phase = t.get("phase", "active")
         if phase not in HDMA_PHASES:
             raise SchemaError(f"{w}: phase '{phase}' not in {HDMA_PHASES}")
+        source = t.get("source", "")
+        if source and source not in DMA_SOURCES:
+            raise SchemaError(f"{w}: source '{source}' is not a known A-bus "
+                              f"port source {sorted(DMA_SOURCES)}; omit the "
+                              f"key for an ordinary memory source")
+        if source and (phase != "vblank" or t.get("indirect", False)):
+            raise SchemaError(
+                f"{w}: source '{source}' needs phase = \"vblank\" and a "
+                f"direct transfer. The source is a PORT the transfer reads "
+                f"with its A-bus address held fixed; an HDMA table walk "
+                f"steps that address every line, so it cannot read one "
+                f"(docs/104)")
         chan = t.get("channel")
         if chan is not None and not (0 <= chan < substrate.channel_count):
             raise SchemaError(f"{w}: pinned channel {chan} out of range "
@@ -1548,7 +1617,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             channels=t.get("channels", 1), registers=regs,
             band=_parse_band(t.get("band", "scene"), substrate.visible_lines, w),
             phase=phase, channel=chan, mode=mode,
-            indirect=bool(t.get("indirect", False))))
+            indirect=bool(t.get("indirect", False)), source=source))
 
     dma_init = []
     for i, t in enumerate(_as_list_of_tables(claims.get("dma_init", []), where)):
@@ -1803,6 +1872,19 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             f"cannot add anything and reads like a region claim, which this "
             f"deliberately is not.")
 
+    msu1 = []
+    for i, t in enumerate(_as_list_of_tables(claims.get("msu1", []), where)):
+        w = f"{where} [[claims.msu1]] #{i}"
+        # Presence-only, the spc shape (docs/104): the data file and the
+        # tracks are the occupant's own format and are not modelled here.
+        _table(t, w, {}, {"name": str})
+        msu1.append(MsuClaim(name=t.get("name", f"{name}_msu1{i if i else ''}")))
+    if len(msu1) > 1:
+        raise SchemaError(
+            f"{where}: {len(msu1)} [[claims.msu1]] entries — a feature "
+            f"declares the MSU-1 occupancy ONCE; it is presence-only "
+            f"exclusive ownership of the whole chip.")
+
     rom = []
     for i, t in enumerate(_as_list_of_tables(claims.get("rom", []), where)):
         w = f"{where} [[claims.rom]] #{i}"
@@ -1873,13 +1955,13 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        init_zero=init_zero,
                        screen=tuple(screen), blend=tuple(blend),
                        video=tuple(video), offset=tuple(offset),
-                       offset_bands=tuple(offset_bands))
+                       offset_bands=tuple(offset_bands), msu1=tuple(msu1))
 
     names = [c.name for group in (decl.vram, decl.dp, decl.wram, decl.sram,
                                   decl.cgram, decl.oam, decl.hdma,
                                   decl.dma_init, decl.rom, decl.reg,
                                   decl.spc, decl.screen, decl.blend,
-                                  decl.video, decl.offset)
+                                  decl.video, decl.offset, decl.msu1)
              for c in group]
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:

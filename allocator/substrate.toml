@@ -71,6 +71,28 @@ bytes = 0x10000                 # occupancy is EXCLUSIVE and PROGRAM-wide: the
                                 # §3c). The own-driver region form is pre-scoped
                                 # in
 
+[msu1]                          # MSU-1 cartridge chip — docs/104. CART I/O, not
+                                # silicon: present only on a cart (or an FXPak
+                                # Pro / emulator) that carries it, so the port
+                                # window is opened to a composition ONLY when
+                                # it declares the occupant ([[claims.msu1]]).
+                                # Occupancy is EXCLUSIVE and PROGRAM-wide (one
+                                # seek pointer, one playing track — both
+                                # persist across scenes), the [spc] shape.
+ports = [0x2000, 0x2007]        # A bus, banks $00-$3F/$80-$BF. W: $2000-3 seek
+                                # (the $2003 write commits), $2004-5 track (the
+                                # $2005 write loads), $2006 volume, $2007
+                                # control (b0 play, b1 repeat). R: $2000
+                                # status, $2001 data, $2002-7 "S-MSU1".
+data_port = 0x2001              # sequential read; a VBlank GP-DMA streams it
+                                # with the A-bus address FIXED (DMAP bit 3) —
+                                # claims.hdma `source = "msu1_data"`. Its bytes
+                                # count against the same vblank budget below:
+                                # the transfer is 8 mc/byte like any other
+                                # (measured by tests/test_msu1_fmv.py).
+audio_rate_hz = 44100           # .pcm: 16-bit LE stereo; 8-byte header
+pcm_header_bytes = 8            # "MSU1" + u32 loop point (in SAMPLES)
+
 [channels]                      # DMA/HDMA — shared pool of 8
 count = 8
 # Collision unit is (register, scanline-band, frame-phase, channel):
