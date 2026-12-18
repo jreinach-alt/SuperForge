@@ -1,0 +1,8 @@
+# msu1_fmv_demo user game state.
+
+[global]
+why = "u16@dp"           # the fallback's reason, decided at boot: FMD_WHY_*
+
+[scene.film]
+hold = "u16@dp"          # frames the end card has been held
+again = "u16@dp"         # non-zero = A asked for a replay

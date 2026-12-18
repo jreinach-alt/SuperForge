@@ -29,6 +29,7 @@ LD65    := ld65
 	scroller-tb tb-measure tb-picture rate-oracle \
 	camera_follow maze jumper patrol sprite_game four_pads fp-labels \
 	msu1_demo msu1-busysim msu1-content \
+	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
@@ -533,6 +534,60 @@ msu1-busysim: $(BUILD)/msu1_demo_busysim.sfc
 # both, then tools/gen_msu1.py packs them).
 msu1-content: $(BUILD)/msu1_demo.sfc
 	$(PY) tools/gen_msu1_content.py --rom $(BUILD)/msu1_demo.sfc
+
+# ---- msu1_fmv_demo: 8bpp FMV in a forced-blank letterbox (docs/105) -
+# 224x144, 256 colours a frame, 30 fps NTSC / 25 fps PAL, streamed from the
+# MSU-1 data port through the letterbox bands (blank_bands + scanline IRQ)
+# and VBlank, with the soundtrack started on the first frame's VBlank. The
+# FILES BESIDE IT (msu1_fmv_demo.msu, msu1_fmv_demo-1.pcm) are generated
+# content, kept out of git: `make msu1-fmv-content` renders them.
+MFD      := game/msu1_fmv_demo
+MFD_MAP  := $(BUILD)/mfd
+MFD_ASM  := $(MFD)/main.asm $(wildcard $(MFD)/scenes/*.asm) \
+            $(wildcard engine/features/*/*.asm)
+MFD_INC  := -I $(MFD_MAP) -I $(VROM) -I $(MFD) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/msu1 -I engine/features/msu1_fmv2 \
+		-I engine/features/blank_bands -I engine/features/irq
+
+$(MFD_MAP)/engine_state_globals.inc $(MFD_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(MFD)/game.toml \
+		$(MFD)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(MFD) --features-dir engine/features \
+		--out $(MFD_MAP)
+
+$(BUILD)/msu1_fmv_demo.sfc: $(MFD_ASM) $(MFD)/fmd.inc \
+		$(MFD_MAP)/engine_state_globals.inc \
+		$(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(MFD_MAP)/symbol_map.json $(MFD_ASM)
+	$(CA65) $(MFD_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/msu1_fmv_demo.o $(MFD)/main.asm
+	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/msu1_fmv_demo.o
+	$(PY) tools/fix_checksum.py $@
+
+msu1_fmv_demo: $(BUILD)/msu1_fmv_demo.sfc
+
+# --- the BUSY-SIM twin (docs/104 §4): -D MSU1_BUSY_SIM=N, so every MSU-1
+# status poll reports both busy bits for the first N polls of a wait. Proves
+# the film's header seek, its soundtrack cue and its stream seek all wait.
+$(BUILD)/msu1_fmv_demo_busysim.sfc: $(BUILD)/msu1_fmv_demo.sfc
+	$(CA65) $(MFD_INC) --bin-include-dir $(BUILD)/assets \
+		-D MSU1_BUSY_SIM=$(MSD_BUSY_N) \
+		-o $(BUILD)/msu1_fmv_demo_busysim.o $(MFD)/main.asm
+	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/msu1_fmv_demo_busysim.o
+	$(PY) tools/fix_checksum.py $@
+
+msu1-fmv-busysim: $(BUILD)/msu1_fmv_demo_busysim.sfc
+
+# --- the CONTENT: the film and its soundtrack, beside build/msu1_fmv_demo.sfc.
+# Generated, large, never committed (docs/105 §8); needs the filmed rails
+# built (the tool says which).
+msu1-fmv-content: $(BUILD)/msu1_fmv_demo.sfc
+	$(PY) tools/gen_msu1_fmv_content.py --rom $(BUILD)/msu1_fmv_demo.sfc
 
 # --- the mtap probe: the input stack composed ALONE (tests/test_mtap.py) ---
 # A test fixture, not a rail (tests/fixtures/mtap_probe — no game/ dir, so the
@@ -3541,6 +3596,7 @@ gates: | $(BUILD)
 	run sprite_game; \
 	run four_pads; \
 	run msu1_demo; \
+	run msu1_fmv_demo; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -3562,7 +3618,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads msu1_demo \
+	           four_pads msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -3739,6 +3795,7 @@ test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
 	four_pads fp-labels mtap-probe msu1_demo msu1-busysim \
+	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
@@ -3985,6 +4042,7 @@ FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	camera_follow maze jumper patrol sprite_game four_pads msu1_demo stomper \
+	msu1_fmv_demo \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
 	split_h_persp_demo shp-autodemo racer mode7_chamber railshooter rs-probe \

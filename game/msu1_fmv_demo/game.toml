@@ -1,0 +1,26 @@
+# msu1_fmv_demo — 8bpp full-motion video from the MSU-1, in sync with its
+# music (docs/105).
+#
+# A 224x144, 256-colour picture at 30 fps (25 on a PAL console) in a forced-
+# blank letterbox, streamed from <rom>.msu, with the soundtrack <rom>-1.pcm
+# started in the same top band as the first frame's flip. The film plays to its end
+# card, holds it, and starts over (title card first). A restarts at once.
+#
+# GLOBALS: msu1 is the chip occupant (program-wide). text_dp + font_rom +
+# enter_scr serve bg_text in the fallback scene.
+#
+# TWO SCENES, entered directly by MAIN (no transitions): `film` when the
+# chip answers and the .msu holds a v2 stream for this console's region,
+# `fallback` (a text screen that says what was missing) otherwise. Each owns
+# its whole display: the film's 8bpp picture needs all of CGRAM and most of
+# VRAM, so the status text cannot share its scene.
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr",
+           "msu1"]
+
+[[scene]]
+id = "film"
+features = ["msu1_fmv2"]
+
+[[scene]]
+id = "fallback"
+features = ["bg_text", "backdrop"]
