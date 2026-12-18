@@ -1,0 +1,114 @@
+# boost — the game's per-frame UPDATE on the SA-1, the commit on the S-CPU
+# (docs/sa1_boost.md).
+#
+# A game written to this feature declares, in game.toml,
+#
+#     cart  = "sa1"
+#     boost = true
+#
+# and the SAME source then builds two ways (allocate.py --board / --boost):
+#
+#   boosted  the update runs on the SA-1 (10.74 MHz). Its state — every
+#            state.toml var and every `boost = true` claim below — is placed
+#            by the allocator in the SA-1's memories: DP-class state in one
+#            256-byte I-RAM page, WRAM-class state in one BW-RAM block.
+#   plain    a plain LoROM cart: the update runs on the S-CPU, its state in
+#            ordinary DP / bank-$7E WRAM.
+#
+# Either way the update is entered with D = the page and DB = the block's
+# bank, so `z:US_X` and `a:US_ARRAY, x` assemble to the same instructions
+# against either map. The S-CPU keeps everything the second CPU cannot do:
+# NMI, joypads, DMA, PPU writes — the COMMIT half of each tick. The update's
+# picture reaches the screen through a double-buffered OAM shadow in the
+# block, which the S-CPU's NMI DMAs to OAM.
+#
+# What this feature supplies (boost.asm):
+#   boost_init        boot: the idle stub, the OAM buffers, the SA-1 (boosted)
+#   boost_run         run a game routine on the update CPU and wait for it
+#   boost_frame       once per frame: publish a finished update, run the
+#                     game's S-CPU present, hand the next update its inputs
+#                     and start it (boosted: on the SA-1, without waiting)
+#   boost_frame_sync  sm_frame_sync's twin that idles in WRAM, so a waiting
+#                     S-CPU does not contend with the SA-1 for cart ROM
+#   boost_nmi_commit  the NMI half: the published OAM buffer -> OAM
+#   bst_mul_q8        the update's multiply: floor(A * X / 256), the SA-1's
+#                     maths unit when boosted, the S-CPU's multiplier when not
+name = "boost"
+role = "feature"
+depends = ["scene_mgr", "input"]
+
+# ---- the update's inbox: written by the S-CPU before each update starts,
+# read by the update (on either CPU). On a boosted build these live in the
+# I-RAM page; the update reads them as `z:ES_BST_*`.
+[[claims.dp]]
+name = "bst_pad"
+bytes = 2                # joypad 1 held state at the start of this update
+boost = true
+
+[[claims.dp]]
+name = "bst_press"
+bytes = 2                # every NEW press since the last update started
+boost = true             # (accumulated across the frames it took)
+
+[[claims.dp]]
+name = "bst_dt"
+bytes = 2                # frames since the last update started: 1 when the
+boost = true             # game holds the full frame rate.
+                         # TICK: ok — the measurement the demo exists to show
+
+[[claims.dp]]
+name = "bst_obuf"
+bytes = 2                # byte offset of the OAM buffer this update writes
+boost = true             # (0 or ES_BST_OAM_SIZE / 2)
+
+[[claims.dp]]
+name = "bst_mt"
+bytes = 6                # bst_mul_q8's scratch (S-CPU path)
+boost = true
+
+# ---- the double-buffered OAM shadow the update writes and the NMI commits.
+# Two 544-byte images (512 B entries + 32 B hi table each); a DMA source.
+[[claims.wram]]
+name = "bst_oam"
+bytes = 1088
+dma_source = true
+boost = true
+
+# ---- S-CPU-only state (the commit half) --------------------------------------
+#  +0 front: the published OAM buffer's offset (what the NMI DMAs)
+#  +2 busy:  an update is running (its buffer is not front)
+#  +4 acc:   presses accumulated since the running update started
+#  +6 lastk: the frame stamp of the last update start
+#  +8 vec:   boost_run's routine pointer (plain build)
+[[claims.dp]]
+name = "bst_ctl"
+bytes = 10
+
+# The idle stub (`wai / lda nmi_ready / bne / rtl`), copied to WRAM at boot:
+# the S-CPU waits for VBlank fetching from WRAM, not cart ROM.
+[[claims.wram]]
+name = "bst_idle"
+bytes = 8
+
+# The whole OAM is the update's: every sprite is drawn from the shadow.
+[[claims.oam]]
+name = "bst_sprites"
+sprites = 128
+at = 0
+
+[[claims.hdma]]
+name = "bstq"
+registers = ["OAMDATA"]
+mode = 0
+band = "scene"
+phase = "vblank"         # GP-DMA in the NMI hook
+channels = 1
+
+[claims.dma]
+vblank_bytes_per_frame = 544
+vblank_transfers_per_frame = 1
+
+# The S-CPU multiplier ($4202/$4203 -> $4216): bst_mul_q8's plain path.
+[[claims.reg]]
+name = "bst_alu"
+registers = ["ALU"]

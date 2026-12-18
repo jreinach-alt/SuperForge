@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 197 dirs under `engine/features/` accounted for.** 102 feature &middot; 51 blob &middot; 3 companion &middot; 29 consumer &middot; 12 game_logic.
+**All 198 dirs under `engine/features/` accounted for.** 103 feature &middot; 51 blob &middot; 3 companion &middot; 29 consumer &middot; 12 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -688,6 +688,7 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `bg_text` | **feature** | scene | `vram`, `cgram`, `reg` | `text_dp`, `font_rom`, `text_chr` |
 | `blank_bands` | **feature** | unused | `wram`, `hdma` | &mdash; |
 | `blend_off` | **feature** | unused | `blend` | &mdash; |
+| `boost` | **feature** | unused | `oam`, `dp`&times;6, `wram`&times;2, `hdma`, `reg`, `dma` | `scene_mgr`, `input` |
 | `brawler_bg` | **feature** | unused | `vram`&times;2, `cgram`, `dma_init`, `reg` | `brawler_rom` |
 | `brawler_obj` | **consumer** | unused | `vram`&times;2, `cgram`&times;2, `oam`, `dp`, `dma_init`, `reg` | `oam_sprites`, `brawler_rom` |
 | `brawler_rom` | **blob** | unused | `rom`&times;9 | &mdash; |

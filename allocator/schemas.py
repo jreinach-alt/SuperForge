@@ -697,6 +697,16 @@ class BytesClaim:             # dp / wram blocks
                               # out — the cfg window must match and an lderror
                               # assert bridges the two) or packed. The
                               # VramClaim.at / CgramClaim.at precedent.
+    # BOOST (docs/sa1_boost.md): a dp/wram claim that is GAME-UPDATE state.
+    # On a plain build (or an SA-1 build with boost off) it is an ordinary
+    # dp/wram claim; on a boosted build the allocator moves it to the SA-1's
+    # memories — dp -> the boost page in I-RAM, wram -> the boost block in
+    # BW-RAM — so the update can run on the second CPU unchanged.
+    boost: bool = False
+    # internal only (never read from TOML): the placement alignment. The
+    # boost page is one direct page and must start on a 256-byte boundary
+    # (a D whose low byte is not zero costs a cycle on every DP access).
+    align: int = 1
 
 
 @dataclass(frozen=True)
@@ -1640,12 +1650,19 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                               at=t.get("at"), shape=shape, layers=lyrs,
                               tile_bytes=tbytes))
 
-    def bytes_claims(key: str, dma_source_allowed: bool) -> list[BytesClaim]:
+    def bytes_claims(key: str, dma_source_allowed: bool,
+                     boost_allowed: bool = False) -> list[BytesClaim]:
         out = []
         for i, t in enumerate(_as_list_of_tables(claims.get(key, []), where)):
             w = f"{where} [[claims.{key}]] #{i}"
             opt = {"name": str, "at": int} \
-                | ({"dma_source": bool} if dma_source_allowed else {})
+                | ({"dma_source": bool} if dma_source_allowed else {}) \
+                | ({"boost": bool} if boost_allowed else {})
+            if t.get("boost") and "at" in t:
+                raise SchemaError(
+                    f"{w}: a boost claim cannot be pinned — on a boosted "
+                    f"build it moves to the SA-1's memories, where the pin "
+                    f"would mean a different address")
             _table(t, w, {"bytes": int}, opt)
             if t["bytes"] <= 0:
                 raise SchemaError(f"{w}: bytes must be positive")
@@ -1654,11 +1671,12 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             out.append(BytesClaim(name=t.get("name", f"{name}_{key}{i if i else ''}"),
                                   bytes=t["bytes"],
                                   dma_source=t.get("dma_source", False),
-                                  at=t.get("at")))
+                                  at=t.get("at"),
+                                  boost=t.get("boost", False)))
         return out
 
-    dp = bytes_claims("dp", dma_source_allowed=False)
-    wram = bytes_claims("wram", dma_source_allowed=True)
+    dp = bytes_claims("dp", dma_source_allowed=False, boost_allowed=True)
+    wram = bytes_claims("wram", dma_source_allowed=True, boost_allowed=True)
 
     # sram — battery-backed cart RAM, the twelfth claim class (C2).
     # A BytesClaim like dp/wram, with two deliberate differences:
@@ -2336,6 +2354,14 @@ class GameManifest:
     globals_: tuple[str, ...]
     scenes: tuple[SceneDecl, ...]
     edges: tuple[EdgeDecl, ...]
+    # The board, as a PROJECT setting (docs/sa1_boost.md): `cart = "sa1"`
+    # composes engine/features/sa1 into the globals. `boost` is three-valued:
+    # None = not a boost game (nothing emitted — every existing rail), False =
+    # a boost game built with the update on the S-CPU, True = the update on
+    # the SA-1. allocate.py's --board / --boost override both, which is how
+    # one source tree builds as either cart.
+    cart: str | None = None
+    boost: bool | None = None
 
 
 def load_manifest(path: str | Path) -> GameManifest:
@@ -2343,7 +2369,12 @@ def load_manifest(path: str | Path) -> GameManifest:
     with open(path, "rb") as f:
         d = tomllib.load(f)
     where = str(path)
-    _table(d, where, {"scene": list}, {"globals": list, "edge": list})
+    _table(d, where, {"scene": list},
+           {"globals": list, "edge": list, "cart": str, "boost": bool})
+    cart = d.get("cart")
+    if cart is not None and cart not in CART_KINDS:
+        raise SchemaError(
+            f"{where}: cart '{cart}' is not one of {sorted(CART_KINDS)}")
     globals_ = tuple(d.get("globals", []))
     if not all(isinstance(g, str) for g in globals_):
         raise SchemaError(f"{where}: globals must be a list of feature names")
@@ -2374,4 +2405,5 @@ def load_manifest(path: str | Path) -> GameManifest:
                               f"(styles: {list(EDGE_STYLES)})")
         edges.append(EdgeDecl(src=t["from"], dst=t["to"], style=t["style"],
                               budget_bytes=t.get("budget_bytes")))
-    return GameManifest(globals_=globals_, scenes=tuple(scenes), edges=tuple(edges))
+    return GameManifest(globals_=globals_, scenes=tuple(scenes), edges=tuple(edges),
+                        cart=cart, boost=d.get("boost"))

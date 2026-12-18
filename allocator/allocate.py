@@ -156,6 +156,11 @@ class Allocation:
     share_why: str = ""
     # the composition's board (resolve_cart): None = the plain LoROM cart
     cart: str | None = None
+    # BOOST (docs/sa1_boost.md): None for a game that does not declare
+    # `boost` in game.toml (every rail before it — nothing is emitted);
+    # otherwise {"on": bool, "page_cpu": D on the S-CPU, "page_sa1": D on the
+    # SA-1, "db": the update's data bank}.
+    boost: dict | None = None
 
 
 # --------------------------------------------------------------------------
@@ -1673,7 +1678,7 @@ def resolve_cart(global_feats, scene_feats) -> str | None:
 
 
 def place_program_wide(cls: str, global_feats, scene_feats,
-                       cap: int) -> list[Placement]:
+                       cap: int, extra=()) -> list[Placement]:
     """place_sram's shape for any program-wide byte class (iram, bwram).
 
     One free list over the union of every feature's `cls` claims across the
@@ -1689,6 +1694,7 @@ def place_program_wide(cls: str, global_feats, scene_feats,
             continue
         seen.add(f.name)
         claims += [(c, f"engine:{f.name}") for c in getattr(f, cls)]
+    claims += list(extra)
     if not claims:
         return []
     # a DMA-source bwram claim must not span a 64 KiB bank (A1B is constant)
@@ -2033,7 +2039,7 @@ def place_bytes(cls: str, claims: list[tuple[BytesClaim, str]], scope: str,
                      key=lambda t: (-t[0].bytes, t[0].name))
     for c, who in ordered:
         no_cross = bank_bytes if (bank_bytes and c.dma_source) else None
-        at = fl.fit(c.bytes, 1, no_cross=no_cross)
+        at = fl.fit(c.bytes, c.align, no_cross=no_cross)
         if at is None:
             _fail_over_budget(cls, scope,
                               [*reserved, *((x.name, x.bytes) for x, _ in claims)],
@@ -2711,6 +2717,12 @@ def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
 
 def allocate(sub: Substrate, features: dict[str, FeatureDecl],
              state: StateDecl, manifest: GameManifest) -> Allocation:
+    # -- 0. the board as a project setting (docs/sa1_boost.md) -------------
+    # `cart = "sa1"` in game.toml composes the board's feature, so a game
+    # switches cart by setting, not by editing its globals list.
+    if manifest.cart == "sa1" and "sa1" not in manifest.globals_:
+        from dataclasses import replace
+        manifest = replace(manifest, globals_=(*manifest.globals_, "sa1"))
     # -- 1. resolve deps ---------------------------------------------------
     global_feats = resolve_features(manifest.globals_, features, "globals")
     scene_feats: dict[str, list[FeatureDecl]] = {}
@@ -2742,14 +2754,52 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # below so the symbols emit once, in the globals inc.
     sram_map = place_sram(global_feats, scene_feats, sub)
 
+    # BOOST (docs/sa1_boost.md): on a boosted build, game-update state —
+    # every state.toml var and every `boost = true` dp/wram claim — leaves
+    # the S-CPU's DP/WRAM for the SA-1's memories. Split it out here, so the
+    # ordinary packers below never see it.
+    global_feats, scene_feats, state, bsplit = boost_split(
+        global_feats, scene_feats, state, manifest)
+
     # The SA-1 cart's two memories — program-wide packers too, gated on the
     # composition actually being that board (resolve_cart refuses otherwise).
     cart = resolve_cart(global_feats, scene_feats)
+    if manifest.boost and cart != "sa1":
+        raise AllocationError(
+            "BOOST: game.toml asks for boost = true but the cart is not an "
+            "SA-1 (declare cart = \"sa1\" — the update needs the second CPU)")
+    boost_g: list[Placement] = []
+    boost_s: dict[str, list[Placement]] = {}
+    boost_page_claims, boost_ws_claims = [], []
+    if bsplit is not None and manifest.boost:
+        boost_g, boost_s, page_c, ws_c = place_boost(bsplit, sub)
+        boost_page_claims, boost_ws_claims = [page_c], ([ws_c] if ws_c else [])
     if cart == "sa1":
         sram_map += place_program_wide("iram", global_feats, scene_feats,
-                                       sub.raw["sa1"]["iram_bytes"])
+                                       sub.raw["sa1"]["iram_bytes"],
+                                       extra=boost_page_claims)
         sram_map += place_program_wide("bwram", global_feats, scene_feats,
-                                       sub.raw["sa1"]["bwram_bytes"])
+                                       sub.raw["sa1"]["bwram_bytes"],
+                                       extra=boost_ws_claims)
+    boost_info = None
+    if manifest.boost is not None:
+        boost_info = {"on": False, "page_cpu": 0, "page_sa1": 0, "db": 0x7E}
+        if manifest.boost:
+            page = next(p for p in sram_map if p.name == BOOST_PAGE)
+            boost_info = {"on": True,
+                          "page_cpu": sub.raw["sa1"]["iram_base"] + page.start,
+                          "page_sa1": page.start,
+                          "db": sub.raw["sa1"]["bwram_bank"]}
+            ws = next((p for p in sram_map if p.name == BOOST_WS), None)
+            base = ws.start if ws else 0
+            rebase = (lambda ps: [Placement(p.name, p.cls,
+                                            p.start + (base if p.cls == "bws"
+                                                       else 0),
+                                            p.size, p.scope, p.consumer)
+                                  for p in ps])
+            boost_g = rebase(boost_g)
+            boost_s = {k: rebase(v) for k, v in boost_s.items()}
+            sram_map += boost_g
 
     # -- 2. reserve globals ------------------------------------------------
     # Global claims are placed once; every scene's free lists start as
@@ -2965,6 +3015,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                                    reserved=g_of("oam"))
         sm.placements += place_rom(s_rom, sc.id, rom_windows, sub,
                                    pinned_rom_at)
+        sm.placements += boost_s.get(sc.id, [])
         svars = state.scene_vars.get(sc.id, state.scene_vars.get("", ()))
         sm.placements += place_state_vars(
             svars, sc.id, dp_fl, wram_fl, sub,
@@ -3082,9 +3133,119 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        edge_styles=edge_styles,
                        blend_edge_warnings=blend_warns,
                        blend_edges_checked=blend_edges,
-                       share_why=share_why, cart=cart)
+                       share_why=share_why, cart=cart, boost=boost_info)
+    if boost_info is not None and not boost_info["on"]:
+        check_boost_bank(alloc, bsplit)
     verify(alloc)
     return alloc
+
+
+# --------------------------------------------------------------------------
+# BOOST — the game's update on the SA-1 (docs/sa1_boost.md)
+# --------------------------------------------------------------------------
+# The update runs with D = the boost PAGE and DB = the update's data bank, on
+# either CPU, and touches only update state. The page is one direct page:
+# the S-CPU's own DP on a plain build (D = 0), 256 bytes of I-RAM on a
+# boosted one (the SA-1 sees I-RAM at $0000, the S-CPU at $3000, so the two
+# CPUs need different D values for the same bytes). The block is the update's
+# WRAM state: bank $7E on a plain build, BW-RAM ($40) on a boosted one. A DP
+# symbol is a page offset and a block symbol a 16-bit address in the update's
+# bank, so the SAME source assembles against either map.
+
+BOOST_PAGE = "boost_page"
+BOOST_WS = "boost_ws"
+BOOST_PAGE_BYTES = 256
+
+
+def boost_split(global_feats, scene_feats, state, manifest):
+    """Strip game-update state out of the ordinary packers on a boosted
+    build. Returns (global_feats, scene_feats, state, split) — split is None
+    for a game that does not declare `boost`; otherwise
+    {"g_page", "g_ws", "s_page": {sid: ...}, "s_ws": {sid: ...}} lists of
+    (BytesClaim, who), plus "names" (every update-state name, for the
+    plain-build bank check)."""
+    if manifest.boost is None:
+        return global_feats, scene_feats, state, None
+    from dataclasses import replace
+
+    def take(feats):
+        page, ws, out = [], [], []
+        for f in feats:
+            bp = [c for c in f.dp if c.boost]
+            bw = [c for c in f.wram if c.boost]
+            page += [(c, f"engine:{f.name}") for c in bp]
+            ws += [(c, f"engine:{f.name}") for c in bw]
+            if manifest.boost and (bp or bw):
+                f = replace(f, dp=tuple(c for c in f.dp if not c.boost),
+                            wram=tuple(c for c in f.wram if not c.boost))
+            out.append(f)
+        return page, ws, out
+
+    def vars_(vs):
+        return ([(BytesClaim(v.name, v.size), "user") for v in vs
+                 if v.place == "dp"],
+                [(BytesClaim(v.name, v.size), "user") for v in vs
+                 if v.place != "dp"])
+
+    g_page, g_ws, gf = take(global_feats)
+    vp, vw = vars_(state.global_vars)
+    split = {"g_page": g_page + vp, "g_ws": g_ws + vw,
+             "s_page": {}, "s_ws": {}}
+    sf = {}
+    for sid, feats in scene_feats.items():
+        p_, w_, sf[sid] = take(feats)
+        svars = state.scene_vars.get(sid, state.scene_vars.get("", ()))
+        vp, vw = vars_(svars)
+        split["s_page"][sid] = p_ + vp
+        split["s_ws"][sid] = w_ + vw
+    split["names"] = {c.name for c, _ in split["g_page"] + split["g_ws"]} | {
+        c.name for d in (split["s_page"], split["s_ws"])
+        for v in d.values() for c, _ in v}
+    if not manifest.boost:
+        return global_feats, scene_feats, state, split
+    return gf, sf, StateDecl((), {}), split
+
+
+def place_boost(split, sub):
+    """Pack the update state: the page as one direct page (global claims
+    first, then each scene over its own copy — the dp packer's shape), the
+    block as page-relative offsets in one BW-RAM run. Returns the global and
+    per-scene placements (block starts relative to the block) and the two
+    synthesized cart-memory claims that reserve them."""
+    import copy
+    page_g = FreeList(0, BOOST_PAGE_BYTES)
+    ws_g = FreeList(0, 0x10000)
+    g = place_bytes("bpage", split["g_page"], GLOBAL, page_g, BOOST_PAGE_BYTES)
+    g += place_bytes("bws", split["g_ws"], GLOBAL, ws_g, 0x10000)
+    per: dict[str, list[Placement]] = {}
+    for sid in split["s_page"]:
+        pf, wf = copy.deepcopy(page_g), copy.deepcopy(ws_g)
+        per[sid] = place_bytes("bpage", split["s_page"][sid], sid, pf,
+                               BOOST_PAGE_BYTES,
+                               reserved=[(p.name, p.size) for p in g
+                                         if p.cls == "bpage"])
+        per[sid] += place_bytes("bws", split["s_ws"][sid], sid, wf, 0x10000)
+    ends = [p.end for p in [*g, *(q for v in per.values() for q in v)]
+            if p.cls == "bws"]
+    ws_bytes = max(ends, default=0)
+    page_c = (BytesClaim(BOOST_PAGE, BOOST_PAGE_BYTES, align=BOOST_PAGE_BYTES),
+              "engine:boost")
+    ws_c = ((BytesClaim(BOOST_WS, ws_bytes + (ws_bytes & 1), dma_source=True),
+             "engine:boost") if ws_bytes else None)
+    return g, per, page_c, ws_c
+
+
+def check_boost_bank(alloc, split):
+    """A boost game built with the update on the S-CPU runs it with
+    DB = $7E, so every WRAM update-state placement must sit in bank $7E."""
+    names = split["names"]
+    for p in [*alloc.globals_map,
+              *(q for sm in alloc.scenes.values() for q in sm.placements)]:
+        if p.cls == "wram" and p.name in names and p.end > 0x10000:
+            raise AllocationError(
+                f"BOOST: update state '{p.name}' landed at WRAM "
+                f"${0x7E0000 + p.start:06X}, outside bank $7E — the update "
+                f"addresses its block through DB = $7E on this build")
 
 
 # --------------------------------------------------------------------------
@@ -3102,6 +3263,8 @@ def verify(alloc: Allocation):
     if "sa1" in sub.raw:
         caps["iram"] = sub.raw["sa1"]["iram_bytes"]
         caps["bwram"] = sub.raw["sa1"]["bwram_bytes"]
+        caps["bpage"] = BOOST_PAGE_BYTES
+        caps["bws"] = sub.raw["sa1"]["bwram_bytes"]
 
     def check_set(placements: list[Placement], scope: str):
         by_cls: dict[str, list[Placement]] = {}
@@ -3274,7 +3437,8 @@ def verify(alloc: Allocation):
 def _sym(p: Placement) -> str:
     prefix = {"dp": "ES", "wram": "ES", "vram": "ES_V", "cgram": "ES_C",
               "oam": "ES_O", "rom": "ES_R", "sram": "ES_S",
-              "iram": "ES_I", "bwram": "ES_B"}[p.cls]
+              "iram": "ES_I", "bwram": "ES_B",
+              "bpage": "ES", "bws": "ES"}[p.cls]
     if p.consumer == "user":
         prefix = {"dp": "US", "wram": "US"}.get(p.cls, "US")
     return f"{prefix}_{p.name.upper()}"
@@ -3328,8 +3492,17 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
         lines.append(f"{base}_CHUNKS = {n}")
     for p in sorted(placements, key=lambda p: (p.cls, p.start)):
         s = _sym(p)
-        if p.cls == "dp":
+        if p.cls in ("dp", "bpage"):
+            # bpage: a boost-page offset — a DP offset under D = the page
             lines += [f"{s} = ${p.start:02X}",
+                      f"{s}_SIZE = {p.size}"]
+        elif p.cls == "bws":
+            # the boost block in BW-RAM: a 16-bit address in the update's
+            # data bank, with the WRAM-shaped _BANK/_LONG companions
+            long_ = (sub.raw["sa1"]["bwram_bank"] << 16) + p.start
+            lines += [f"{s} = ${long_ & 0xFFFF:04X}",
+                      f"{s}_BANK = ${long_ >> 16:02X}",
+                      f"{s}_LONG = ${long_:06X}",
                       f"{s}_SIZE = {p.size}"]
         elif p.cls == "wram":
             bank = 0x7E + (p.start >> 16)
@@ -3772,6 +3945,20 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             "    ; $420D: the SNES CPU stays slow-ROM on this board",
             "",
         ]
+    if alloc.boost is not None:
+        b = alloc.boost
+        glines += [
+            "; ---- boost (docs/sa1_boost.md): where the game update runs ----",
+            f"SF_BOOST = {1 if b['on'] else 0}"
+            + ("    ; the update runs on the SA-1" if b["on"] else
+               "    ; the update runs on the S-CPU"),
+            f"SF_BOOST_PAGE = ${b['page_cpu']:04X}    ; D for the update "
+            "state page, S-CPU side",
+            f"SF_BOOST_PAGE_SA1 = ${b['page_sa1']:04X}    ; ...SA-1 side "
+            "(its I-RAM view at $0000)",
+            f"SF_BOOST_DB = ${b['db']:02X}    ; DB while the update runs",
+            "",
+        ]
     if hdr is not None:
         # Derived cart-header encodings — the _SC_BASE/_NBA family applied to
         # the header: header.inc consumes these through its .ifndef defaults
@@ -4160,6 +4347,23 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
 # CLI
 # --------------------------------------------------------------------------
 
+def board_override(manifest, board, boost):
+    """Apply --board / --boost. `plain` drops the cart and, for a boost
+    game, turns boost off — the same game on a plain LoROM cart."""
+    from dataclasses import replace
+    if board == "plain":
+        manifest = replace(manifest, cart=None,
+                           boost=None if manifest.boost is None else False)
+    elif board == "sa1":
+        manifest = replace(manifest, cart="sa1")
+    if boost is not None:
+        if manifest.boost is None:
+            raise SchemaError("--boost given for a game that does not declare "
+                              "`boost` in game.toml")
+        manifest = replace(manifest, boost=(boost == "on"))
+    return manifest
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="superforge declarative resource allocator: proves the declared "
@@ -4173,12 +4377,18 @@ def main(argv=None) -> int:
                     default=str(Path(__file__).parent / "substrate.toml"))
     ap.add_argument("--out", default="build",
                     help="output dir for .inc / report / symbol map")
+    ap.add_argument("--board", choices=("plain", "sa1"), default=None,
+                    help="override game.toml's cart (docs/sa1_boost.md): one "
+                         "source tree, built for either board")
+    ap.add_argument("--boost", choices=("on", "off"), default=None,
+                    help="override game.toml's boost setting")
     args = ap.parse_args(argv)
 
     try:
         sub = load_substrate(args.substrate)
         game_dir = Path(args.game)
         manifest = load_manifest(game_dir / "game.toml")
+        manifest = board_override(manifest, args.board, args.boost)
         state_path = game_dir / "state.toml"
         state = load_state(state_path) if state_path.exists() else StateDecl((), {})
         fdir = Path(args.features_dir) if args.features_dir else game_dir
