@@ -4,6 +4,7 @@
 
 ; --- $4218 bit positions (shifts: a bare 4096 reads as a VRAM address) ----
 JOY_R      = 1 << 4
+JOY_X      = 1 << 6
 JOY_L      = 1 << 5
 JOY_DOWN   = 1 << 10
 JOY_UP     = 1 << 11
@@ -11,6 +12,14 @@ JOY_START  = 1 << 12
 JOY_SELECT = 1 << 13
 
 ; --- the HUD: BG3, below the canvas (lines 72..199) -------------------------
+GD_ROW_C    = 25                    ; "CRC rrrr vvvv MATCH    GO eeee": the
+                                    ; self-check (Game Pak RAM vs VRAM CRC)
+                                    ; and gsu_run_sync's GO-timeout code
+GD_CRC_RAM_C  = 5
+GD_CRC_VRAM_C = 10
+GD_VERDICT_C  = 15
+GD_GO_C       = 24
+GD_ERR_C      = 27
 GD_ROW_A    = 26                    ; "FACES nnnn  TRIS nnnn  FPS nnnn"
 GD_ROW_B    = 27                    ; "GSU CLOCK nnnn0 KHZ" / the power stop
 GD_FACES_C  = 7

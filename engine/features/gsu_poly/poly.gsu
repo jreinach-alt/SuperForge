@@ -751,6 +751,9 @@ rot:
 ; init — clear the whole bitmap and mark every box empty (boot, once).
 ; =============================================================================
 init:
+    sub r0, r0
+    ramb                            ; RAMBR = 0: a known RAM bank, not the
+                                    ; power-on state (before any RAM access)
     lms r1, (p_buf)
     iwt r12, #(256 * 128 / 2 / 2)   ; words in a 4bpp 256 x 128 bitmap
     iwt r13, #@w

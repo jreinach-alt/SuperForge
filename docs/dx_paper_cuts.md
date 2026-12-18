@@ -2427,3 +2427,41 @@ edited. Moved `[gsu]` above `[measured]` with a comment saying why, and
 `test_gsu_table_survives_the_measured_write_back` pins the order. The
 write-back would be safer replacing only its own section (or refusing when
 anything follows it).
+
+## SuperFX (GSU-2) remediation-1 (2026-12-17)
+
+Fixes for audit-1's F2-F9 (`claude/chip-gsu-rem1`).
+
+### `make -j3` over several rails races on `shd_poses` — **clunky, LOW**
+
+Found by audit-1 and pre-existing on origin/main: the `shd_poses` rule has
+two outputs, so a parallel make runs it twice and one `mv` loses its file
+(`mv: cannot stat build/assets/shd_poses/poses_ab.bin`). A serial `make`
+passes. A grouped target (`&:`) or a stamp file would fix it. Cost: one
+rebuild for the auditor; this lane built serially to avoid it.
+
+### VRAM read-back returns the first word twice — **surprise, MEDIUM**
+
+The new self-check reads the canvas back through $2139/$213A. Its first
+CRC disagreed with Python's. The cause is documented hardware behaviour
+(fullsnes "2139h": a read prefetches from the OLD address before it steps),
+so after a VMADD write the first word comes back twice; one dummy $213A read
+fixes it. Nothing else in the engine reads VRAM through the port, so there
+was no helper or note to reuse. ~15 min, found quickly only because the
+probe printed candidate CRCs for "shifted by one word".
+
+### The pytest that matters is in `.venv`, not on PATH — **clunky, LOW**
+
+`python3 -m pytest` fails on this box (no pytest in the system Python); the
+repo's `.venv/bin` has it. AGENTS.md's commands assume pytest is on PATH.
+Briefs for chip lanes could say "prepend the repo's .venv/bin to PATH".
+
+### A brief's hardware claim did not hold — **surprise, LOW**
+
+The brief (from audit-1 F9) asked for a doc line that releasing forced blank
+at line 225 skips the OAM-address reload. In this design the band starts in
+the NMI just after the reload point and is released at line 64, so the
+reload happens every frame (Mesen `SnesPpu.cpp` reloads at the start of line
+225 when not force-blanked, and again on an INIDISP write during line 225).
+docs/gsu.md now states the condition under which the reload IS skipped
+rather than the unconditional claim.

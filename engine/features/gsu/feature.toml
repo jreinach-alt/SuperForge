@@ -60,8 +60,9 @@ mode = 1
 
 [[claims.dp]]
 name = "gsu_ctl"
-bytes = 12               # busy(1) clsr(1) shown(2) win_tick(2) win_shown(2)
-                         # fps(2) band_end(2)
+bytes = 26               # busy(1) clsr(1) shown(2) win_tick(2) win_shown(2)
+                         # fps(2) band_end(2) win_len(2) err(2) crc_ram(2)
+                         # crc_vram(2) crc(2) ptr(3) pad(1)
 
 # No [init]: the scene's enter writes every byte before the first read
 # (scene claims are re-placed per scene; enter is their write-before-read).

@@ -4,11 +4,13 @@
 # solids (meshes imported from game/gsu_demo/meshes/*.obj) in Game Pak RAM;
 # the NMI copies each finished bitmap to BG1 inside a forced-blank band and
 # starts the next one (engine/features/gsu). BG3 carries the HUD: faces,
-# triangles, measured fps, GSU clock.
+# triangles, measured fps, GSU clock, and the self-check line.
 #
 # CONTROLS (held / edge as noted): Up/Down (edge) one object more / fewer;
 # L or R (edge) toggle the GSU clock 10.74 <-> 21.48 MHz; Select (edge)
-# mixed solids <-> icosahedra only; Start (edge) pause the rotation.
+# mixed solids <-> icosahedra only; Start (edge) pause the rotation;
+# X (edge) re-run the self-check (HUD row 25: Game Pak RAM vs VRAM CRC,
+# MATCH / MISMATCH, and the GO-timeout code; docs/gsu.md sec. 5a).
 #
 # THE POWER RULE (fullsnes "GSU Power Consumption"): a running GSU adds to
 # the console's current draw, and a multiplayer adaptor on top of it can

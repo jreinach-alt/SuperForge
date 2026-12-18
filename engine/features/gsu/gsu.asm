@@ -17,8 +17,24 @@ GSU_CTL_WSHOWN  = ES_GSU_CTL + 6    ; u16: frames copied in the window
 GSU_CTL_FPS     = ES_GSU_CTL + 8    ; u16: frames copied in the last window
 GSU_CTL_BAND    = ES_GSU_CTL + 10   ; u16: the scanline the last band copy
                                     ; ended on (OPVCT, read after the DMA)
+GSU_CTL_WLEN    = ES_GSU_CTL + 12   ; u16: VBlanks per fps window = one second
+                                    ; on this console (60 NTSC, 50 PAL; gsu_arm)
+GSU_CTL_ERR     = ES_GSU_CTL + 14   ; u16: 0, or GSU_ERR_* (gsu_run_sync)
+GSU_CTL_CRC_RAM = ES_GSU_CTL + 16   ; u16: gsu_crc_ram's last result
+GSU_CTL_CRC_VRAM = ES_GSU_CTL + 18  ; u16: gsu_crc_vram's last result
+GSU_CTL_CRC     = ES_GSU_CTL + 20   ; u16: the running CRC (scratch)
+GSU_CTL_PTR     = ES_GSU_CTL + 22   ; 3 B: the canvas's long address (scratch)
 
-GSU_FPS_WINDOW  = 60                ; VBlanks per fps window (1 s on NTSC)
+GSU_FPS_NTSC    = 60                ; VBlanks a second, by region ($213F bit 4)
+GSU_FPS_PAL     = 50
+GSU_STAT78_PAL  = $10               ; STAT78 ($213F) bit 4: 1 = PAL (50 Hz)
+GSU_ERR_GO_TIMEOUT = 1              ; gsu_run_sync: GO never cleared
+; gsu_run_sync's bound: GSU_SYNC_OUTER x 65536 polls of SFR. One poll is 13
+; CPU cycles from slow ROM (~100 master clocks), so the bound is ~52 M master
+; clocks, ~146 NTSC frames (~2.4 s). The slowest legal job is a frame of 24
+; icosahedra at 10.74 MHz, 4 frames (docs/gsu.md sec. 5): ~36x headroom.
+; tests/test_gsu_demo.py measures the bound on a ROM whose init job hangs.
+GSU_SYNC_OUTER  = 8
 GSU_SCMR_RAN    = $08               ; SCMR: Game Pak RAM to the GSU
 GSU_SFR_GO      = $20               ; SFR low byte: GO
 GSU_CFGR_IRQOFF = $80               ; CFGR: STOP raises no 65816 IRQ (MS0 = 0)
@@ -46,6 +62,22 @@ gsu_arm:
     SF_ASSERT_WIDTH 16, 16, "gsu_arm"
     sep #$20
     .a8
+    ; ---- a known chip, not power-on state (fullsnes "Writing to Code-Cache":
+    ; SFR = 0000h stops the GSU, forces CBR = 0000h and marks every cache
+    ; line empty). RAMBR is the GSU's own: the init job sets it (`ramb`).
+    stz a:$3030                     ; SFR low: GO = 0
+    stz a:$3031                     ; SFR high
+    ; ---- the fps window is one second on THIS console ----------------------
+    lda a:$213F                     ; STAT78 (also resets the OPVCT flip-flop)
+    and #GSU_STAT78_PAL
+    beq :+
+    lda #GSU_FPS_PAL
+    bra :++
+:   .a8
+    lda #GSU_FPS_NTSC
+:   .a8
+    sta z:GSU_CTL_WLEN
+    stz z:GSU_CTL_WLEN + 1
     lda #GSU_CFGR_IRQOFF
     sta a:$3037                     ; CFGR
     lda z:GSU_CTL_CLSR
@@ -119,8 +151,11 @@ gsu_arm:
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
 ;   in:       X = the job's program counter (a GSU_* label)
-;   out:      the job ran to STOP; RAN cleared (the RAM is the 65816's)
-;   clobbers: A, N, Z
+;   out:      C = 0: the job ran to STOP. C = 1: GO was still set after the
+;             bound (GSU_SYNC_OUTER x 65536 polls, ~2.4 s): the GSU is
+;             stopped by writing GO = 0 and GSU_CTL_ERR = GSU_ERR_GO_TIMEOUT.
+;             Either way RAN is cleared (the RAM is the 65816's)
+;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  gsu_arm ran; NMI masked (it polls, it does not wait)
 ;   tail:     rts
 gsu_run_sync:
@@ -132,14 +167,35 @@ gsu_run_sync:
     lda #(ES_G_GSU_CANVAS_SCMR | GSU_SCMR_RAN)
     sta a:$303A
     stx a:$301E                     ; R15; the high byte ($301F) sets GO
+    ldx #GSU_SYNC_OUTER
+@outer:
+    .a8
+    ldy #0                          ; 65536 polls
 @wait:
+    .a8
     lda a:$3030
     and #GSU_SFR_GO
+    beq @done
+    dey
     bne @wait
+    dex
+    bne @outer
+    stz a:$3030                     ; the bound ran out: GO = 0 stops the GSU
     lda #ES_G_GSU_CANVAS_SCMR
     sta a:$303A                     ; RAN = 0
     rep #$20
     .a16
+    lda #GSU_ERR_GO_TIMEOUT
+    sta z:GSU_CTL_ERR
+    sec
+    rts
+@done:
+    .a8
+    lda #ES_G_GSU_CANVAS_SCMR
+    sta a:$303A                     ; RAN = 0
+    rep #$20
+    .a16
+    clc
     rts
 
 ; --- gsu_start: start a job (NMI hook, after gsu_nmi_collect) ---------------
@@ -187,7 +243,7 @@ gsu_nmi_collect:
     .a16
     inc z:GSU_CTL_WTICK
     lda z:GSU_CTL_WTICK
-    cmp #GSU_FPS_WINDOW
+    cmp z:GSU_CTL_WLEN
     bcc @win
     stz z:GSU_CTL_WTICK
     lda z:GSU_CTL_WSHOWN
@@ -285,3 +341,122 @@ gsu_copy_now:
     rep #$20
     .a16
     rts
+
+; --- the self-check: a CRC of each end of the copy ---------------------------
+; CRC-16/XMODEM (poly $1021, init 0), table-driven. gsu_crc_ram and
+; gsu_crc_vram walk the same 16 KB in the same byte order (VRAM word low byte
+; then high byte), so equal results mean the canvas the GSU drew in Game Pak
+; RAM is the canvas the copy left in VRAM. tests/test_gsu_demo.py recomputes
+; both in Python from Mesen's memory.
+
+; WIDTH-RISK: entry A8 I16 with the byte in A; exit A8 I16. Toggles only the
+; A width (rep/sep #$20) around the table index; X is the 16-bit index.
+.macro GSU_CRC_BYTE
+    eor z:GSU_CTL_CRC + 1           ; the index: byte ^ crc_hi
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tax
+    sep #$20
+    .a8
+    lda z:GSU_CTL_CRC               ; crc = (crc << 8) ^ table[index]
+    eor f:gsu_crc_tab + 1, x
+    sta z:GSU_CTL_CRC + 1
+    lda f:gsu_crc_tab, x
+    sta z:GSU_CTL_CRC
+.endmacro
+    .a16                            ; the macro body is not code: the tracking
+                                    ; here is gsu_copy_now's exit (A16)
+
+; CONTRACT gsu_crc_ram
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      A = GSU_CTL_CRC_RAM = the CRC of the canvas in Game Pak RAM
+;   clobbers: A, X, Y, N, Z, C
+;   assumes:  the GSU is stopped and RAN = 0 (the RAM is the 65816's)
+;   tail:     rts
+gsu_crc_ram:
+    .a16
+    .i16
+    SF_ASSERT_WIDTH 16, 16, "gsu_crc_ram"
+    stz z:GSU_CTL_CRC
+    lda #ES_G_GSU_CANVAS
+    sta z:GSU_CTL_PTR
+    sep #$20
+    .a8
+    lda #ES_G_GSU_CANVAS_BANK
+    sta z:GSU_CTL_PTR + 2
+    ldy #0
+@b:
+    .a8
+    lda [GSU_CTL_PTR], y
+    GSU_CRC_BYTE
+    iny
+    cpy #ES_G_GSU_CANVAS_BUF_BYTES
+    bne @b
+    rep #$20
+    .a16
+    lda z:GSU_CTL_CRC
+    sta z:GSU_CTL_CRC_RAM
+    rts
+
+; CONTRACT gsu_crc_vram
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      A = GSU_CTL_CRC_VRAM = the CRC of the canvas CHR in VRAM
+;   clobbers: A, X, Y, N, Z, C, VMAIN, VMADD
+;   assumes:  forced blank AND NMI masked (the NMI hook moves VMADD)
+;   tail:     rts
+gsu_crc_vram:
+    .a16
+    .i16
+    SF_ASSERT_WIDTH 16, 16, "gsu_crc_vram"
+    stz z:GSU_CTL_CRC
+    sep #$20
+    .a8
+    lda #$80
+    sta a:$2115                     ; VMAIN: +1 word after the high byte
+    rep #$20
+    .a16
+    lda #ES_V_GSU_CHR
+    sta a:$2116                     ; the VMADD write loads the read prefetch
+    sep #$20
+    .a8
+    ; fullsnes "2139h": a read prefetches from the OLD address before it
+    ; steps, so after a VMADD write the first word comes back twice. One
+    ; dummy high-byte read re-primes the prefetch and steps to word 1; the
+    ; next pair is word 0.
+    lda a:$213A
+    ldy #(ES_G_GSU_CANVAS_BUF_BYTES / 2)
+@w:
+    .a8
+    lda a:$2139                     ; RDVRAML
+    GSU_CRC_BYTE
+    lda a:$213A                     ; RDVRAMH (then the address steps)
+    GSU_CRC_BYTE
+    dey
+    bne @w
+    rep #$20
+    .a16
+    lda z:GSU_CTL_CRC
+    sta z:GSU_CTL_CRC_VRAM
+    rts
+
+.segment "RODATA"
+; the CRC-16/XMODEM table, built by the assembler (no hand-typed constants)
+GSU_CRC_POLY = (1 << 12) | (1 << 5) | 1
+gsu_crc_tab:
+gsu_crc_c .set 0
+.repeat 256, I
+    gsu_crc_c .set I << 8
+    .repeat 8
+        .if gsu_crc_c & (1 << 15)
+            gsu_crc_c .set ((gsu_crc_c << 1) ^ GSU_CRC_POLY) & ((1 << 16) - 1)
+        .else
+            gsu_crc_c .set (gsu_crc_c << 1) & ((1 << 16) - 1)
+        .endif
+    .endrepeat
+    .word gsu_crc_c
+.endrepeat
+.segment "CODE"

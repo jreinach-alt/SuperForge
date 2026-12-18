@@ -12,6 +12,9 @@ GP_ANG2  = ES_GPOLY_ST + 2          ; u16 base angle about X
 GP_NOBJ  = ES_GPOLY_ST + 4          ; u16 objects, 1..GSU_MAXOBJ
 GP_MIX   = ES_GPOLY_ST + 6          ; u16 0 = mixed solids, 1 = icosahedra
 GP_HALT  = ES_GPOLY_ST + 8          ; u16 non-zero: never start the GSU
+                                    ; (the power rule, a GO timeout, or bit
+                                    ; GP_HOLD while a game runs a self-check)
+GP_HOLD  = $02                      ; GP_HALT bit: hold (cleared by its setter)
 
 GP_LONG  = ES_G_GPOLY_IMG_BANK << 16
 
@@ -27,7 +30,9 @@ GP_LONG  = ES_G_GPOLY_IMG_BANK << 16
 ;             rule): the program image in Game Pak RAM, the bitmap cleared
 ;             (`init` job) and the first frame drawn (`frame` job, run
 ;             synchronously) and copied to VRAM. Halted, the GSU is never
-;             touched and Game Pak RAM is never written
+;             touched and Game Pak RAM is never written. A job that never
+;             STOPs (gsu_run_sync's bound) sets GP_HALT, skips the rest and
+;             leaves GSU_CTL_ERR set; the canvas is then never copied
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  scene enter (forced blank, NMI masked); gsu_arm ran; GP_*
 ;             already hold the first frame's parameters
@@ -72,6 +77,7 @@ gpoly_arm:
     sta f:GP_LONG + GSU_P_BUF
     ldx #GSU_INIT
     jsr gsu_run_sync
+    bcs @fail
     sep #$20
     .a8
     jsr gpoly_params
@@ -79,7 +85,13 @@ gpoly_arm:
     .a16
     ldx #GSU_FRAME
     jsr gsu_run_sync
+    bcs @fail
     jsr gsu_copy_now
+    rts
+@fail:
+    .a16
+    lda #1
+    sta z:GP_HALT                   ; no job is ever started again
     rts
 
 ; --- gpoly_params: GP_* -> the program's `params` block ----------------------

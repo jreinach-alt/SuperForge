@@ -4,3 +4,5 @@
 paused = "u16@dp"        # non-zero: the angles hold (Start toggles)
 hud_slot = "u16@dp"      # which HUD field this frame reprints (0..3): the
                          # VBlank text queue carries one 4-cell run a frame
+check = "u16@dp"         # non-zero: X asked for a self-check; it runs once
+                         # the GSU is idle (GP_HOLD keeps it so meanwhile)

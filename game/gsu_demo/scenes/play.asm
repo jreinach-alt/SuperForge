@@ -4,7 +4,7 @@
 ; enter: forced blank + NMI masked (scene_mgr contract). The GSU's first
 ;   frame is drawn and copied here, synchronously, so the fade-in reveals a
 ;   picture rather than an empty canvas.
-; tick: the d-pad / shoulder / Select / Start edges, the spin, and one HUD
+; tick: the d-pad / shoulder / Select / Start / X edges, the spin, and one HUD
 ;   field a frame through bg_text's VBlank queue (it carries one 4-cell run).
 ;   The tick never touches the GSU: starting jobs is the NMI hook's, because
 ;   only the NMI knows when the last copy finished.
@@ -61,6 +61,10 @@ enter:
     ; ---- state: power-on DP is random — these ARE the first writes --------
     stz z:US_PAUSED
     stz z:US_HUD_SLOT
+    stz z:US_CHECK
+    stz z:GSU_CTL_ERR
+    stz z:GSU_CTL_CRC_RAM
+    stz z:GSU_CTL_CRC_VRAM
     stz z:GSU_CTL_BUSY          ; busy + clsr
     stz z:GSU_CTL_SHOWN
     stz z:GSU_CTL_WTICK
@@ -114,18 +118,100 @@ enter:
     ldx #(ES_V_TEXT_MAP + GD_ROW_B * 32 + GD_CLOCK_C + 4)
     jsr puts
 @gsu:
+    .a16
+    ldy #.loword(s_crc)
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + 1)
+    jsr puts
+    ldy #.loword(s_go)
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + GD_GO_C)
+    jsr puts
     ; ---- the canvas layer, the program, the first frame ---------------------
     jsr gsu_arm
     jsr gpoly_arm               ; palette always; the rest only if not halted
     lda z:GP_HALT
-    beq @out
+    bne @halted
+    ; ---- the boot self-check: still forced blank, NMI masked ---------------
+    jsr gsu_crc_ram
+    jsr gsu_crc_vram
+    jmp chk_print
+@halted:
+    .a16
     sep #$20
     .a8
     lda #$04                    ; halted: BG3 only — the canvas was never drawn
     sta a:$212C
     rep #$20
     .a16
-@out:
+    lda #TXT_ATTR
+    sta z:ES_TXT_TMP
+    ldy #.loword(s_off)
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + GD_CRC_RAM_C)
+    jsr puts
+    lda z:GSU_CTL_ERR
+    beq :+
+    ldy #.loword(s_gotime)      ; the GSU hung: say so where the clock was
+    ldx #(ES_V_TEXT_MAP + GD_ROW_B * 32 + 1)
+    jsr puts
+:   .a16
+    jmp chk_print_go
+
+; --- chk_print: the self-check line (forced blank: direct VRAM writes) --------
+; In/out: A16/I16. Clobbers A, X, Y, ES_TXT_PTR, ES_TXT_TMP.
+chk_print:
+    .a16
+    .i16
+    lda #TXT_ATTR
+    sta z:ES_TXT_TMP
+    lda z:GSU_CTL_CRC_RAM
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + GD_CRC_RAM_C)
+    jsr text_put_hex4
+    lda z:GSU_CTL_CRC_VRAM
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + GD_CRC_VRAM_C)
+    jsr text_put_hex4
+    ldy #.loword(s_match)
+    lda z:GSU_CTL_CRC_RAM
+    cmp z:GSU_CTL_CRC_VRAM
+    beq :+
+    ldy #.loword(s_mismatch)
+:   .a16
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + GD_VERDICT_C)
+    jsr puts
+chk_print_go:
+    .a16
+    .i16
+    lda #TXT_ATTR
+    sta z:ES_TXT_TMP
+    lda z:GSU_CTL_ERR
+    ldx #(ES_V_TEXT_MAP + GD_ROW_C * 32 + GD_ERR_C)
+    jmp text_put_hex4
+
+; --- chk_run: the self-check on demand (tick, the GSU idle and held) ---------
+; Game Pak RAM's canvas is the one the last band copy carried (nothing has
+; drawn since), so its CRC must equal the CRC of VRAM's canvas. VRAM can only
+; be read blanked, and the NMI hook moves VMADD: the VRAM pass runs with the
+; NMI masked and the screen forced blank (about 25 frames of black).
+; In/out: A16/I16.
+chk_run:
+    .a16
+    .i16
+    jsr gsu_crc_ram             ; display on: the GSU is stopped, RAN = 0
+    sep #$20
+    .a8
+    stz a:$4200                 ; NMITIMEN: NMI + auto-joypad off
+    lda a:$4210                 ; acknowledge a pending NMI
+    jsr sm_blank_force
+    rep #$20
+    .a16
+    jsr gsu_crc_vram
+    jsr chk_print
+    sep #$20
+    .a8
+    jsr sm_blank_release
+    lda a:$4210                 ; no stale NMI fires mid-frame on re-enable
+    lda #$81
+    sta a:$4200                 ; NMITIMEN as main.asm boots it
+    rep #$20
+    .a16
     rts
 
 ; puts: Y = .loword of a RODATA string (this bank), X = VRAM word address.
@@ -195,6 +281,40 @@ tick:
     eor #1
     sta z:US_PAUSED
 @no_pause:
+    ; ---- X: the self-check. Hold the GSU; run when the last job is in VRAM --
+    lda z:US_CHECK
+    bne @chk_wait
+    lda z:ES_INP_PRESS
+    and #JOY_X
+    beq @no_chk
+    lda z:GSU_CTL_ERR
+    ora z:ES_MTAP_ON            ; the GSU never ran: nothing to compare
+    bne @no_chk
+    lda #1
+    sta z:US_CHECK
+    sep #$20
+    .a8
+    lda z:GP_HALT
+    ora #GP_HOLD
+    sta z:GP_HALT               ; the NMI starts no new job
+    rep #$20
+    .a16
+@chk_wait:
+    .a16
+    lda z:GSU_CTL_BUSY
+    and #$00FF
+    bne @no_chk                 ; a job in flight: its collect comes first
+    jsr chk_run
+    stz z:US_CHECK
+    sep #$20
+    .a8
+    lda z:GP_HALT
+    and #<~GP_HOLD
+    sta z:GP_HALT
+    rep #$20
+    .a16
+@no_chk:
+    .a16
     lda z:US_PAUSED
     bne @hud
     lda z:GP_ANG1
@@ -289,5 +409,11 @@ s_fps:   .byte "FPS", 0
 s_clock: .byte "GSU CLOCK", 0
 s_khz:   .byte "0 KHZ", 0
 s_power: .byte "MULTITAP: GSU OFF (POWER)", 0
+s_crc:   .byte "CRC", 0
+s_go:    .byte "GO", 0
+s_match: .byte "MATCH   ", 0
+s_mismatch: .byte "MISMATCH", 0
+s_off:   .byte "OFF", 0
+s_gotime: .byte "GSU STOPPED: GO TIMEOUT", 0
 .segment "CODE"
 .endscope
