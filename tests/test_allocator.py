@@ -82,8 +82,10 @@ def test_good_toy_allocates_non_overlapping(tmp_path):
     assert "US_SCORE" in ginc and "SYS_STACK_TOP" in ginc
     assert "US_SCORE" not in inc and "SYS_STACK_TOP" not in inc
     jmap = json.loads((tmp_path / "symbol_map.json").read_text())
+    # ...and the MSU-1 window (docs/104 §3), literal in every map like the
+    # joypad ports; writing it still needs the `MSU1` register claim.
     assert jmap["spaces"]["io_allowed"] == [[0x2100, 0x21FF], [0x4016, 0x4017],
-                                            [0x4200, 0x43FF]]
+                                            [0x4200, 0x43FF], [0x2000, 0x2007]]
 
 
 def test_cli_good_toy_exit_zero(tmp_path):

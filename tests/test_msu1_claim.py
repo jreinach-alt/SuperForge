@@ -113,7 +113,7 @@ def test_one_owner_records_in_the_map(tmp_path):
                                   "declared_in": ["globals"]}
 
 
-# -- the ports: io_allowed carries them only with the chip ----------------------
+# -- the ports: literal everywhere, owned by declaration --------------------------
 
 def _allows(jmap, addr):
     return any(lo <= addr <= hi for lo, hi in jmap["spaces"]["io_allowed"])
