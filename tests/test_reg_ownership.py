@@ -314,9 +314,15 @@ def test_cpu_bus_names_are_exactly_the_three_we_intend():
 
     It fired again for docs/102 (the four-pad adapter): JOYSER ($4016-$4017,
     the strobe + serial ports, one resource — the HVIRQ/ALU analysis, stated
-    beside the name in schemas.py) and WRIO ($4201, write-only, one owner)."""
+    beside the name in schemas.py) and WRIO ($4201, write-only, one owner).
+
+    And for MSU-1 v1 (docs/104): MSU1 ($2000-$2007, the chip's whole port
+    block, one resource with one owner — the msu1 feature; the cartridge
+    decodes it on the CPU bus at $2000, outside the PPU's $2100 page, so it
+    is not a B-bus name and no DMA may target it). The pin was left red
+    when MSU1 landed; acknowledged here on purpose (audit-1, msu1_fmv2)."""
     cpu_bus = sorted(set(REGISTER_FOOTPRINT) - set(B_BUS_REGISTERS))
-    assert cpu_bus == ["ALU", "HVIRQ", "JOYSER", "NMITIMEN", "WRIO"]
+    assert cpu_bus == ["ALU", "HVIRQ", "JOYSER", "MSU1", "NMITIMEN", "WRIO"]
 
 
 def test_alu_is_one_name_not_a_multiplier_and_a_divider():

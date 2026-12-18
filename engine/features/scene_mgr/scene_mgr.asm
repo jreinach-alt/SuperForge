@@ -97,6 +97,11 @@
 ; template-wide, init.inc), so an indirect HDMA's DASB of $00 reaches it.
 ; An equate only — no byte of any ROM moves.
 SM_INIDISP_SHADOW = ES_SM_NMI + 1
+; ...and the byte pair that ENDS in it, for a gate that writes two bytes a
+; transfer ($21FF, then INIDISP — the S-CPU-A erratum workaround, docs/105
+; §3). Its first byte is nmi_ready, which the $21FF write discards. An
+; equate only.
+SM_INIDISP_PAIR = ES_SM_NMI + 0
 
 .ifndef SF_SM_CUT
 ; No edge in this composition declares "cut" — the cut path is not assembled.

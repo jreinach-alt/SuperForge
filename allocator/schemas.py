@@ -330,6 +330,19 @@ REGISTER_FOOTPRINT: dict[str, tuple[int, int]] = {
     # path); the expected user today is [[claims.reg]] on the audio feature —
     # tad-audio.s must be the only $2140-43 writer.
     "APUIO":     (0x2140, WHOLE),
+    # THE B-BUS NULL PORT. $21FF decodes to no PPU/APU/WRAM register; a write
+    # there goes nowhere. It is in this table for ONE published shape: the
+    # 5A22-02 (S-CPU-A) erratum workaround for HDMA onto INIDISP (SNESdev
+    # wiki "Errata": an HDMA to INIDISP with BBAD = $00 can make a later
+    # GP-DMA silently do nothing, DAS left unchanged; "Set BBADn to $ff
+    # instead, and set the transfer pattern to 1. This will cause HDMA to
+    # write to $21ff (nothing) and then $2100 (INIDISP)"). A mode-1 claim
+    # names ["BBUS_NULL", "INIDISP"]; the B-bus address is 8 bits, so BBAD
+    # $FF + 1 wraps to $2100 (bbad_span, _parse_mode). Nobody owns it and
+    # nothing reads it: a gate's owner is never asked to consent to it
+    # (check_reg_ownership skips NULL_PORTS), and no [[claims.reg]] may name
+    # it (load_feature).
+    "BBUS_NULL": (0x21FF, WHOLE),
 
     # ---- CPU-bus registers: claims.reg ONLY (see the B-BUS INVARIANT above) --
     "NMITIMEN":  (0x4200, WHOLE),   # NMI enable + IRQ mode + auto-joypad, all
@@ -466,6 +479,9 @@ def register_covering_names(port: int) -> tuple[str, ...]:
 
 # Names a DMA transfer may target: the B bus only. claims.reg accepts every
 # name in the footprint; claims.hdma / claims.dma_init accept this subset.
+# Register names that drive no hardware (see BBUS_NULL above).
+NULL_PORTS = frozenset({"BBUS_NULL"})
+
 B_BUS_REGISTERS = frozenset(
     n for n, (port, _) in REGISTER_FOOTPRINT.items()
     if B_BUS_LO <= port <= B_BUS_HI)
@@ -516,8 +532,10 @@ def register_ports(names) -> dict[int, int]:
 
 def bbad_span(bbad: int, mode: int) -> tuple[int, ...]:
     """The consecutive B-bus ports a (BBAD, DMAP mode) pair actually drives."""
-    base = 0x2100 | (bbad & 0xFF)
-    return tuple(base + i for i in range(DMAP_MODE_SPAN[mode & 0x07]))
+    # The B-bus address is 8 bits: BBAD + i wraps from $21FF to $2100
+    # (the S-CPU-A INIDISP workaround's span, BBUS_NULL above).
+    return tuple(0x2100 | ((bbad + i) & 0xFF)
+                 for i in range(DMAP_MODE_SPAN[mode & 0x07]))
 
 
 def _parse_registers(t: dict, w: str, key: str = "registers") -> tuple[str, ...]:
@@ -595,7 +613,10 @@ def _parse_mode(t: dict, w: str, regs: tuple[str, ...]) -> int:
             f"the register list must agree — they are two halves of one claim "
             f"about which ports the transfer touches.")
     ports = [REGISTER_FOOTPRINT[r][0] for r in regs]
-    want = [ports[0] + i for i in range(span)]
+    # B-bus ports wrap at 8 bits ($21FF + 1 = $2100, BBUS_NULL above)
+    want = [0x2100 | ((ports[0] + i) & 0xFF)
+            if B_BUS_LO <= ports[0] <= B_BUS_HI else ports[0] + i
+            for i in range(span)]
     if ports != want:
         raise SchemaError(
             f"{w}: registers {list(regs)} are at ports "
@@ -1375,6 +1396,12 @@ class FeatureDecl:
     offset_bands: tuple[OffsetBandsClaim, ...] = ()
     # ...and the MSU-1 occupant (docs/104), defaulted for the same reason.
     msu1: tuple[MsuClaim, ...] = ()
+    # docs/105 (audit-1 F5): the bytes this feature's `phase = "blank"`
+    # transfers move a display frame, and the forced-blank band lines its
+    # windows may use. The allocator holds bytes <= lines x the substrate's
+    # measured band rate (frame.ntsc.band_bytes_per_line), per scene.
+    blank_bytes_per_frame: int = 0
+    blank_lines_per_frame: int = 0
 
     def claim_names(self) -> set[str]:
         return {c.name for group in (self.vram, self.dp, self.wram, self.sram,
@@ -1696,6 +1723,12 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         # that may name a CPU-bus register, because it declares a CPU WRITE
         # rather than a transfer target.
         regs = _parse_registers(t, w)
+        null = sorted(set(regs) & NULL_PORTS)
+        if null:
+            raise SchemaError(
+                f"{w}: {null} is the B-bus null port ($21FF): it drives no "
+                f"hardware, so there is nothing to own. It is only a transfer "
+                f"span's first port (the S-CPU-A INIDISP workaround, docs/105)")
         sw = (_parse_registers(t, w, "scene_writes")
               if "scene_writes" in t else ())
         sws = (_parse_registers(t, w, "scene_writes_shared")
@@ -1999,7 +2032,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
 
     dma_t = claims.get("dma", {})
     _table(dma_t, f"{where} [claims.dma]", {},
-           {"vblank_bytes_per_frame": int, "vblank_transfers_per_frame": int})
+           {"vblank_bytes_per_frame": int, "vblank_transfers_per_frame": int,
+            "blank_bytes_per_frame": int, "blank_lines_per_frame": int})
     vblank_bpf = dma_t.get("vblank_bytes_per_frame", 0)
     # F9 multi-queue model: each queued transfer pays an arm cost. Default is
     # one transfer when the feature moves VBlank bytes at all.
@@ -2010,6 +2044,14 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     if vblank_tpf and not vblank_bpf:
         raise SchemaError(f"{where} [claims.dma]: vblank_transfers_per_frame "
                           f"without vblank_bytes_per_frame makes no claim")
+    # docs/105 F5: the band windows' budget. Both or neither: bytes with no
+    # lines cannot be checked, lines with no bytes claim nothing.
+    blank_bpf = dma_t.get("blank_bytes_per_frame", 0)
+    blank_lpf = dma_t.get("blank_lines_per_frame", 0)
+    if bool(blank_bpf) != bool(blank_lpf) or blank_bpf < 0 or blank_lpf < 0:
+        raise SchemaError(f"{where} [claims.dma]: blank_bytes_per_frame and "
+                          f"blank_lines_per_frame are declared together "
+                          f"(both positive) or not at all (docs/105)")
 
     init_t = d.get("init", {})
     _table(init_t, f"{where} [init]", {}, {"zero": list})
@@ -2026,7 +2068,9 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        init_zero=init_zero,
                        screen=tuple(screen), blend=tuple(blend),
                        video=tuple(video), offset=tuple(offset),
-                       offset_bands=tuple(offset_bands), msu1=tuple(msu1))
+                       offset_bands=tuple(offset_bands), msu1=tuple(msu1),
+                       blank_bytes_per_frame=blank_bpf,
+                       blank_lines_per_frame=blank_lpf)
 
     names = [c.name for group in (decl.vram, decl.dp, decl.wram, decl.sram,
                                   decl.cgram, decl.oam, decl.hdma,

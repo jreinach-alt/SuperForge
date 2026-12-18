@@ -18,10 +18,21 @@ the film `tools/gen_msu1_fmv_content.py` (`make msu1-fmv-content`).
 
 - `mfv2_arm` (scene enter): both tilemaps, the blank tile, CGRAM black,
   mode 3 with BG1 alone, the letterbox gate, and the header probe for this
-  console's region. `mfv2_play` (A = start the cued soundtrack with it)
-  starts the stream; `ES_FV2_STATE` reads IDLE / SEEK / RUN / DONE (the last
-  frame is held). `mfv2_nmi` goes in the NMI hook, `mfv2_irq` on the IRQ
-  vector (`SF_IRQ_VECTOR`), armed with `irq_arm_v` at line 185 after enter.
+  console's region. `mfv2_play` starts the stream; A's bits:
+  `MFV2_PLAY_AUDIO` (start the cued soundtrack with frame 0) and
+  `MFV2_PLAY_SLOW` (the slow stream, §4). `ES_FV2_STATE` reads IDLE / SEEK /
+  RUN / DONE (the last frame is held) / RESYNC (a re-seek is due, §9).
+  `mfv2_nmi` goes in the NMI hook, `mfv2_irq` on the IRQ vector
+  (`SF_IRQ_VECTOR`), armed with `irq_arm_v` at line 185 by post-switch scene
+  code (a switch restores NMITIMEN after enter). `mfv2_stop` stops the
+  stream (before a re-cue); `mfv2_at_boundary` (Z) says a restart now would
+  not leave the shown buffer half-written; `mfv2_disarm` goes in the
+  scene's EXIT: the stream OFF and the band IRQ disarmed (`irq_disarm`:
+  VTIME = 511, never reached, and TIMEUP acknowledged), so no band window
+  can fire in the next scene (audit-1 F6).
+- `ES_FV2_DIAG` (32 B) carries the checks a console run reads (§9): the
+  short transfers (count, window code, DAS left, frame), sequence-word
+  mismatches (count, the last word read), late flips, re-seeks, overruns.
 - `msu1_cue` / `msu1_go` (`engine/features/msu1/msu1_av.asm`): load a track
   and wait it out (main thread), then start it with one register write at a
   chosen instant. The split is what makes sync possible: the blocking part
@@ -52,13 +63,33 @@ to drive INIDISP per scanline, so a rail cannot just write it. Two
 declarations make the band an engine feature instead:
 
 - **`HdmaClaim.gate_of`** — `blank_bands`' INIDISP channel is an *active,
-  indirect* HDMA whose table is
-  `[40 → $80] [72 → shadow] [72 → shadow] [127 → $80] [0]`: forced blank,
-  then a POINTER to scene_mgr's own INIDISP shadow for the picture lines,
-  then forced blank to the frame's end. The table never ends inside a frame
-  (a mid-frame HDMA termination is the shape the S-CPU v1 DMA/HDMA hazard
-  needs; see §9). The owner's value — its brightness, its fades — still
-  reaches every shown line.
+  indirect* HDMA, **BBAD $FF, transfer pattern 1** (each transfer writes
+  `$21FF` — no register — then `$2100`), whose table is
+  `[40 → $8F,$8F] [72 → pair] [72 → pair] [127 → $8F,$8F] [0]`: forced
+  blank, then a POINTER to the pair `ES_SM_NMI+0..1` (scene_mgr's nmi_ready
+  byte, discarded into `$21FF`, then its own INIDISP shadow) for the picture
+  lines, then forced blank to the frame's end. The owner's value — its
+  brightness, its fades — still reaches every shown line.
+
+  Why that shape (audit-1 F1): on the 5A22 version 2 ("S-CPU-A"), "a
+  recent HDMA transfer to/from INIDISP (Meaning that BBADn is set to zero
+  $00) can make a DMA transfer fail. Nothing will happen and the DMA size
+  registers (DASnL, DASnH) will be unchanged." The workaround: "Set BBADn to
+  $ff instead, and set the transfer pattern to 1. This will cause HDMA to
+  write to $21ff (nothing) and then $2100 (INIDISP). Both bytes should be
+  set to the same value to prevent the INIDISP early read bug." (SNESdev
+  wiki, *Errata*.) The band entries' bytes are equal ($8F, $8F). The
+  picture entries' are not (nmi_ready, shadow): their early-read pixel
+  falls in HBlank, where HDMA runs, so no drawn pixel takes it — and a copy
+  of the shadow would make the gate a second brightness holder, which it
+  exists not to be. The allocator now refuses a `$00`-BBAD gate behind
+  band transfers (`check_blank_bands`, citing the erratum).
+
+  Why `$8F`, not `$80` (audit-1 F12): the same page — brightness changes
+  are "not instant ... on a 1-chip SNES it may be a gradual fade that takes
+  72 pixels or more", and it recommends forcing blank with `$8F` (or `$80`
+  ORed with the brightness). At full brightness the picture's first line
+  starts at the level the band carried.
 - **`RegClaim.gates`** — the owner's consent: `sm_display` declares
   `gates = ["INIDISP"]`. The allocator (`check_reg_ownership`) accepts a gate
   only if it names an owner composed into the scene, the owner consents for
@@ -74,10 +105,20 @@ And a phase for what runs inside the bands:
   claim, whatever the bands: an HDMA channel's state is live on every line
   (fullsnes: do not use channels for GP-DMA that are enabled in HDMAEN).
   VERIFY re-checks it on the emitted map.
+- **the kit** (`check_blank_bands`, audit-1 F4/F5) — a scene holding a
+  blank-phase claim must also compose exactly one INIDISP gate (in the
+  erratum shape above), the scanline timer's owner (`HVIRQ`, the `irq`
+  feature), and a **band budget**: `[claims.dma] blank_bytes_per_frame` +
+  `blank_lines_per_frame` in the owning feature, checked against
+  `substrate.toml`'s measured `frame.ntsc.band_bytes_per_line = 156`
+  (5,632 B over lines 185→221). `msu1_fmv2` declares 11,776 B in 78 lines
+  (capacity 12,168 B) and asserts both numbers against its own constants.
+  Each missing piece refuses with its own sentence; band bytes without a
+  band claim refuse too.
 
-`tests/test_blank_bands_claim.py` holds the declarations to this (15 tests).
-Every existing rail's ROM and emitted include is byte-identical with them
-in (the `scene_mgr` change is one equate and one TOML key).
+`tests/test_blank_bands_claim.py` holds the declarations to this (26
+tests). Every other rail's ROM and emitted include is byte-identical with
+them in, except the two that link `irq.asm` (it gained `irq_disarm`).
 
 ## 4. Bandwidth (NTSC and PAL)
 
@@ -88,7 +129,7 @@ palette (512 B). Two display frames a video frame, three windows each:
 |---|---|---|---|
 | W1 | bottom band, IRQ at line 185 | 5,632 | 185 → 221 (36) |
 | W2 | VBlank, NMI hook | 5,120 | ~226 → 257 (31) |
-| W3 | top band, IRQ at line 1 | 5,632 (or 5,120 + palette 512 + flip) | ~2 → 38 / 39 |
+| W3 | top band, IRQ at line 1 | 5,632 (or 5,120 + seq word + palette 510 + flip) | ~2 → 38 / 39 |
 | **display frame** | | **16,384** | |
 | **video frame** | 2 display frames | **32,768** | |
 
@@ -101,6 +142,39 @@ palette (512 B). Two display frames a video frame, three windows each:
 | blank lines a frame (bands + VBlank) | 40 + 37 + 40 = 117 | 40 + 87 + 40 = 167 |
 | DMA rate per blank line | ~160 B measured (165.5 theoretical: (1364 − 40) / 8) | same |
 | capacity used | 16,384 of ~19,300 B (85 %) | 16,384 of ~27,600 B (59 %) |
+
+**Margins** (audit-1 F11, measured in Mesen2 at every window of the
+fixture film; the end line is the V counter latched after the transfer —
+for the flip, after the picture registers are written):
+
+| window | ends | must end before | margin |
+|---|---|---|---|
+| W1 | line 221 | 224 (VBlank) | 3 lines (~470 B) |
+| W2 | line 257 | ~261: ch0 is also the gate, re-armed by the NMI core before HDMA init at line 0 | ~4 lines |
+| W3, no flip | line 38 | 40 (the gate's picture entry) | ~2 lines |
+| W3 + flip | line 39 | 40 | **under one line** |
+
+The flip margin is the thin one. Every check this remediation added (the
+DAS reads, the sequence word, the clock) was kept out of it — the sequence
+word is read by the CPU off the port, not read back from CGRAM, and its
+comparison and the clock check run after the picture registers are
+written — so it is the same line-39 end the window had before. A console
+that overran would count it (`ES_FV2_DIAG` +6, OVERRUN on the status
+screen).
+
+**The slow stream** (audit-1 F2's fallback): the same record format and
+the same file, a second stream per region sampled every 3 display frames
+(20.03 fps NTSC, 16.67 fps PAL), played with `MFV2_PLAY_SLOW` (the demo:
+hold B at power-on, or B on the status screen). Nine phases of seven
+exclusive chunks (2,646 / 2,644 / 3,642 / 3,640 / 3,640 / 2,902 / 2,902 B)
+then the same shared pair and flip as the normal run: 10,922-10,924 B a
+display frame, **2/3** of the normal 16,384. Measured: W1 ends at 209 (15
+lines spare), W2 at 257, W3 at 25 (39 with the flip, the same flip).
+
+| | normal | slow |
+|---|---|---|
+| NTSC data rate | 984,650 B/s | 656,439 B/s |
+| PAL data rate | 819,316 B/s | 546,210 B/s |
 
 PAL uses the same three windows: its VBlank is longer, not its bands, so it
 has headroom it does not spend; the 25 fps is the display rate halved, and a
@@ -165,7 +239,21 @@ played against the frames it showed):
 |---|---|
 | sync marks 8 display frames apart in the track | arrive 8 display frames apart: later marks to the sample, the first within 7 samples (0.15 ms, the emulator resampler's start phase) |
 | video − audio, every mark | **+4.87 ms**, identical for all marks (< one frame) |
-| drift over 62 s (61 marks, 60 display frames apart) | **0.14 ms** worst |
+| the soundtrack against the display clock over 62 s (61 marks, 60 display frames apart) | **0.14 ms** worst |
+
+**The clock, checked at every flip** (audit-1 F7). Frame 0's flip records
+`ES_SM_FRAME` (scene_mgr's VBlank count, which counts every NMI whether or
+not the main loop kept up). Frame k's flip must land at exactly
+`clock0 + PF·k` (PF = 2, or 3 slow). A flip that does not — a window lost
+to a short transfer, a bad sequence word, a lag frame — is counted (LATE)
+and the stream RE-SEEKS to the frame the clock says is due: the NMI points
+the data port at that record, waits out DATA BUSY, and starts the run
+exactly on the display frame that puts that record up on time (if the
+seek takes longer than allowed, a slack word grows and it seeks one frame
+further). So a fault costs skipped frames and never sync: video stays on
+the console's clock, and the soundtrack — started on frame 0 — is on it
+too. The tests assert every flip after a forced fault lands on
+`clock0 + 2k` exactly.
 
 The +4.87 ms is the emulator's own resolution, not the design's: Mesen2
 starts an MSU-1 track on its per-frame audio-mix boundary. Moving the `$2007`
@@ -197,9 +285,29 @@ a picture, a palette per frame, the PAL stream tagged):
 - the windows' diagnostics (`ES_FV2_DIAG`: the V counter latched after each
   DMA): bottom ends before 224, VBlank before 262, top before line 40, zero
   overruns;
-- A restarts at a frame boundary; no chip / a v1 file show the fallback
-  text; the BUSY-SIM twin waits at every seek and still plays every frame
-  whole.
+- A restarts MID-STREAM at a frame boundary (pressed at frame ~8 of 16,
+  frame 0 is back before frame 15 ever went up, then 0..15 whole); no chip
+  / a v1 file show the status screen's reason; the BUSY-SIM twin waits at
+  every seek and still plays every frame whole;
+- a **forced short transfer**: the band DMA's MDMAEN immediate patched to
+  0 in the running ROM for one top-band window (the erratum's signature:
+  nothing moves, DAS unchanged) — counted, code W3 and DAS $1600 recorded,
+  re-seeked, every later frame whole and each flip on `clock0 + 2k`; the
+  status screen reads `DMA FAIL 0001 W3 DAS 1600`;
+- a **bad sequence word** (record 6's patched in the file): counted, the
+  word recorded, re-seeked, every later flip on the clock;
+- every record of the four streams carries its index as its sequence word;
+- **slow**: B at power-on plays the slow stream, each frame 3 parks, no
+  overrun or late flip, the windows' end lines inside their deadlines;
+- **no band IRQ after the film**: MAIN's IRQ vector stub counts every
+  entry; on the status screen the count stands still for 120 frames; B
+  there replays the film (slow) and the IRQs come back;
+- the status screen shows `CPU REV n  PPU2 REV n` from the boot reads.
+
+`tests/test_msu1_fmv_audio.py` measures the soundtrack against the frames
+(offset, lock) and against the display clock over 62 s (the 16-frame
+fixture film is half a second, so the long run measures the audio's side
+of the clock; the video's side is the per-flip clock check above).
 
 ## 8. The encoder and the film
 
@@ -215,6 +323,11 @@ a picture, a palette per frame, the PAL stream tagged):
   still from frame to frame; error diffusion's noise crawls in motion.
 - **no frame-delta compression** — every frame is a full record. The
   bandwidth fits (§4), and a full record makes any frame a seek point.
+- **four streams** — per region, the normal one (every 2 display frames)
+  and the slow one (every 3); the header's +26..+39 name the slow pair.
+  Each record's palette word 0 is its **sequence word** (its index, 15
+  bits); colour 0 is black by construction, since the console never sends
+  word 0 to CGRAM.
 
 `tools/gen_msu1_fmv_content.py` films eight rails at the NTSC frame rate
 (1:1 crops, no scaling), cuts them on bar lines of the soundtrack (the beat
@@ -226,31 +339,62 @@ are never committed.
 
 ## 9. Real hardware (FXPak Pro): the risks, in order
 
-1. **Sustained data rate.** 0.98 MB/s of video plus 176 KB/s of audio from
-   the SD card through the cart's MSU-1 port, ~3.2× v1's video rate. The
-   DMA does not wait for the port: it reads `$2001` at 8 master cycles a byte
-   whatever the cart's buffer holds, so a card that cannot keep up shows as
-   garbled tiles, not as a slower film. This is the first suspect for any
-   artefact, and it is untested on the cart.
-2. **S-CPU v1 DMA/HDMA hazard.** Early 5A22 revisions can hang when a GP-DMA
-   ends just as HDMA runs. Here GP-DMA runs in the bands with the gate
-   channel enabled every line. The gate's table only transfers at
-   entry boundaries (lines 0, 40, 112, 184) and never terminates in-frame.
-   W1 runs from 185 and W3 from 1, both clear of an entry boundary, so the
-   exposure is the per-line HDMA overhead alone. Untested on a v1 console.
-3. **Mid-frame forced blank and OAM.** Toggling forced blank mid-frame can
+1. **Sustained data rate and the cart's buffer.** 0.98 MB/s of video plus
+   176 KB/s of audio from the SD card through the cart's MSU-1 port, ~3.2×
+   v1's video rate. No published sustained-rate figure for the cart exists
+   (an earlier "~1.16 MB/s available" figure in this lane's reports had no
+   source and is withdrawn). The arithmetic that matters is the cart's
+   buffer: its firmware's MSU data buffer is 16,384 B, double-buffered by
+   8 KB halves (`MSU_DATA_BUFSIZE`, audit-1 §3.4), refilled by the MCU when
+   the read pointer crosses into the other half; DATA BUSY is raised only
+   by a seek. The normal stream reads **16,384 B a display frame — the whole
+   buffer every 16.7 ms**: each half must be back within ~13 ms of being
+   drained, with no spare, while the audio's 2 KB buffer refills about 3
+   times a frame. The slow stream reads 10,923 B a display frame — the
+   buffer turns over every 1.5 display frames (25 ms). The DMA does not wait
+   for the port: a refill that slips is read as stale bytes, not as a
+   slower film. So every record carries a **sequence word** (palette word
+   0), checked at every flip: SEQ BAD on the status screen counts the
+   records that came back stale, and the stream re-seeks on the clock.
+   Untested on the cart: a non-zero SEQ BAD at 30 fps and zero at 20 fps
+   is the answer the console run gives.
+2. **S-CPU-A (5A22 version 2): the INIDISP-HDMA erratum** (audit-1 F1).
+   Quoted in §3: an HDMA to INIDISP with BBAD $00 can make a later GP-DMA
+   not happen, DAS unchanged. The gate now uses the workaround shape (BBAD
+   $FF, pattern 1). Belt and braces: every band and VBlank transfer reads
+   its channel's DAS afterwards; non-zero = a short transfer, counted with
+   its window and the DAS left (DMA FAIL on the status screen), and the
+   stream re-seeks to the frame due. The boot logs `$4210 & $0F` (the
+   5A22's version) and `$213F & $0F` (PPU2's) and the status screen shows
+   both. A 1992 console most likely has version 2.
+3. **5A22 version 1 ("S-CPU"): DMA ending just before HDMA** (audit-1 F3,
+   corrected). The published version-1 hazard is that the chip "can crash
+   if DMA finishes right before HDMA happens" — any line's HDMA, not only a
+   table's termination (this section said otherwise before). Here the gate
+   channel is enabled on every line and the band DMAs end wherever their
+   bytes run out, so the exposure is real on version 1. It is very unlikely
+   to matter: fullsnes places version 1 only on the earliest board (the
+   audit, §3.3), and a 1992 console is very unlikely to carry it. If the
+   status screen ever reads `CPU REV 1`, that is the first suspect for a
+   hang. Untested on a version-1 console.
+4. **HDMA after a DMA ending at line 0.** The same page: HDMA can fail if
+   a DMA ends at the start of line 0 with a last byte read of 0. W2 (the
+   only DMA near line 0) ends at line 257, ~4 lines clear (§4).
+5. **Mid-frame forced blank and OAM.** Toggling forced blank mid-frame can
    disturb sprite evaluation. The film uses no sprites (TM = BG1), so
    nothing shows, but a game that puts sprites over the video must test it.
-4. **Start latency.** The cart's time from `$2007` to sound (§6) is not
+6. **Start latency.** The cart's time from `$2007` to sound (§6) is not
    measured. If it is long, the fix is one constant in the encoder: sample
    the timeline that much earlier.
 
+**What the owner reads off the screen.** The film plays to its end card,
+holds it until the music ends, then fades to the status screen (Start
+goes there at once): `CPU REV` / `PPU2 REV`, `MODE 30 FPS` or `20 FPS`,
+`DMA FAIL nnnn Wn DAS nnnn`, `SEQ BAD nnnn`, `FLIPS nnnn RESYNC nnnn`,
+`LATE nnnn OVERRUN nnnn` (hex). A plays again at 30 fps, B at 20 fps.
+
 ## 10. Leftovers (v3)
 
-- A **lower-rate mode** (e.g. 20 fps = three display frames a video frame,
-  656 KB/s) as a fall-back for a card that cannot sustain 1 MB/s. The header
-  already carries "display frames per video frame", but the engine accepts
-  only 2.
 - **Frame-delta compression** (skip unchanged tiles) would cut the SD rate
   for static shots. It costs deterministic seeking and is not needed for
   bandwidth.

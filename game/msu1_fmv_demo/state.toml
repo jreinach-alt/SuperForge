@@ -1,8 +1,21 @@
 # msu1_fmv_demo user game state.
 
 [global]
-why = "u16@dp"           # the fallback's reason, decided at boot: FMD_WHY_*
+why = "u16@dp"           # the status scene's boot reason: FMD_WHY_* (0 = film)
+slow = "u16@dp"          # the next film plays the slow stream (1) or not (0)
+plays = "u16@dp"         # films finished (the status screen's "after film n")
+irqs = "u16@dp"          # IRQ entries, counted by MAIN's vector stub (tests:
+                         # no band IRQ may fire outside the film, audit-1 F6)
+cpurev = "u16@dp"        # $4210 & $0F at boot: the 5A22 revision
+ppurev = "u16@dp"        # $213F & $0F at boot: the PPU2 revision
+rpt = "u16[10]"          # the last film's report, FMD_R_* (copied at exit)
+txt = "u16[16]"          # the status scene's line buffer (32 B of ASCII)
 
 [scene.film]
 hold = "u16@dp"          # frames the end card has been held
 again = "u16@dp"         # non-zero = A asked for a replay
+live = "u16@dp"          # 0..FMD_SETTLE: ticks before the first start;
+                         # FMD_LIVE: started and armed
+
+[scene.status]
+timer = "u16@dp"         # frames on the status screen

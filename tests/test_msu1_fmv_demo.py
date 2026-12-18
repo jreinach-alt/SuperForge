@@ -68,6 +68,8 @@ PARKS_PER_FRAME = 2
 DEADLINE = {"bottom": 224, "vblank": 262, "top": TOP}
 BUSY_N = 5                           # the Makefile's MSD_BUSY_N
 ROW_WHY = 13
+# the status screen's rows (fmd.inc), written out
+FMD_ROW_REV, FMD_ROW_MODE, FMD_ROW_FAIL, FMD_ROW_SEQ = 7, 9, 11, 12
 
 
 def _jmap():
@@ -116,8 +118,11 @@ def pack(tmp_path_factory, roms_built):
         dirs[case] = d / f"{BASE}.sfc"
     vid = v8.read_file(src / f"{BASE}.msu")
     assert len(vid["ntsc"]) == len(vid["pal"]) == N_FRAMES
-    pals = {r[-512:] for r in vid["ntsc"]} | {r[-512:] for r in vid["pal"]}
-    assert len(pals) == 2 * N_FRAMES, "fixture palettes must identify frames"
+    assert len(vid["ntsc_slow"]) == len(vid["pal_slow"]) == N_FRAMES
+    # palettes without their sequence word (word 0) still tell frames apart
+    pals = {r[-510:] for k in ("ntsc", "pal", "ntsc_slow", "pal_slow")
+            for r in vid[k]}
+    assert len(pals) == 4 * N_FRAMES, "fixture palettes must identify frames"
     return dirs, vid
 
 
@@ -148,7 +153,9 @@ class _Film:
         assert m.read_bytes(V, self.z * 2, v8.P2_BYTES) == \
             r[v8.P1_BYTES:v8.P1_BYTES + v8.P2_BYTES], \
             f"frame {s}: shared tiles differ from the file"
-        assert m.read_bytes(C, 0, 512) == r[-512:], \
+        # CGRAM = the palette with word 0 black: the record's word 0 is its
+        # sequence word, read by the CPU, never sent to CGRAM
+        assert m.read_bytes(C, 0, 512) == b"\0\0" + r[-510:], \
             f"frame {s}: CGRAM differs from its palette"
         return s
 
@@ -233,16 +240,186 @@ def test_the_windows_meet_their_deadlines(pack):
     assert irqs >= 2 * (2 * N_FRAMES), f"{irqs} scanline IRQs"
 
 
-def test_a_restarts_at_a_frame_boundary(pack):
+def test_a_restarts_mid_stream_at_a_frame_boundary(pack):
+    """A pressed while frame ~5 is up (far from the end): the stream goes
+    back to frame 0 at the next frame boundary, BEFORE the film's last frame
+    ever went up, and then plays every frame whole and in order (audit-1 F8:
+    a restart that only happened after the end would also show a 0 again)."""
     dirs, vid = pack
     m = Machine(str(dirs["full"]))
-    _walk(m, vid["ntsc"], 2 * 6)
+    before = _walk(m, vid["ntsc"], 2 * 9)
+    k0 = max(s for s in before if s is not None)
+    assert 3 <= k0 < N_FRAMES - 4, f"pressed at frame {k0}: not mid-stream"
     m.advance(1, pad1={"a": True})
-    seq = _walk(m, vid["ntsc"], 2 * 8 + 8)
+    seq = before + _walk(m, vid["ntsc"], 2 * N_FRAMES + 16)
+    ks = [k for k, _ in _runs(seq)]
+    i0 = ks.index(0, 1)                           # the restart's frame 0
+    assert ks[:i0] == list(range(ks[i0 - 1] + 1)), f"before the restart: {ks}"
+    assert ks[i0 - 1] <= k0 + 1 < N_FRAMES - 1, \
+        f"the restart came after frame {ks[i0 - 1]}, not mid-stream: {ks}"
+    assert ks[i0:] == list(range(N_FRAMES)), f"after the restart: {ks}"
     runs = _runs(seq)
-    ks = [k for k, _ in runs]
-    assert 0 in ks and ks[ks.index(0):] == list(range(len(ks) - ks.index(0))), \
-        f"no clean restart from frame 0: {runs}"
+    assert all(n == PARKS_PER_FRAME for _, n in runs[i0:-1]), runs
+
+
+# =============================================================================
+# the checks (audit-1 F1/F2/F7): short transfers, sequence words, the clock
+# =============================================================================
+D_LATE = 6
+D_FAILS, D_FCODE, D_FDAS = 16, 18, 20
+D_SEQBAD, D_LATEFL, D_RESYNC, D_SEQGOT = 24, 26, 28, 30
+
+
+def _diag(m, off):
+    return _u16(m, _sym("ES_FV2_DIAG") + off)
+
+
+def _band_enable_site(rom: bytes) -> int:
+    """The ROM offset of the band channel's MDMAEN immediate in fv2_dma_band:
+    `lda #(1 << ch); sta $420B; ldy $43x5` — unique by its channel."""
+    ch = next(c["ch"] for c in _jmap()["scenes"]["film"]["channels"]
+              if c["name"] == "fv2_bq")
+    pat = bytes([0xA9, 1 << ch, 0x8D, 0x0B, 0x42, 0xAC, 0x05 + 16 * ch, 0x43])
+    at = rom.find(pat)
+    assert at >= 0 and rom.find(pat, at + 1) < 0, "band enable site not unique"
+    return at + 1
+
+
+def _on_clock(seq, first_park):
+    """[(frame k, park it went up - (first_park + 2k))] for every flip."""
+    out = []
+    prev = None
+    for i, s in enumerate(seq):
+        if s is not None and s != prev:
+            out.append((s, i - first_park - PARKS_PER_FRAME * s))
+        prev = s
+    return out
+
+
+def test_a_short_transfer_is_counted_shown_and_realigned(pack):
+    """The S-CPU-A erratum's signature — a GP-DMA that does not happen,
+    DAS unchanged — forced in the emulator: the band DMA's enable patched to
+    0 for exactly one top-band window. The feature must see DAS != 0, record
+    the window (W3) and the DAS left, re-seek, and put up only whole frames
+    from the file afterwards, each ON THE CLOCK (frame k at 2k display frames
+    after frame 0); the status screen shows the code."""
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    f = _Film()
+    seq = _walk(m, vid["ntsc"], 9)
+    first = next(i for i, s in enumerate(seq) if s == 0)
+    while _u16(m, _sym("ES_FV2_PHASE")) != 1:    # next top window: phase 2,
+        seq.append(f.check(m.advance(1), vid["ntsc"]))   # not a flip
+    rom = bytes(m.read_bytes(MemoryType.SnesPrgRom, 0, 0x80000))
+    site = _band_enable_site(rom)
+    m.write_bytes(MemoryType.SnesPrgRom, site, b"\x00")
+    seq.append(f.check(m.advance(1), vid["ntsc"]))
+    m.write_bytes(MemoryType.SnesPrgRom, site, rom[site:site + 1])
+    assert _diag(m, D_FAILS) == 1
+    assert _diag(m, D_FCODE) == 3, "the short transfer was not W3's"
+    assert _diag(m, D_FDAS) == 5632, "the DAS left is not the whole chunk"
+    seq += _walk(m, vid["ntsc"], 2 * N_FRAMES + 12)
+    ks = [k for k, _ in _runs(seq)]
+    assert ks == sorted(ks) and ks[-1] == N_FRAMES - 1, f"not realigned: {ks}"
+    assert len(ks) < N_FRAMES, "no frame was skipped: the failure cost nothing?"
+    clock = _on_clock(seq, first)
+    assert all(d == 0 for _, d in clock), f"a flip off the clock: {clock}"
+    assert _diag(m, D_RESYNC) >= 1 and _diag(m, D_SEQBAD) == 0
+    assert _diag(m, D_LATE) == 0
+    # ---- the status screen (Start) shows it ---------------------------------
+    m.advance(1, pad1={"start": True})
+    m.advance(90)
+    assert _text(m, FMD_ROW_FAIL) == "DMA FAIL 0001 W3 DAS 1600"
+    assert _text(m, FMD_ROW_SEQ) == "SEQ BAD 0000"
+
+
+def test_a_bad_sequence_word_is_counted_and_realigned(pack, tmp_path):
+    """A record whose sequence word is wrong (as stale or underrun data from
+    the cart would be): counted, its word recorded, the stream re-seeked;
+    every later frame whole and on the clock."""
+    dirs, vid = pack
+    d = tmp_path / "seq"
+    d.mkdir()
+    for f in dirs["full"].parent.iterdir():
+        shutil.copy(f, d / f.name)
+    msu = bytearray((d / f"{BASE}.msu").read_bytes())
+    k = 6
+    at = vid["off_ntsc"] + k * v8.REC_BYTES + v8.P1_BYTES + v8.P2_BYTES
+    assert msu[at] | msu[at + 1] << 8 == k, "record 6's sequence word"
+    msu[at:at + 2] = (0x1234).to_bytes(2, "little")
+    (d / f"{BASE}.msu").write_bytes(msu)
+    m = Machine(str(d / f"{BASE}.sfc"))
+    seq = _walk(m, vid["ntsc"], 2 * N_FRAMES + 16)
+    assert _diag(m, D_SEQBAD) == 1 and _diag(m, D_SEQGOT) == 0x1234
+    assert _diag(m, D_RESYNC) >= 1 and _diag(m, D_FAILS) == 0
+    ks = [k for k, _ in _runs(seq)]
+    assert ks == sorted(ks) and ks[-1] == N_FRAMES - 1, ks
+    first = next(i for i, s in enumerate(seq) if s == 0)
+    clock = _on_clock(seq, first)
+    assert all(dd == 0 for _, dd in clock), clock
+
+
+def test_every_record_carries_its_sequence_word(pack):
+    _, vid = pack
+    for key in ("ntsc", "pal", "ntsc_slow", "pal_slow"):
+        assert [v8.seq_of(r) for r in vid[key]] == list(range(N_FRAMES)), key
+
+
+def test_b_at_power_on_plays_the_slow_stream_at_20fps(pack):
+    """B held at power-on: the slow stream (3 display frames a video frame,
+    2/3 of the data a display frame), every frame whole, on the clock, no
+    overrun (audit-1 F2's fallback, measured: the DMA end lines)."""
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    f = _Film()
+    seq = [f.check(m.advance(1, pad1={"b": True}), vid["ntsc_slow"])
+           for _ in range(6)]
+    seq += _walk(m, vid["ntsc_slow"], 3 * N_FRAMES + 8)
+    assert _u16(m, _sym("ES_FV2_FLAGS")) & 4, "not the slow stream"
+    runs = _runs(seq)
+    assert [k for k, _ in runs] == list(range(N_FRAMES)), runs
+    assert all(n == 3 for _, n in runs[:-1]), runs
+    end_b, end_v, end_t = (_diag(m, o) for o in (0, 2, 4))
+    assert _diag(m, D_LATE) == 0 and _diag(m, D_LATEFL) == 0
+    assert 185 < end_b < DEADLINE["bottom"]
+    assert 225 <= end_v < DEADLINE["vblank"]
+    assert 0 < end_t < DEADLINE["top"]
+
+
+def test_no_band_irq_after_the_film(pack):
+    """Leaving the film disarms its band IRQ (audit-1 F6): MAIN's vector
+    stub counts every IRQ entry; on the status screen the count stands
+    still. B there plays the film again, slow, and the IRQs come back."""
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    _walk(m, vid["ntsc"], 12)
+    irqs = _sym("US_IRQS", None)
+    assert _u16(m, irqs) > 0
+    m.advance(1, pad1={"start": True})
+    m.advance(60)
+    assert m.read_bytes(W, _sym("ES_SM_CTL", None), 1)[0] == 1, "not on status"
+    n = _u16(m, irqs)
+    m.advance(120)
+    assert _u16(m, irqs) == n, f"{_u16(m, irqs) - n} IRQ(s) outside the film"
+    assert _text(m, FMD_ROW_MODE) == "MODE 30 FPS"
+    m.advance(1, pad1={"b": True})
+    m.advance(60)
+    assert _u16(m, _sym("ES_FV2_FLAGS")) & 4, "B did not pick the slow stream"
+    assert _u16(m, irqs) > n, "the replay's band IRQ was not re-armed"
+
+
+def test_the_status_screen_shows_the_console_revisions(pack):
+    """$4210 & $0F (the 5A22) and $213F & $0F (PPU2), read once at boot,
+    shown on the status screen in hex: the owner reads which erratum
+    applies to the console off it."""
+    dirs, _ = pack
+    m = Machine(str(dirs["full"])).advance(8)
+    m.advance(1, pad1={"start": True})
+    m.advance(60)
+    cpu = _u16(m, _sym("US_CPUREV", None))
+    ppu = _u16(m, _sym("US_PPUREV", None))
+    assert 1 <= cpu <= 3 and 1 <= ppu <= 3, (cpu, ppu)
+    assert _text(m, FMD_ROW_REV) == f"CPU REV {cpu:X}  PPU2 REV {ppu:X}"
 
 
 # =============================================================================
@@ -267,7 +444,7 @@ for _ in range(a["parks"]):
     r = recs[s]
     ok = (m.read_bytes(V, ex * 2, v8.P1_BYTES) == r[:v8.P1_BYTES]
           and m.read_bytes(V, a["z"] * 2, v8.P2_BYTES) == r[v8.P1_BYTES:-512]
-          and m.read_bytes(C, 0, 512) == r[-512:])
+          and m.read_bytes(C, 0, 512) == b"\0\0" + r[-510:])
     bad += not ok
     seq.append(s)
 print("FV2PAL " + json.dumps({"seq": seq, "bad": bad,
@@ -298,7 +475,7 @@ def test_pal_plays_its_own_stream_at_25fps(pack):
 # the fallbacks and the busy waits
 # =============================================================================
 def _text(m, row, n=32):
-    base = _sym("ES_V_TEXT_MAP", "fallback")
+    base = _sym("ES_V_TEXT_MAP", "status")
     raw = m.read_bytes(V, (base + row * 32) * 2, n * 2)
     return "".join(chr(((raw[i] | raw[i + 1] << 8) & 0x3FF) + 32)
                    for i in range(0, len(raw), 2)).strip()

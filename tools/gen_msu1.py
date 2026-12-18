@@ -339,8 +339,9 @@ DRIFT_S = 62                     # fixtures8's drift marks run this long
 
 def write_fixtures8(out_dir: Path, base: str, n_frames: int = 16) -> None:
     """msu1_fmv2's test pack (docs/105 §7): n_frames lossless distinct-palette
-    pictures in each region's stream (the PAL ones tagged, so a test knows
-    which stream it is watching), and a soundtrack of silence with a 1 kHz
+    pictures in each of the four streams (normal and slow, per region; all
+    but the NTSC normal one tagged, so a test knows which stream it is
+    watching), and a soundtrack of silence with a 1 kHz
     sync mark at the instant each NTSC frame 4j is due, then one every 60
     NTSC display frames out to DRIFT_S (the 60 s drift measure)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -349,7 +350,12 @@ def write_fixtures8(out_dir: Path, base: str, n_frames: int = 16) -> None:
     ntsc = v8.encode_stream([v8.fixture_picture(k, n_frames) for k in range(n_frames)])
     pal = v8.encode_stream([v8.fixture_picture(k, n_frames, tag=0x80)
                             for k in range(n_frames)])
-    v8.write_file(out_dir / f"{base}.msu", ntsc, pal)
+    # the slow streams (3 display frames a video frame), tagged too
+    ntsc_s = v8.encode_stream([v8.fixture_picture(k, n_frames, tag=0x40)
+                               for k in range(n_frames)])
+    pal_s = v8.encode_stream([v8.fixture_picture(k, n_frames, tag=0xC0)
+                              for k in range(n_frames)])
+    v8.write_file(out_dir / f"{base}.msu", ntsc, pal, ntsc_s, pal_s)
     marks = list(v8.frame_times(v8.NTSC_HZ, n_frames)[::4])
     marks += [60 * j / v8.NTSC_HZ for j in range(1, DRIFT_S + 1)]
     s, loop = v8.fixture_track(DRIFT_S + 1.0, marks)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """gen_msu1_fmv_content — render msu1_fmv_demo's film and soundtrack (docs/105 §8).
 
-    build/msu1_fmv_demo.msu     ~40 s of 8bpp video, NTSC (30 fps) + PAL (25 fps)
+    build/msu1_fmv_demo.msu     ~40 s of 8bpp video, NTSC (30 fps) + PAL (25 fps),
+                                and the slow fallback streams (20 / 16.7 fps)
     build/msu1_fmv_demo-1.pcm   its soundtrack, played once
 
 Everything is this tree's own: the soundtrack is `drive_song` as msu1_demo
@@ -322,10 +323,13 @@ def main(argv=None) -> int:
     g.write_pcm(Path(f"{base}-1.pcm"), g.to_int16(y), 0)
 
     streams = {}
-    for region, hz in (("ntsc", v8.NTSC_HZ), ("pal", v8.PAL_HZ)):
-        n = v8.frames_for(total, hz)
+    for region, hz, per in (("ntsc", v8.NTSC_HZ, v8.PER_FRAME),
+                            ("pal", v8.PAL_HZ, v8.PER_FRAME),
+                            ("ntsc_slow", v8.NTSC_HZ, v8.PER_SLOW),
+                            ("pal_slow", v8.PAL_HZ, v8.PER_SLOW)):
+        n = v8.frames_for(total, hz, per)
         pics, groups = zip(*(picture(segs, total, t, font, footage)
-                             for t in v8.frame_times(hz, n)))
+                             for t in v8.frame_times(hz, n, per)))
         if region == "ntsc" and args.frames_out:
             from PIL import Image
             args.frames_out.mkdir(parents=True, exist_ok=True)
@@ -333,7 +337,8 @@ def main(argv=None) -> int:
                 Image.fromarray(p).save(args.frames_out / f"{k:04d}.png")
         streams[region] = v8.encode_stream(list(pics), list(groups))
         print(f"gen_msu1_fmv_content: {region} {n} frames encoded", flush=True)
-    v8.write_file(Path(f"{base}.msu"), streams["ntsc"], streams["pal"])
+    v8.write_file(Path(f"{base}.msu"), streams["ntsc"], streams["pal"],
+                  streams["ntsc_slow"], streams["pal_slow"])
     print(f"gen_msu1_fmv_content: {base}.msu + {base}-1.pcm ({total:.2f} s)")
     return 0
 

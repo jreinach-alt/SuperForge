@@ -52,10 +52,17 @@ mode = 1
 phase = "vblank"
 source = "msu1_data"
 
-# The VBlank share of the stream: 5,120 B in one transfer.
+# The VBlank share of the stream: 5,120 B in one transfer. And the BAND
+# share (allocator check_blank_bands, audit-1 F5): at most 5,632 B in the
+# bottom band and 5,632 + 512 (palette) in the top band a display frame,
+# in the lines from each window's IRQ to its deadline — 185..223 and 1..39,
+# 78 lines (msu1_fmv2.asm asserts both numbers against its constants). The
+# slow stream moves less per display frame, never more.
 [claims.dma]
 vblank_bytes_per_frame = 5120
 vblank_transfers_per_frame = 1
+blank_bytes_per_frame = 11776
+blank_lines_per_frame = 78
 
 # THE BUFFERS. chr_x / chr_y: each buffer's first 344 tiles (64 B, 8bpp).
 # chr_z: the 160 tiles both buffers share, plus tile 160, the blank tile
@@ -131,14 +138,24 @@ bytes = 4                # the region's stream offset in the data file
 
 [[claims.dp]]
 name = "fv2_flags"
-bytes = 2                # b0: PAL console, b1: start the cued track at frame 0
+bytes = 2                # b0: PAL console, b1: start the cued track at frame 0,
+                         # b2: the slow stream plays, b3: the clock runs
 
 [[claims.dp]]
 name = "fv2_win"
 bytes = 2                # scratch: the window type being serviced
 
-# Diagnostics the tests read (docs/105 §7): the latest-ending line of each
-# window's DMA, the overrun count, the IRQ count, the flips.
+# Diagnostics the tests and the status screen read (docs/105 §7, §9): the
+# latest-ending line of each window's DMA, the overrun count, the IRQ count,
+# the flips, entry lines; the short transfers (count, last code, DAS left,
+# frame), sequence-word mismatches, late flips, re-seeks, the last bad word.
 [[claims.wram]]
 name = "fv2_diag"
-bytes = 16
+bytes = 32
+
+# The play's control block: both of the region's streams (normal + slow:
+# count, offset), the clock (ES_SM_FRAME at frame 0's flip), the phase run
+# (first, end), display frames a video frame, the re-seek slack.
+[[claims.wram]]
+name = "fv2_ctl"
+bytes = 22

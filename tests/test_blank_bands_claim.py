@@ -14,6 +14,11 @@ verdict, its diagnostic text or the emitted symbol_map:
     names it (`gate_of`); every other transfer on an owned port still
     refuses. The live instance: scene_mgr's sm_display consents to
     blank_bands' INIDISP gate, and nothing else changes.
+  * THE KIT (audit-1 F1, F4, F5) — a scene with a blank-phase transfer
+    must also compose exactly one INIDISP gate, in the erratum-safe shape
+    (BBAD $FF, pattern 1: BBUS_NULL then INIDISP), the scanline timer's
+    owner (HVIRQ), and a band budget that fits its band lines at the
+    substrate's measured rate. Each refuses with its own sentence.
 """
 import json
 import sys
@@ -40,6 +45,12 @@ OWNER = '[[claims.reg]]\nname = "disp"\nregisters = ["INIDISP"]\n'
 OWNER_GATES = OWNER + 'gates = ["INIDISP"]\n'
 GATE = ('[[claims.hdma]]\nname = "gate"\nregisters = ["INIDISP"]\nmode = 0\n'
         'indirect = true\nphase = "active"\ngate_of = "disp"\n')
+# the erratum-safe gate (blank_bands' shape): BBAD $FF, pattern 1
+SAFE_GATE = GATE.replace('registers = ["INIDISP"]\nmode = 0',
+                         'registers = ["BBUS_NULL", "INIDISP"]\nmode = 1')
+TIMER = '[[claims.reg]]\nname = "timer"\nregisters = ["HVIRQ"]\n'
+BUDGET = ('[claims.dma]\nblank_bytes_per_frame = 1000\n'
+          'blank_lines_per_frame = 10\n')
 
 
 def active(name, reg="BG1HOFS", band=None):
@@ -67,6 +78,27 @@ def compose(tmp_path, feats, scenes, globals_=()):
     return allocate(SUB, {f.name: f for f in feats}, NO_STATE, load_manifest(p))
 
 
+def kit(tmp_path, gate=SAFE_GATE, timer=True):
+    """The features a blank-phase scene composes besides the stream: the
+    chip, the INIDISP owner (consenting), the gate, the timer's owner."""
+    fs = [feature(tmp_path, "msu", MSU),
+          feature(tmp_path, "own", OWNER_GATES)]
+    names = []
+    if gate:
+        fs.append(feature(tmp_path, "g", gate))
+        names.append("g")
+    if timer:
+        fs.append(feature(tmp_path, "t", TIMER))
+        names.append("t")
+    return fs, names
+
+
+def compose_kit(tmp_path, feats, scene, **kw):
+    k, names = kit(tmp_path, **kw)
+    return compose(tmp_path, [*k, *feats], [("s", [*names, *scene])],
+                   globals_=["msu", "own"])
+
+
 def channels(tmp_path, alloc, scene="s"):
     out = tmp_path / "out"
     emit(alloc, out)
@@ -77,10 +109,8 @@ def channels(tmp_path, alloc, scene="s"):
 # -- the blank phase -------------------------------------------------------------
 
 def test_a_band_stream_may_read_the_port(tmp_path):
-    m = feature(tmp_path, "msu", MSU)
-    q = feature(tmp_path, "q", BAND_Q)
-    ch = channels(tmp_path, compose(tmp_path, [m, q], [("s", ["q"])],
-                                    globals_=["msu"]))
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    ch = channels(tmp_path, compose_kit(tmp_path, [q], ["q"]))
     assert ch["bq"]["phase"] == "blank"
     assert ch["bq"]["dmap"] == 0x09            # mode 1 | A-bus fixed
 
@@ -92,41 +122,113 @@ def test_a_band_stream_is_direct_only(tmp_path):
 
 def test_blank_shares_with_vblank(tmp_path):
     """Both are serialised GP-DMA: one channel can carry both."""
-    m = feature(tmp_path, "msu", MSU)
-    q = feature(tmp_path, "q", BAND_Q + VBL_Q.replace('"vq"', '"vq"'))
-    ch = channels(tmp_path, compose(tmp_path, [m, q], [("s", ["q"])],
-                                    globals_=["msu"]))
+    q = feature(tmp_path, "q", BAND_Q + VBL_Q + BUDGET)
+    ch = channels(tmp_path, compose_kit(tmp_path, [q], ["q"]))
     assert ch["bq"]["ch"] == ch["vq"]["ch"]
 
 
 def test_blank_never_lands_on_an_active_channel(tmp_path):
     """Even with disjoint bands: an active channel's state is live all frame."""
-    m = feature(tmp_path, "msu", MSU)
     a = feature(tmp_path, "a", active("top", band=(0, 40)))
-    q = feature(tmp_path, "q", BAND_Q)
-    ch = channels(tmp_path, compose(tmp_path, [m, a, q], [("s", ["a", "q"])],
-                                    globals_=["msu"]))
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    ch = channels(tmp_path, compose_kit(tmp_path, [a, q], ["a", "q"]))
     assert ch["bq"]["ch"] != ch["top"]["ch"]
 
 
 def test_blank_pinned_onto_an_active_channel_refused(tmp_path):
-    m = feature(tmp_path, "msu", MSU)
     a = feature(tmp_path, "a", active("top", band=(0, 40)) + "channel = 3\n")
-    q = feature(tmp_path, "q", BAND_Q + "channel = 3\n")
+    q = feature(tmp_path, "q", BAND_Q + "channel = 3\n" + BUDGET)
     with pytest.raises(AllocationError) as e:
-        compose(tmp_path, [m, a, q], [("s", ["a", "q"])], globals_=["msu"])
+        compose_kit(tmp_path, [a, q], ["a", "q"])
     assert "top" in str(e.value)
 
 
-def test_eight_active_channels_leave_no_room(tmp_path):
-    m = feature(tmp_path, "msu", MSU)
+def test_seven_active_channels_and_the_gate_leave_no_room(tmp_path):
     regs = ["BG1HOFS", "BG2HOFS", "BG3HOFS", "BG4HOFS",
-            "BG1VOFS", "BG2VOFS", "BG3VOFS", "BG4VOFS"]
+            "BG1VOFS", "BG2VOFS", "BG3VOFS"]
     acts = [feature(tmp_path, f"a{i}", active(f"h{i}", r)) for i, r in enumerate(regs)]
-    q = feature(tmp_path, "q", BAND_Q)
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
     with pytest.raises(AllocationError):
-        compose(tmp_path, [m, *acts, q], [("s", [f"a{i}" for i in range(8)] + ["q"])],
-                globals_=["msu"])
+        compose_kit(tmp_path, [*acts, q], [f"a{i}" for i in range(7)] + ["q"])
+
+
+# -- the kit (audit-1 F1, F4, F5) ----------------------------------------------
+
+def test_the_kit_composes(tmp_path):
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    ch = channels(tmp_path, compose_kit(tmp_path, [q], ["q"]))
+    assert ch["gate"]["bbad"] == 0xFF and ch["gate"]["dmap"] & 7 == 1
+
+
+def test_a_band_stream_without_a_gate_refused(tmp_path):
+    """F4: no forced-blank gate = the band is a drawn line."""
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q], ["q"], gate=None)
+    assert "0 INIDISP gate(s)" in str(e.value)
+
+
+def test_a_band_stream_without_the_timer_refused(tmp_path):
+    """F4: nothing owns HVIRQ = nothing fires a band window at a line."""
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q], ["q"], timer=False)
+    assert "HVIRQ" in str(e.value)
+
+
+def test_a_bbad_zero_gate_refused_behind_band_transfers(tmp_path):
+    """F1: the S-CPU-A erratum — an INIDISP HDMA with BBAD $00 can make the
+    band GP-DMAs silently not happen. The same gate with no band transfer
+    behind it still composes (test_a_consented_gate_composes)."""
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q], ["q"], gate=GATE)
+    assert "Errata" in str(e.value) and "BBUS_NULL" in str(e.value)
+
+
+def test_a_band_stream_without_a_budget_refused(tmp_path):
+    """F5: band bytes are budgeted like VBlank bytes."""
+    q = feature(tmp_path, "q", BAND_Q)
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q], ["q"])
+    assert "band budget" in str(e.value)
+
+
+def test_a_band_budget_over_its_lines_refused(tmp_path):
+    rate = SUB.raw["frame"]["ntsc"]["band_bytes_per_line"]
+    over = BUDGET.replace("= 1000", f"= {10 * rate + 2}")
+    q = feature(tmp_path, "q", BAND_Q + over)
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q], ["q"])
+    assert "BAND-DMA over budget" in str(e.value)
+
+
+def test_band_bytes_without_a_band_claim_refused(tmp_path):
+    q = feature(tmp_path, "q", VBL_Q + BUDGET)
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q], ["q"])
+    assert "blank_bytes_per_frame" in str(e.value)
+
+
+@pytest.mark.parametrize("bad", ["blank_bytes_per_frame = 100\n",
+                                 "blank_lines_per_frame = 10\n"])
+def test_a_band_budget_is_both_numbers(tmp_path, bad):
+    with pytest.raises(SchemaError):
+        feature(tmp_path, "q", BAND_Q + "[claims.dma]\n" + bad)
+
+
+def test_the_null_port_is_not_ownable(tmp_path):
+    with pytest.raises(SchemaError):
+        feature(tmp_path, "own", '[[claims.reg]]\nname = "x"\n'
+                'registers = ["BBUS_NULL"]\n')
+
+
+def test_the_shipped_film_fits_its_band_budget():
+    fv = load_feature(SUPERFORGE / "engine/features/msu1_fmv2/feature.toml", SUB)
+    rate = SUB.raw["frame"]["ntsc"]["band_bytes_per_line"]
+    assert fv.blank_bytes_per_frame == 5632 + 5632 + 512
+    assert fv.blank_lines_per_frame == 78
+    assert fv.blank_bytes_per_frame <= fv.blank_lines_per_frame * rate
 
 
 # -- the gate --------------------------------------------------------------------
@@ -195,4 +297,6 @@ def test_scene_mgr_consents_to_one_inidisp_gate():
     disp = [r for r in sm.reg if r.name == "sm_display"][0]
     assert disp.gates == ("INIDISP",)
     gate = [h for h in bb.hdma if h.gate_of][0]
-    assert gate.gate_of == "sm_display" and gate.registers == ("INIDISP",)
+    # the erratum-safe shape (audit-1 F1): BBAD $FF, $21FF then $2100
+    assert gate.gate_of == "sm_display"
+    assert gate.registers == ("BBUS_NULL", "INIDISP")

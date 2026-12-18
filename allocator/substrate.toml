@@ -121,6 +121,14 @@ vblank_lines = 38
 # --- ⟨measure⟩ pins (deliverable 6 writes these; see [measured]) ---
 vblank_usable_bytes = 5952        # MEASURED (deliverable 6.1)
 vblank_usable_start_pin = 5500      # fallback until measured: the old engine's shipped
+# MEASURED (docs/105, msu1_fmv_demo's ES_FV2_DIAG): a band window fired from
+# a scanline IRQ moved 5,632 B mode-1 port->VRAM from its entry line 185 to
+# the V counter latched after the DMA, line 221 = 36 lines, 156.4 B/line
+# with the IRQ entry, the handler's dispatch and the DMA setup included
+# (the bare DMA rate is (1364 - 40 refresh) / 8 = 165.5). Rounded DOWN.
+# The allocator's band budget (check_blank_bands, audit-1 F5) is
+# blank_lines_per_frame x this.
+band_bytes_per_line = 156
                                     # constant (engine_state.inc:1574; 03 §6 says start here)
 # MASTER CLOCK, and the name says so (renamed 2026-07-30 from the misnamed
 # `cpu_cycles_per_frame`, which read as CPU cycles and suppressed the sanity

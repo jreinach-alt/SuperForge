@@ -21,8 +21,15 @@ on that clock, so
   * LOCK — the in-video marks are 8 display frames apart (to 8 samples at
     48 kHz, 0.17 ms: the emulator's resampler start jitter, see TOL_SAMPLES),
     the frames 2 parks apart: audio and picture on one clock;
-  * DRIFT — over 62 s free-running, every mark lands 60j display frames
-    after mark 0 within 1 ms.
+  * THE SOUNDTRACK ON THE DISPLAY CLOCK — over 62 s free-running, every
+    mark lands 60j display frames after mark 0 within 1 ms. This measures
+    the AUDIO against the console's display-frame clock, not against the
+    picture (the fixture film is 16 frames, half a second): the picture's
+    side of the bargain is that frame k goes up exactly PF * k display
+    frames after frame 0, which the film checks at EVERY flip on the
+    console (a late flip is counted and re-seeked, docs/105 §6) and
+    tests/test_msu1_fmv_demo.py asserts frame by frame (`_on_clock`).
+    Together: video and audio on one clock (audit-1 F9's rename).
 """
 import json
 import shutil
@@ -165,7 +172,7 @@ def test_the_av_offset_is_under_one_frame(rec):
         f"offset moved between marks: {offs}"
 
 
-def test_no_drift_over_sixty_seconds(rec):
+def test_the_soundtrack_keeps_the_display_clock_over_sixty_seconds(rec):
     rate = rec["rate"]
     spf = rate / v8.NTSC_HZ
     on = _onsets(rec["xf"], rate)

@@ -75,3 +75,37 @@ irq_arm_v:
     SF_ASSERT_WIDTH 16, 16, "irq_arm_v"
     sta a:$4209                     ; VTIME lo+hi ($4209/$420A)
     rts
+
+; --- irq_disarm: park the V timer where no frame reaches it ------------------
+; CONTRACT irq_disarm
+;   entry:    A16 I16
+;   exit:     A16 I16
+;   out:      VTIME = 511 (VTIMEL $FF, VTIMEH bit 0 set): no frame has a
+;             line 511 (NTSC 0..261, PAL 0..311), so a V-IRQ left enabled
+;             in NMITIMEN can never fire again; a TIMEUP already latched is
+;             acknowledged ($4211 read)
+;   clobbers: A, N, Z
+;   assumes:  the caller is leaving the scene (or the band work) whose
+;             handler the timer drives
+;   tail:     rts
+;
+; The DISARM half of irq_arm_v (docs/105, audit-1 F6). scene_mgr's switch
+; already masks NMITIMEN and restores NMI + auto-joypad only, so on a
+; transition the enable bit is gone too; this is the call a scene's own exit
+; makes, through the owner of the timer, so the disarm does not depend on
+; which path left the scene (a game that switches displays without scene_mgr,
+; or one that re-enables V-IRQ for its next scene before the old handler's
+; state is dead). Only the timer's own ports are written: NMITIMEN stays
+; sm_display's.
+irq_disarm:
+    .a16
+    .i16
+    SF_ASSERT_WIDTH 16, 16, "irq_disarm"
+    lda #$01FF
+    sta a:$4209                     ; VTIME = 511: past every frame's end
+    sep #$20
+    .a8
+    lda a:$4211                     ; TIMEUP: drop a fire already latched
+    rep #$20
+    .a16
+    rts

@@ -11,8 +11,14 @@
 ;
 ; THE INTERRUPTS: NMI = scene_mgr's core (the VBlank window runs in its
 ; hook); IRQ = the film's scanline handler (the letterbox bands' windows),
-; armed by MAIN after the film scene's enter — the irq feature's sequence:
-; timer, then NMITIMEN, then cli.
+; through fmd_irq, which counts every IRQ entry (US_IRQS) so a test can see
+; that none fires outside the film. The film's own tick arms it (timer, then
+; NMITIMEN) once the film starts; MAIN's cli at boot unmasks; the film's exit
+; disarms it (irq_disarm) and scene_mgr's switch drops the enable bit.
+;
+; THE CONSOLE: MAIN reads the 5A22's revision ($4210 & $0F) and PPU2's
+; ($213F & $0F) at boot; the status screen shows both (docs/105 §9: which
+; DMA/HDMA erratum applies to this console).
 .p816
 .smart
 
@@ -20,7 +26,7 @@
 SF_HDR_TITLE_SET = 1
 .include "engine_state_globals.inc" ; GENERATED — system + game-lifetime map
 .include "fmd.inc"                  ; the rail's vocabulary
-SF_IRQ_VECTOR = film::mfv2_irq      ; the $FFEE opt-in (vendor/rom/header.inc)
+SF_IRQ_VECTOR = fmd_irq             ; the $FFEE opt-in (vendor/rom/header.inc)
 .include "header.inc"
 .include "init.inc"                 ; RESET: native, A16/I16, forced blank, SEI
 .include "sf_asm.inc"               ; shared macros (vendor/rom)
@@ -31,6 +37,18 @@ NMI_STUB:
     rti
 NMI:
     jmp sm_nmi_core
+
+; --- fmd_irq: count the entry, then the film's handler -------------------------
+; WIDTH-RISK: interrupt entry, width unknown. P is saved and restored around
+; the one A16 DP increment; A, X, Y are not touched (mfv2_irq pushes them).
+; DP = $0000 template-wide (init.inc), as mfv2_irq also assumes.
+fmd_irq:
+    php
+    rep #$20
+    .a16
+    inc z:US_IRQS
+    plp
+    jmp film::mfv2_irq
 
 ; --- engine feature runtimes ------------------------------------------------
 .include "scene_mgr.asm"
@@ -70,7 +88,7 @@ font_bin:
 
 ; --- scenes -------------------------------------------------------------------
 .include "scenes/film.asm"
-.include "scenes/fallback.asm"
+.include "scenes/status.asm"
 
 ; --- sm_nmi_hook: per-frame VBlank work -----------------------------------------
 ; In: A8/I16, DB=0 (from sm_nmi_core). May clobber A/X/Y.
@@ -85,9 +103,9 @@ sm_nmi_hook:
     .a8
     rts
 
-sm_enter_tab:   .word film::enter, fallback::enter
-sm_tick_tab:    .word film::tick, fallback::tick
-sm_exit_tab:    .word film::exit, fallback::exit
+sm_enter_tab:   .word film::enter, status::enter
+sm_tick_tab:    .word film::tick, status::tick
+sm_exit_tab:    .word film::exit, status::exit
 
 ; --- MAIN: boot -----------------------------------------------------------------
 MAIN:
@@ -98,6 +116,28 @@ MAIN:
     jsr fade_init
     jsr text_dp_init
     jsr msu1_init               ; detect the chip ("S-MSU1"), park it
+    stz z:US_SLOW
+    stz z:US_PLAYS
+    stz z:US_IRQS
+    ; ---- the console's revisions (docs/105 §9) -------------------------------
+    sep #$20
+    .a8
+    lda a:$4210                 ; RDNMI: b0-3 = the 5A22's version
+    and #$0F
+    sta z:US_CPUREV
+    stz z:US_CPUREV + 1
+    lda a:$213F                 ; STAT78: b0-3 = PPU2's version
+    and #$0F
+    sta z:US_PPUREV
+    stz z:US_PPUREV + 1
+    rep #$20
+    .a16
+    ldx #(FMD_R_WORDS * 2 - 2)
+:   lda #0
+    sta f:US_RPT_LONG, x
+    dex
+    dex
+    bpl :-
     ; ---- which scene: the film needs the chip AND a stream for this region --
     lda #FMD_WHY_NO_CHIP
     sta z:US_WHY
@@ -108,31 +148,23 @@ MAIN:
     jsr film::mfv2_probe        ; the header, for this console's region
     bcs @fallback
     stz z:US_WHY
-    ; ---- the film: enter under forced blank ----------------------------------
+    ; ---- the film: enter under forced blank; its own tick starts the stream
+    ; and arms the band IRQ (scenes/film.asm) ---------------------------------
     ldx #(SCENE_FILM * 2)
     jsr (sm_enter_tab, x)
-    jsr film::start             ; cue the soundtrack, start the stream
-    ; ---- the ARM SEQUENCE (irq.asm's contract): timer -> enable -> unmask ---
-    lda #film::FV2_V_BOTTOM
-    jsr irq_arm_v
-    sep #$20
-    .a8
-    lda #((1 << 7) | (1 << 5) | 1)  ; NMITIMEN: NMI + V-IRQ + auto-joypad
-    sta a:$4200
-    rep #$20
-    .a16
-    cli                         ; coldstart SEI ends HERE, armed
-    bra @run
+    bra @on
 @fallback:
     .a16
     sep #$20
     .a8
-    lda #SCENE_FALLBACK
-    sta z:ES_SM_CTL             ; cur: sm_tick dispatches the fallback
+    lda #SCENE_STATUS
+    sta z:ES_SM_CTL             ; cur: sm_tick dispatches the status screen
     rep #$20
     .a16
-    ldx #(SCENE_FALLBACK * 2)
+    ldx #(SCENE_STATUS * 2)
     jsr (sm_enter_tab, x)
+@on:
+    .a16
     sep #$20
     .a8
     lda #$81

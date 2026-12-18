@@ -39,7 +39,8 @@ from schemas import (BLEND_REGS, MATH_LAYERS, MODE_BPP, MODE_LAYERS,  # noqa: E4
                      OFFSET_H_VALUE_MASK, OFFSET_LAYER_BITS, OFFSET_MODES,
                      OFFSET_REGS, OFFSET_ROW_VOFS, OFFSET_ROWSEL_MODE,
                      OFFSET_ROWSEL_REG, OFFSET_VALUE_MASK, OFFSET_VSEL_BIT,
-                     REGISTER_FOOTPRINT, TILEMAP_SHAPES, VIDEO_REGS,
+                     NULL_PORTS, REGISTER_FOOTPRINT, TILEMAP_SHAPES,
+                     VIDEO_REGS,
                      SCREEN_LAYERS, SCREEN_REGS, WINDOW_MODES,
                      BytesClaim, DmaInitClaim,
                      FeatureDecl, GameManifest, HdmaClaim, RegClaim,
@@ -336,7 +337,10 @@ def check_reg_ownership(reg: list[tuple], hdma: list[tuple],
                 f"is composed into this scene (globals included) — a gate "
                 f"with no owner is an unowned writer (docs/105)")
         a, wa = owners[c.gate_of]
-        stray = [r for r in c.registers if r not in a.gates]
+        # The B-bus null port ($21FF, the S-CPU-A INIDISP workaround's first
+        # byte) drives nothing, so there is nothing for an owner to consent to.
+        stray = [r for r in c.registers
+                 if r not in a.gates and r not in NULL_PORTS]
         if stray:
             raise AllocationError(
                 f"claims.hdma '{c.name}' ({wc}) in scene '{scope}' gates "
@@ -344,7 +348,8 @@ def check_reg_ownership(reg: list[tuple], hdma: list[tuple],
                 f"gate on them (its `gates` = {list(a.gates)}). The owner "
                 f"opens a port to a gate, never the gate itself (docs/105)")
         for r in c.registers:
-            gated.setdefault(r, []).append(f"{c.name} ({wc})")
+            if r not in NULL_PORTS:
+                gated.setdefault(r, []).append(f"{c.name} ({wc})")
     for r, who in gated.items():
         if len(who) > 1:
             raise AllocationError(
@@ -1653,6 +1658,87 @@ def _xfer_of(assigns) -> list[tuple]:
     return out
 
 
+def check_blank_bands(hdma: list[tuple], reg: list[tuple], feats,
+                      scope: str, sub: Substrate) -> None:
+    """docs/105 (audit-1 F4, F5): a `phase = "blank"` transfer is a GP-DMA
+    into VRAM/CGRAM fired WHILE THE DISPLAY IS ACTIVE. It is safe only inside
+    forced-blank bands, and only when something fires it there. So a scene
+    holding one must also hold:
+
+      * the band GATE: exactly one active-phase claim gating INIDISP
+        (`gate_of`, blank_bands) — without it the "band" is a drawn line and
+        the DMA writes VRAM mid-picture;
+      * the gate in the ERRATUM-SAFE shape: BBAD $FF, transfer pattern 1
+        (`registers = ["BBUS_NULL", "INIDISP"]`, writes $21FF then $2100).
+        On the 5A22 version 2 (S-CPU-A) "a recent HDMA transfer to/from
+        INIDISP (Meaning that BBADn is set to zero $00) can make a DMA
+        transfer fail" — nothing moves, DAS unchanged (SNESdev wiki,
+        Errata); the band transfers are exactly those DMAs (audit-1 F1);
+      * the scanline TIMER's owner (the `HVIRQ` register name, the `irq`
+        feature) — without it nothing can fire a band window at a line;
+      * a BUDGET: the bytes its features declare for the bands
+        (`[claims.dma] blank_bytes_per_frame`) fit the band lines they
+        declare (`blank_lines_per_frame`) at the substrate's measured rate
+        (`frame.ntsc.band_bytes_per_line`). The VBlank budget's twin.
+
+    Every rule refuses with its own sentence. A scene with no blank-phase
+    claim and no blank bytes is untouched.
+    """
+    blank = [(c, w) for c, w in hdma if c.phase == "blank"]
+    nbytes = sum(f.blank_bytes_per_frame for f in feats)
+    nlines = sum(f.blank_lines_per_frame for f in feats)
+    if not blank and not nbytes:
+        return
+    names = ", ".join(f"{c.name} ({w})" for c, w in blank) or "none"
+    if not blank:
+        raise AllocationError(
+            f"scene '{scope}' declares {nbytes} B/frame of band transfers "
+            f"([claims.dma] blank_bytes_per_frame) but no `phase = \"blank\"` "
+            f"claim carries them (docs/105)")
+    gates = [(c, w) for c, w in hdma
+             if c.gate_of and c.phase == "active" and "INIDISP" in c.registers]
+    if len(gates) != 1:
+        raise AllocationError(
+            f"scene '{scope}' fires blank-phase transfers ({names}) but "
+            f"composes {len(gates)} INIDISP gate(s); it needs exactly one — "
+            f"an active-phase claim with gate_of on INIDISP (blank_bands). "
+            f"Without the gate the band is a DRAWN line and the transfer "
+            f"writes VRAM/CGRAM during active display (docs/105)")
+    gate, gw = gates[0]
+    if gate.registers[:1] != ("BBUS_NULL",):
+        raise AllocationError(
+            f"scene '{scope}' fires blank-phase transfers ({names}) behind "
+            f"the INIDISP gate {gate.name} ({gw}) with BBAD $00"
+            f": on the 5A22 version 2 (S-CPU-A) an HDMA to INIDISP with "
+            f"BBAD $00 can make a later GP-DMA silently not happen (SNESdev "
+            f"wiki, Errata). Gate as registers = [\"BBUS_NULL\", \"INIDISP\"], "
+            f"mode = 1 (BBAD $FF: $21FF then $2100, both bytes equal) "
+            f"(docs/105 §3)")
+    if not any("HVIRQ" in c.registers for c, _ in reg):
+        raise AllocationError(
+            f"scene '{scope}' fires blank-phase transfers ({names}) but no "
+            f"feature in it owns the scanline timer (the `HVIRQ` register, "
+            f"the `irq` feature). Band windows are fired from a scanline "
+            f"IRQ; compose `irq` (docs/105)")
+    if not nbytes:
+        raise AllocationError(
+            f"scene '{scope}' fires blank-phase transfers ({names}) but "
+            f"declares no band budget: put blank_bytes_per_frame and "
+            f"blank_lines_per_frame in the owning feature's [claims.dma] "
+            f"(docs/105)")
+    rate = sub.raw.get("frame", {}).get("ntsc", {}).get("band_bytes_per_line")
+    if not rate:
+        raise AllocationError(
+            "substrate.toml has no frame.ntsc.band_bytes_per_line: a band "
+            "budget cannot be checked (docs/105)")
+    cap = nlines * rate
+    if nbytes > cap:
+        contributors = [(f.name, f.blank_bytes_per_frame) for f in feats
+                        if f.blank_bytes_per_frame]
+        _fail_over_budget("band-dma", scope, contributors, cap,
+                          f"B/frame ({nlines} band lines x {rate} B/line)")
+
+
 def _phases_collide(p1: str, p2: str) -> bool:
     """Do two claims in these phases contend for ONE CHANNEL NUMBER (bands
     permitting)?
@@ -2436,6 +2522,9 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         check_reg_ownership([*greg, *sm.regs],
                             [*ghdma, *hdma_claims],
                             [*gdma_init, *sm.dma_inits], sc.id)
+
+        check_blank_bands([*ghdma, *hdma_claims], [*greg, *sm.regs],
+                          [*global_feats, *feats], sc.id, sub)
 
         # O9 — the CHR depth join. Separate from compose_video_offset because
         # it reads a different claim class and holds in one arm (OBJ) with no

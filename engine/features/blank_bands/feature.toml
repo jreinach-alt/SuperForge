@@ -11,7 +11,7 @@
 # feature drives INIDISP per scanline through ONE indirect HDMA channel, and
 # the table's picture band POINTS AT scene_mgr's shadow (SM_INIDISP_SHADOW):
 # every shown line carries the owner's live value — a fade still fades — and
-# only the bands read forced blank ($80, a ROM byte here). The allocator
+# only the bands read forced blank ($8F, a ROM word here). The allocator
 # lets this exactly because the owner consents (`gates = ["INIDISP"]` on
 # sm_display) and this claim names the owner back (`gate_of`); any other
 # transfer onto INIDISP still refuses as an overwriter (check_reg_ownership).
@@ -23,11 +23,15 @@
 name = "blank_bands"
 role = "feature"
 
-# THE GATE: one indirect HDMA channel, mode 0, onto INIDISP, the whole frame.
+# THE GATE: one indirect HDMA channel onto INIDISP, the whole frame. Mode 1
+# from $21FF (BBUS_NULL, a B-bus address with no register) — the published
+# workaround for the 5A22-02 (S-CPU-A) erratum, where an HDMA to INIDISP with
+# BBAD $00 can make a later GP-DMA silently do nothing (blank_bands.asm's
+# header, docs/105 §3). Each transfer writes $21FF, then $2100.
 [[claims.hdma]]
 name = "bb_gate"
-registers = ["INIDISP"]
-mode = 0
+registers = ["BBUS_NULL", "INIDISP"]
+mode = 1
 indirect = true
 phase = "active"
 gate_of = "sm_display"

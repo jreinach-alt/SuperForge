@@ -771,7 +771,7 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `mosaic` | **feature** | unused | `dp`, `reg` | &mdash; |
 | `msu1` | **feature** | unused | `dp`&times;9, `reg` | &mdash; |
 | `msu1_fmv` | **feature** | unused | `vram`&times;4, `cgram`, `dp`&times;8, `hdma`&times;2, `reg`, `dma` | `msu1` |
-| `msu1_fmv2` | **feature** | unused | `vram`&times;5, `cgram`, `dp`&times;9, `wram`, `hdma`&times;3, `reg`, `dma` | `msu1`, `blank_bands`, `irq` |
+| `msu1_fmv2` | **feature** | unused | `vram`&times;5, `cgram`, `dp`&times;9, `wram`&times;2, `hdma`&times;3, `reg`, `dma` | `msu1`, `blank_bands`, `irq` |
 | `mtap` | **feature** | unused | `dp`&times;9, `reg` | `input`, `input2` |
 | `oam_sprites` | **feature** | global | `wram`, `hdma`, `dma` | &mdash; |
 | `patrol_bg` | **feature** | unused | `vram`&times;2, `cgram`, `dma_init`, `reg` | `patrol_rom` |

@@ -4,6 +4,11 @@
 A picture is 224x144 (28x18 tiles, 16:9 through the SNES's 8:7 pixels), 504
 8bpp tiles under a 256-colour palette sent with EVERY frame. Colour 0 is
 black (the backdrop, and the letterbox); colours 1..255 are the picture's.
+The record's palette WORD 0 is not a colour: it is the record's SEQUENCE
+WORD, its index in its stream (15 bits, CGRAM words are 15 bits). The
+console reads it back at the flip (a mismatch = stale or underrun data from
+the cart) and writes CGRAM word 0 black again before the picture is drawn
+(docs/105 §5, §9).
 
 File layout (the consumer is engine/features/msu1_fmv2/msu1_fmv2.asm, whose
 mfv2_probe validates the header):
@@ -14,15 +19,22 @@ mfv2_probe validates the header):
       +10 u8 2 (display frames per video frame)  +11 u8 8 (bpp)
       +12 u16 NTSC frame count  +14 u32 NTSC stream offset
       +18 u16 PAL frame count   +20 u32 PAL stream offset
-      +24 u16 record bytes / 256 (= 128)   +26..63 zero
+      +24 u16 record bytes / 256 (= 128)
+      +26 u8 3 (the SLOW streams' display frames per video frame; 0 = none)
+      +27 u8 0
+      +28 u16 NTSC slow count  +30 u32 offset
+      +34 u16 PAL slow count   +36 u32 offset   +40..63 zero
     a stream = its records back to back, 32,768 B each:
       [tiles 0-343: 22,016 B][tiles 344-503: 10,240 B][palette: 512 B]
 
-TWO STREAMS, ONE TIMELINE. The NTSC stream holds a frame every 2 / 60.0988 s
+FOUR STREAMS, ONE TIMELINE. The NTSC stream holds a frame every 2 / 60.0988 s
 (30.05 fps), the PAL one every 2 / 50.007 s (25.00 fps): the console starts
 the soundtrack on frame 0's flip and puts frame k up exactly 2k display
 frames later, so sampling the timeline at those instants keeps the picture
-on the music whatever the region. Streams start on 512-byte boundaries (SD sectors).
+on the music whatever the region. The SLOW streams (the console's fallback
+for a cart that cannot sustain the normal rate, docs/105 §4) are the same
+timeline sampled every 3 display frames (20.03 / 16.67 fps). Streams start
+on 512-byte boundaries (SD sectors).
 
 THE ENCODER, deterministic end to end (a test re-encodes a fixture and
 compares VRAM to it byte for byte):
@@ -55,6 +67,8 @@ REC_BYTES = P1_BYTES + P2_BYTES + PAL_BYTES      # 32768
 HDR_BYTES = 64
 VERSION = 2
 PER_FRAME = 2
+PER_SLOW = 3
+SEQ_MASK = 0x7FFF
 ALIGN = 512
 
 # The display rates (master clock / dots a frame): NTSC 21.47727 MHz over
@@ -67,13 +81,13 @@ _W = np.array([3.0, 4.0, 2.0])                   # R, G, B distance weights
 _SW = np.sqrt(_W)
 
 
-def frame_times(rate_hz: float, n: int) -> np.ndarray:
+def frame_times(rate_hz: float, n: int, per: int = PER_FRAME) -> np.ndarray:
     """The instants (s, from the soundtrack's start) frame k is sampled."""
-    return np.arange(n) * PER_FRAME / rate_hz
+    return np.arange(n) * per / rate_hz
 
 
-def frames_for(seconds: float, rate_hz: float) -> int:
-    return int(seconds * rate_hz / PER_FRAME)
+def frames_for(seconds: float, rate_hz: float, per: int = PER_FRAME) -> int:
+    return int(seconds * rate_hz / per)
 
 
 # =============================================================================
@@ -202,16 +216,30 @@ def unpack_tiles(chr_bytes: bytes) -> np.ndarray:
     return t.reshape(H_TILES, W_TILES, 8, 8).transpose(0, 2, 1, 3).reshape(HEIGHT, WIDTH)
 
 
-def encode(img: np.ndarray, pal: Palette) -> bytes:
-    rec = pack_tiles(quantize(img, pal)) + pal.bytes()
+def encode(img: np.ndarray, pal: Palette, seq: int = 0) -> bytes:
+    """seq: the record's index in its stream -> palette word 0."""
+    words = pal.words.copy()
+    words[0] = seq & SEQ_MASK
+    rec = pack_tiles(quantize(img, pal)) + words.astype("<u2").tobytes()
     assert len(rec) == REC_BYTES
     return rec
+
+
+def seq_of(rec: bytes) -> int:
+    """The record's sequence word (palette word 0)."""
+    return struct.unpack_from("<H", rec, P1_BYTES + P2_BYTES)[0]
+
+
+def cgram_of(rec: bytes) -> bytes:
+    """The 512 B CGRAM holds while the record is shown: its palette with
+    word 0 black (the console overwrites the sequence word at the flip)."""
+    return b"\0\0" + rec[P1_BYTES + P2_BYTES + 2:]
 
 
 def render(rec: bytes) -> np.ndarray:
     """A record -> the (144,224,3) uint8 picture the PPU draws from it."""
     idx = unpack_tiles(rec[:P1_BYTES + P2_BYTES])
-    words = np.frombuffer(rec[P1_BYTES + P2_BYTES:], dtype="<u2").astype(np.int32)
+    words = np.frombuffer(cgram_of(rec), dtype="<u2").astype(np.int32)
     return expand555(words)[idx]
 
 
@@ -237,44 +265,64 @@ def encode_stream(frames, groups=None) -> list[bytes]:
         members = [a for a, g in zip(arr, keys) if g == k]
         step = max(1, len(members) // 12)            # pool <= ~12 frames
         pals[k] = Palette(members[::step])
-    return [encode(a, pals[g]) for a, g in zip(arr, keys)]
+    return [encode(a, pals[g], k) for k, (a, g) in enumerate(zip(arr, keys))]
 
 
 def _aligned(n: int) -> int:
     return (n + ALIGN - 1) // ALIGN * ALIGN
 
 
-def header(n_ntsc: int, off_ntsc: int, n_pal: int, off_pal: int) -> bytes:
+def header(n_ntsc: int, off_ntsc: int, n_pal: int, off_pal: int,
+           slow: tuple | None = None) -> bytes:
+    """slow: (n_ntsc, off_ntsc, n_pal, off_pal) of the slow streams."""
     h = b"SFMV" + struct.pack("<HH", VERSION, 0)
     h += bytes([W_TILES, H_TILES, PER_FRAME, 8])
     h += struct.pack("<HI", n_ntsc, off_ntsc) + struct.pack("<HI", n_pal, off_pal)
     h += struct.pack("<H", REC_BYTES // 256)
+    if slow:
+        h += bytes([PER_SLOW, 0])
+        h += struct.pack("<HI", slow[0], slow[1]) + struct.pack("<HI", slow[2], slow[3])
     return h.ljust(HDR_BYTES, b"\0")
 
 
-def write_file(out: Path, ntsc: list[bytes], pal: list[bytes]) -> None:
-    off_n = _aligned(HDR_BYTES)
-    off_p = _aligned(off_n + len(ntsc) * REC_BYTES)
+def write_file(out: Path, ntsc: list[bytes], pal: list[bytes],
+               ntsc_slow: list[bytes] | None = None,
+               pal_slow: list[bytes] | None = None) -> None:
+    streams = [ntsc, pal] + ([ntsc_slow or [], pal_slow or []]
+                             if ntsc_slow or pal_slow else [])
+    offs, at = [], _aligned(HDR_BYTES)
+    for s in streams:
+        offs.append(at)
+        at = _aligned(at + len(s) * REC_BYTES)
+    slow = ((len(streams[2]), offs[2], len(streams[3]), offs[3])
+            if len(streams) > 2 else None)
     with open(out, "wb") as f:
-        f.write(header(len(ntsc), off_n, len(pal), off_p).ljust(off_n, b"\0"))
-        for r in ntsc:
-            f.write(r)
-        f.write(b"\0" * (off_p - f.tell()))
-        for r in pal:
-            f.write(r)
+        f.write(header(len(ntsc), offs[0], len(pal), offs[1], slow))
+        for s, o in zip(streams, offs):
+            f.write(b"\0" * (o - f.tell()))
+            for r in s:
+                f.write(r)
 
 
 def read_file(path: Path) -> dict:
-    """-> {"ntsc": [record, ...], "pal": [...], "off_ntsc", "off_pal"}."""
+    """-> {"ntsc": [record, ...], "pal": [...], "ntsc_slow": [...],
+    "pal_slow": [...], "off_*"} (the slow lists empty without them)."""
     data = Path(path).read_bytes()
     if data[:4] != b"SFMV" or struct.unpack_from("<H", data, 4)[0] != VERSION:
         raise ValueError(f"{path}: not a v2 SFMV file")
     n_n, o_n = struct.unpack_from("<HI", data, 12)
     n_p, o_p = struct.unpack_from("<HI", data, 18)
+    n_ns = o_ns = n_ps = o_ps = 0
+    if data[26] == PER_SLOW:
+        n_ns, o_ns = struct.unpack_from("<HI", data, 28)
+        n_ps, o_ps = struct.unpack_from("<HI", data, 34)
     rec = lambda o, i: data[o + i * REC_BYTES:o + (i + 1) * REC_BYTES]
     return {"ntsc": [rec(o_n, i) for i in range(n_n)],
             "pal": [rec(o_p, i) for i in range(n_p)],
-            "off_ntsc": o_n, "off_pal": o_p}
+            "ntsc_slow": [rec(o_ns, i) for i in range(n_ns)],
+            "pal_slow": [rec(o_ps, i) for i in range(n_ps)],
+            "off_ntsc": o_n, "off_pal": o_p,
+            "off_ntsc_slow": o_ns, "off_pal_slow": o_ps}
 
 
 # =============================================================================
