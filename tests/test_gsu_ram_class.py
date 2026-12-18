@@ -155,3 +155,44 @@ def test_no_literals_flags_long_literal(tmp_path):
     assert hit and "ES_G_CODE" in hit
     # the bare 16-bit form is deliberately NOT a finding (see no_literals)
     assert no_literals._allocated_hit(p["start"] + 0x200, jmap["globals"]) is None
+
+
+def _scan(path, jmap):
+    io = [tuple(r) for r in jmap["spaces"]["io_allowed"]]
+    return no_literals.scan_file(path, io + no_literals._feature_io(path, jmap),
+                                 list(jmap["globals"]), jmap,
+                                 no_literals.new_stats())
+
+
+def test_gsu_port_literal_granted_per_feature_not_per_rail(tmp_path):
+    """A rail WITHOUT a GSU scans every engine feature's ASM. The GSU
+    runtime's `$3030` write must pass there (its own feature declares a
+    gsu_ram claim, so it can never be assembled into a non-GSU cart), while
+    the same write in a feature with no gsu_ram claim stays a finding."""
+    alloc = one(tmp_path, '[[claims.dp]]\nname = "x"\nbytes = 2\n')
+    emit(alloc, tmp_path / "out")
+    jmap = json.loads((tmp_path / "out" / "symbol_map.json").read_text())
+    assert [0x3000, 0x34FF] not in jmap["spaces"]["io_allowed"]
+    assert jmap["spaces"]["gsu_io"] == [0x3000, 0x34FF]
+    root = tmp_path / "tree" / "engine" / "features"
+    src = "    lda a:$3030\n"
+    for name, claims in (("gsu_like", CODE), ("plain", "")):
+        d = root / name
+        d.mkdir(parents=True)
+        (d / "feature.toml").write_text(
+            f'name = "{name}"\nrole = "feature"\n{claims}')
+        (d / f"{name}.asm").write_text(src)
+    ok = _scan(root / "gsu_like" / "gsu_like.asm", jmap)
+    bad = _scan(root / "plain" / "plain.asm", jmap)
+    assert not [f for f in ok if f.cls == "address"]
+    assert [f for f in bad if f.cls == "address"]
+
+
+def test_gsu_table_survives_the_measured_write_back():
+    """allocator/pin_budgets.py (run by `make measure`) regenerates
+    substrate.toml from [measured.rebuild] to end of file. A [gsu] table
+    placed after it was deleted by the gate run, and every allocation then
+    failed on the missing table. It must sit above [measured]."""
+    text = (Path(__file__).resolve().parent.parent / "allocator" /
+            "substrate.toml").read_text()
+    assert 0 <= text.index("\n[gsu]") < text.index("\n[measured]")

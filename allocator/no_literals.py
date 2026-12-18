@@ -3553,6 +3553,38 @@ def summarise(n_files: int, stats: dict) -> str:
     return out
 
 
+def _feature_io(path: Path, raw_map: dict) -> list:
+    """Extra io_allowed ranges a file earns from its OWN feature's claims.
+
+    The SuperFX register window ($3000-$34FF) is silicon only on a GSU cart,
+    so the composition-wide `io_allowed` carries it only when a gsu_ram claim
+    is placed. But every rail scans every engine feature's ASM, and the GSU
+    runtime's port writes must not be refused in a rail that never assembles
+    it. So: a file under engine/features/<name>/ whose feature.toml declares
+    [[claims.gsu_ram]] may name the window — that feature cannot be composed
+    without making the cart a GSU cart. No other file may.
+    """
+    gsu_io = raw_map.get("spaces", {}).get("gsu_io")
+    if not gsu_io:
+        return []
+    parts = path.resolve().parts
+    try:
+        i = len(parts) - 1 - parts[::-1].index("features")
+    except ValueError:
+        return []
+    if i + 2 >= len(parts) or parts[i - 1] != "engine":
+        return []
+    toml = Path(*parts[:i + 2]) / "feature.toml"
+    if not toml.exists():
+        return []
+    try:
+        import tomllib
+        claims = tomllib.loads(toml.read_text()).get("claims", {})
+    except Exception:
+        return []
+    return [tuple(gsu_io)] if claims.get("gsu_ram") else []
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="superforge no-raw-address-literals gate: engine/user sources "
@@ -3604,8 +3636,8 @@ def main(argv=None) -> int:
             print(f"no_literals: {p} not found", file=sys.stderr)
             return 2
         paths.append(p)
-        all_findings += scan_file(p, _cart_io(p, io), placements, raw_map,
-                                  stats)
+        all_findings += scan_file(p, _cart_io(p, io) + _feature_io(p, raw_map),
+                                  placements, raw_map, stats)
     # Whole-invocation, after every file is read: "is this claim backed
     # anywhere in the composition" is a question no single file can answer.
     if args.partial_files:

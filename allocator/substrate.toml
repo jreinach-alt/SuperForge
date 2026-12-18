@@ -199,6 +199,34 @@ code_windows = 1                # window 0 is linker-managed (CODE+RODATA);
                                 # bank/addr == the emitted _BANK/_ADDR symbols,
                                 # so allocator<->linker drift refuses the build.
 
+# [gsu] sits ABOVE [measured]: allocator/pin_budgets.py regenerates
+# everything from [measured.rebuild] to the end of this file, so a table
+# appended after it is deleted by the next `make measure`.
+
+[gsu]                           # SuperFX (GSU-2) cart model — fullsnes "SNES Cart GSU-n".
+                                # Only consulted when a composition holds a
+                                # gsu_ram claim; its presence is what makes the
+                                # cart a GSU cart (allocate.gsu_header_bytes).
+ram_bytes = 0x10000             # Game Pak RAM we model: bank $70 alone (RAMBR
+                                # held at 0). The chip maps up to 128 KB at
+                                # $70-$71, but boards shipped 32 KB or 64 KB and
+                                # SCBR/LDW address one bank; $71 is a v2 item.
+ram_bank = 0x70                 # GSU RAM bank (RAMBR = 0) and the 65816's
+                                # long view of it when RAN = 0
+ram_min_exponent = 5            # $FFBD: 2^5 KB = 32 KB is the smallest that exists
+screen_unit_bytes = 0x400       # SCBR: bitmap base in 1 KB units
+snes_window_bytes = 0x2000      # $00-$3F:$6000-$7FFF mirrors $70:0000-$1FFF
+io = [0x3000, 0x34FF]           # GSU registers + 512 B cache RAM (+ mirrors)
+rom_max_bytes = 0x200000        # the GSU sees LoROM banks $00-$3F only (2 MB)
+map_mode = 0x20                 # $FFD5: slow LoROM — the board maps no FastROM
+cart_type = 0x14                # $FFD6: ROM + GSU + RAM (no battery in v1)
+# Bus ownership (SCMR): RON gives the cart ROM to the GSU, RAN the RAM. While
+# GO=1 and RON=1 the 65816 reads FIXED values for ROM — its exception vectors
+# become $0100/$0104/$0108/$010C in bank 0 WRAM (fullsnes "GSU Interrupt
+# Vectors"). Those addresses are inside wram.reserved_low (system-owned), and
+# the engine's gsu feature runs GSU code from Game Pak RAM with RON = 0, so
+# the 65816 keeps its ROM — and its NMI — while the GSU draws.
+
 [measured]                      # written by allocator/pin_budgets.py
 # Probes: vendor/probes/probe_vblank.asm (allocator-mapped) +
 # vendor/probes/probe_cpu_ref.asm (the instrumented copy of the
@@ -294,27 +322,3 @@ cadence_revolutions = 3.75        # every heading swept, so every row/col entry 
 # measurement probe: MesenRunner exposes no usable cycle counter (Mesen's
 # CycleCount ticks through WAI and halts during DMA, so busy frames
 # read FEWER cycles than idle ones).
-
-[gsu]                           # SuperFX (GSU-2) cart model — fullsnes "SNES Cart GSU-n".
-                                # Only consulted when a composition holds a
-                                # gsu_ram claim; its presence is what makes the
-                                # cart a GSU cart (allocate.gsu_header_bytes).
-ram_bytes = 0x10000             # Game Pak RAM we model: bank $70 alone (RAMBR
-                                # held at 0). The chip maps up to 128 KB at
-                                # $70-$71, but boards shipped 32 KB or 64 KB and
-                                # SCBR/LDW address one bank; $71 is a v2 item.
-ram_bank = 0x70                 # GSU RAM bank (RAMBR = 0) and the 65816's
-                                # long view of it when RAN = 0
-ram_min_exponent = 5            # $FFBD: 2^5 KB = 32 KB is the smallest that exists
-screen_unit_bytes = 0x400       # SCBR: bitmap base in 1 KB units
-snes_window_bytes = 0x2000      # $00-$3F:$6000-$7FFF mirrors $70:0000-$1FFF
-io = [0x3000, 0x34FF]           # GSU registers + 512 B cache RAM (+ mirrors)
-rom_max_bytes = 0x200000        # the GSU sees LoROM banks $00-$3F only (2 MB)
-map_mode = 0x20                 # $FFD5: slow LoROM — the board maps no FastROM
-cart_type = 0x14                # $FFD6: ROM + GSU + RAM (no battery in v1)
-# Bus ownership (SCMR): RON gives the cart ROM to the GSU, RAN the RAM. While
-# GO=1 and RON=1 the 65816 reads FIXED values for ROM — its exception vectors
-# become $0100/$0104/$0108/$010C in bank 0 WRAM (fullsnes "GSU Interrupt
-# Vectors"). Those addresses are inside wram.reserved_low (system-owned), and
-# the engine's gsu feature runs GSU code from Game Pak RAM with RON = 0, so
-# the 65816 keeps its ROM — and its NMI — while the GSU draws.

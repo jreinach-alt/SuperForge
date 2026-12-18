@@ -4414,6 +4414,11 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                           + ([list(sub.raw["gsu"]["io"])]
                              if any(p.cls == "gsu_ram"
                                     for p in alloc.globals_map) else []),
+            # The same window as a silicon fact, emitted always: no_literals
+            # grants it per FILE to a feature that declares a gsu_ram claim
+            # (that feature cannot be composed without making the cart a
+            # GSU cart), so the runtime stays scannable from every rail.
+            "gsu_io": list(sub.raw["gsu"]["io"]),
             "spc_bytes": sub.spc_bytes,
             "sram_bytes": sub.sram_bytes,
             "sram_base_addr": sub.sram_bank << 16,
