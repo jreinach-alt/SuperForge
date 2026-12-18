@@ -1,0 +1,21 @@
+# msu1_demo — the MSU-1 chip end to end (docs/104).
+#
+# A looping CD-quality music track streamed from <rom>-1.pcm, a volume fade
+# out/in on A and a half-volume toggle on X, and a 224x128 20 fps video
+# streamed from <rom>.msu into BG1 under a BG3 status line. Without the chip,
+# or without the track, the same song plays from the SPC (TAD's drive_song —
+# the MSU track is a recording of it) and the status line says why; without a
+# valid video stream BG1 stays blank and the line says so.
+#
+# GLOBALS: msu1 is the chip occupant (program-wide: the track plays from boot
+# and would survive a scene switch). audio + tad_rom are the SPC fallback.
+# text_dp + font_rom + enter_scr serve bg_text.
+#
+# ONE SCENE: backdrop (CGRAM word 0, BGMODE + TM), bg_text (the status line),
+# msu1_fmv (the video).
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr",
+           "audio", "tad_rom", "msu1"]
+
+[[scene]]
+id = "play"
+features = ["bg_text", "backdrop", "msu1_fmv"]

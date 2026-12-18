@@ -21,12 +21,12 @@ The point of this file: triage "my idea" without archaeology.
 - **Doesn't fit** — the substrate refuses. Part 3 lists the refusals the
   allocator makes for you and the limits it deliberately does not model.
 
-All 41 games in Part 1 build to 524,288-byte ROMs and are gated in the `Makefile`'s
+All 42 games in Part 1 build to 524,288-byte ROMs and are gated in the `Makefile`'s
 `gates:` block (`make rail-registered` fails if one goes missing).
 
 ---
 
-## Part 1 — the library: 41 games, one line each
+## Part 1 — the library: 42 games, one line each
 
 ### Complete games (8)
 
@@ -76,7 +76,7 @@ All 41 games in Part 1 build to 524,288-byte ROMs and are gated in the `Makefile
 | `smelter` | Per-column vertical scroll for **zero HDMA channels**: in modes 2/4/6 the PPU reads BG3's tilemap as one scroll offset per 8-pixel column instead of as tiles, so the displacement rides the tilemap fetch a layer already pays for. Four plates on four harmonics over a melt that erupts column by column and CHURNS while it does (an 8-frame CHR swap under an unchanging tilemap) while a band of light drifts left to right across the wall behind it (a colour rotation over eight palette entries, 16 B a frame — the wall carries no pattern in its pixels at all). Both are motion the offset table has nothing to do with, shown apart from it by holding the flat control and watching them keep going; and WHICH mechanism each surface may have is decided by the constraint, not by taste — the wall must stay invariant under vertical displacement, and a palette cycle does not touch a pixel, with a knight standing on a plate and riding it — his collision reads the same word the picture is drawn from, which is what makes the offset a POSITION rather than a display trick. One 64 B VBlank transfer a frame, and 32 independent columns cost what 1 would. Debuts the `[[claims.video]]` / `[[claims.offset]]` vocabulary and the mode-dependent refusal set (`docs/100`), and generalises the per-scene disarm rule from a port to a whole LAYER'S IDENTITY. |
 | `heathaze` | A mirage: BG1 displaced per scanline through `BG1VOFS`, so source rows are **duplicated and skipped** rather than sheared — the boiling a per-scanline `BG1HOFS` cannot produce — with a small `BG1HOFS` term beside it for turbulence. 65 baked phases at a 256 B stride put an animation frame one store from the channel's A1T high byte. Generalises the per-scene disarm rule from the blender to any HDMA-driven register. |
 
-### Mechanics studies (11)
+### Mechanics studies (12)
 
 | game | what it is → what it uniquely proves |
 |---|---|
@@ -91,6 +91,7 @@ All 41 games in Part 1 build to 524,288-byte ROMs and are gated in the `Makefile
 | `scroll_run` | The page-seam world: a 512-px level across two BG pages with a platform straddling the seam, camera follow + clamp; its composition was probed before any ASM existed. |
 | `platformer_stream` | Two-axis normal-BG streaming: a level four screens wide *and* tall through a 64×64-word four-page ring (`pfs_stream`) with no pop-in. |
 | `four_pads` | Four players on four pads: a four-pad adapter in port 2 (`mtap`, docs/102) detected at boot, players 3-4 read every frame, each token moved by its own pad, a lamp per pad lit while it holds a button — and a player drawn only while ITS pad is connected (per-pad presence: an empty port 1 or 2, or an empty adapter slot, has no token and no lamp) (`tests/test_four_pads.py`, `tests/test_mtap.py`). |
+| `msu1_demo` | The MSU-1 chip (`msu1` + `msu1_fmv`, docs/104): CD-quality music streamed from `<rom>-1.pcm` with a loop point, a fade and a half-volume toggle; a 224×128, 20 fps, 90-colour video streamed from `<rom>.msu` into BG1 by VBlank DMA straight off the data port, double-buffered; and a fallback to the SPC song when the chip or the track is absent — the status line says which. Proven on recordings (loop, volume, fade against the source PCM), VRAM/CGRAM byte for byte against the file, and a busy-simulating twin that proves every wait waits (`tests/test_msu1_demo.py`, `tests/test_msu1_audio.py`). The music and video files are generated (`make msu1-content`), not committed. |
 
 ### Engine trials (2)
 
@@ -139,7 +140,8 @@ Capability → proving game(s) → feature(s). Features live under
 | **Tile-map collision** (world-space probe) | 12 games compose `col_map` — `maze` (hand-built map), `jumper` (map agrees with display by construction), `racer` (off-road ground truth), `mode7_explore`, `rpg`, `stomper`, `patrol`, … | `col_map` — measured 951.9 mc/query (`tools/measure_col_map_cost.py`); world bound by the includer |
 | **Box collision (AABB)** | game-side inline, by ruling: `sprite_game`'s `catch_dot` is the worked example; `boss`/`boss_saucer` took the same ruling | (no engine feature — deliberate) |
 | **Physics precedents** | `jumper` (full jump cycle), `stomper` (stomp), `breaker` (ball), `racer` (accel/coast/drag), `microzero` (car physics, `tests/test_microzero_physics.py`), `scroll_run` (page-seam runs) | per-rail game logic |
-| **Audio** — music, SFX under music, persistence, echo | 8 games compose `audio`; `room` proves one song across three scenes + per-room echo (S-DSP asserted, `tests/test_slice_b_audio.py`); `racer` (pause + race music); `boss_saucer` (composed into a fight) | `audio` + `tad_rom` (vendored driver; `spc` claims) |
+| **Audio** — music, SFX under music, persistence, echo | 29 games compose `audio`; `room` proves one song across three scenes + per-room echo (S-DSP asserted, `tests/test_slice_b_audio.py`); `racer` (pause + race music); `boss_saucer` (composed into a fight) | `audio` + `tad_rom` (vendored driver; `spc` claims) |
+| **Streamed CD audio + full-motion video (MSU-1 cart)** — 44.1 kHz stereo tracks with a loop point, volume and fade; a data file streamed into VRAM/CGRAM by DMA off the chip's port; detection with an SPC fall-back when the chip or a track is absent | `msu1_demo` (311 KB/s of video in three VBlanks a frame, worst VBlank 5,248 B in two transfers) | `msu1` (program-wide `[[claims.msu1]]` occupant, the `MSU1` port name, bounded busy waits proven on a busy-simulating build) + `msu1_fmv` (`source = "msu1_data"` DMA claims); docs/104. Needs the cart's support: FXPak Pro, firmware 1.12.0+ for any cart layout |
 | **Battery saves** | `rpg` (CRC-gated payload; test power-cycles and checks SRAM bytes *and* restored screen), `room` (visit count survives power-off), `platformer` (continue) | `save` (2×32 B slots, CRC-16, reject semantics — geometry "a choice, not a law") |
 | **Transitions** | fades everywhere (`scene_mgr` phases); mosaic wipes: `mode7_explore`, `rpg`; freeze/capture/restore: `meteor_event` | `fade`, `mosaic`, scene edges |
 | **Day/night + gradients** | `racer` (COLDATA day-night cycle), `mode7_flight` (free-running clock + horizon fog), `mode7_chamber` (vignette), `split_h_irq_grad_demo` (per-scanline COLDATA); `rgb_gradient` composed by 6 games | `rgb_gradient`, `rc_grad`, `shg_grad`, `met_glow` |

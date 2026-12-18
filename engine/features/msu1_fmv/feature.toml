@@ -1,0 +1,116 @@
+# msu1_fmv — full-motion video streamed from the MSU-1 data file (scene).
+#
+# docs/104 §5 is the spec of record: the file format (tools/gen_msu1.py
+# writes it), the double buffer, the per-VBlank transfer plan and the
+# bandwidth arithmetic. In one paragraph: BG1, mode 1, a 224x128 window of
+# 4bpp tiles (28 x 16 = 448 tiles) whose tiles each choose one of six
+# 15-colour palettes (90 colours a frame), at 20 fps — one frame streams
+# into the HIDDEN buffer over three VBlanks straight from the data port by
+# GP-DMA ($2001 -> VMDATA with the A-bus address fixed), and the VBlank
+# after the third flips BG1SC + BG12NBA to it and uploads its palettes in
+# the same VBlank, so a frame is never seen half-written and never under
+# the wrong palette.
+#
+# DEPENDS on msu1: the chip occupant owns every port write (the seeks that
+# position the stream go through msu1_seek / msu1_seek_start); this feature
+# only READS the data port, by DMA.
+name = "msu1_fmv"
+role = "feature"
+depends = ["msu1"]
+
+# THE STREAM: two VBlank GP-DMA transfers whose A-bus SOURCE is the MSU-1
+# data port. The allocator derives DMAP bit 3 (fixed A-bus address) from
+# `source` and emits ES_H_*_SRC/_SRC_BANK, and refuses the claim in a game
+# with no MSU-1 occupant (check_msu1_exclusivity).
+[[claims.hdma]]
+name = "fmv_vq"                  # CHR chunks + the per-frame tilemap rows
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "vblank"
+source = "msu1_data"
+
+[[claims.hdma]]
+name = "fmv_cq"                  # the six palettes, at the flip
+registers = ["CGDATA"]
+mode = 0
+phase = "vblank"
+source = "msu1_data"
+
+# The worst VBlank (docs/104 §5.3): 4224 B of CHR + 1024 B of tilemap = 5248 B
+# in two transfers (the flip VBlank is 192 B of palette + 4992 B of CHR =
+# 5184 B, also two). The allocator sums this with the scene's other VBlank
+# claims against the measured 5,952 B budget plus the arm cost per transfer.
+[claims.dma]
+vblank_bytes_per_frame = 5248
+vblank_transfers_per_frame = 2
+
+# THE DOUBLE BUFFER. Each buffer is 448 streamed tiles plus one blank tile
+# (index 448, zeroed at enter, never streamed) that every cell outside the
+# window points at. Two CHR claims, so each has its own BG12NBA page and the
+# flip is one register write.
+[[claims.vram]]
+name = "fmv_chr_a"
+kind = "chr"
+tiles = 449
+tile_bytes = 32
+
+[[claims.vram]]
+name = "fmv_chr_b"
+kind = "chr"
+tiles = 449
+tile_bytes = 32
+
+[[claims.vram]]
+name = "fmv_map_a"
+kind = "tilemap"
+words = 0x400
+
+[[claims.vram]]
+name = "fmv_map_b"
+kind = "tilemap"
+words = 0x400
+
+# Palettes 2-7 (words 32-127). 0-1 are left to BG3's 2bpp palettes, which
+# alias them in mode 1 (a status line composes beside the video).
+[[claims.cgram]]
+name = "fmv_pal"
+words = 96
+at = 32
+
+# BG1SC + BG12NBA are the FLIP, written by this feature at enter and in the
+# NMI; the BG1 scroll pair is pinned at enter.
+[[claims.reg]]
+name = "fmv_layer"
+registers = ["BG1SC", "BG12NBA", "BG1HOFS", "BG1VOFS"]
+
+[[claims.dp]]
+name = "mfv_on"
+bytes = 2                # non-zero = a valid stream is running
+
+[[claims.dp]]
+name = "mfv_count"
+bytes = 2                # frames in the file
+
+[[claims.dp]]
+name = "mfv_frame"
+bytes = 2                # the frame whose chunks are being streamed
+
+[[claims.dp]]
+name = "mfv_phase"
+bytes = 2                # the next chunk, 0..2
+
+[[claims.dp]]
+name = "mfv_back"
+bytes = 2                # the HIDDEN buffer: 0 = A, 2 = B
+
+[[claims.dp]]
+name = "mfv_ready"
+bytes = 2                # non-zero = the hidden buffer holds a whole frame
+
+[[claims.dp]]
+name = "mfv_seekp"
+bytes = 2                # non-zero = a loop seek is in flight
+
+[[claims.dp]]
+name = "mfv_shown"
+bytes = 2                # the frame index on screen (for the test + HUD)

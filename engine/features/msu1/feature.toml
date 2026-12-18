@@ -1,0 +1,77 @@
+# msu1 — the MSU-1 cartridge chip: streamed CD-quality audio + a data stream
+# (global). docs/104 is the spec of record: the register map, the busy-flag
+# contract, the file formats, the bandwidth arithmetic and the hardware notes.
+#
+# WHAT IT SUPPLIES. Detection (the "S-MSU1" ID at $2002-$2007), audio (track
+# select with the AUDIO-BUSY wait and the TRACK-MISSING check, play once or
+# looping, stop, volume set and a per-frame volume fade, a playing query), and
+# the data stream's SEEK (with the DATA-BUSY wait, blocking for main-thread
+# callers and non-blocking for a VBlank streamer) plus a byte read. A feature
+# that STREAMS the data port by DMA (msu1_fmv) declares its own VBlank
+# transfer with `source = "msu1_data"` and positions it through this
+# feature's seek; it never writes the port block itself.
+#
+# CART-LAYOUT INDEPENDENT. The chip answers at $2000-$2007 in every system
+# bank ($00-$3F/$80-$BF) whatever the cart's ROM mapping is, so nothing here
+# assumes LoROM: the routines address the ports `a:` with DB in that range
+# (every contract below says DB=0). It composes beside an SA-1 or GSU layout
+# the same way — the S-CPU talks to it; the coprocessor does not.
+#
+# FALLBACK IS THE CALLER'S. Every entry point is safe without the chip
+# (ES_MSU_ON = 0 makes each one a no-op returning "unavailable"), so a game
+# composes this unconditionally and chooses its SPC song when msu1_play
+# reports the chip or the track missing.
+name = "msu1"
+role = "feature"
+
+# THE CHIP. Presence-only, program-wide exclusive (allocator
+# check_msu1_exclusivity): one seek pointer, one playing track, both persist
+# across scenes. Declaring it is also what opens $2000-$2007 to this game's
+# no_literals pass (symbol_map io_allowed).
+[[claims.msu1]]
+name = "msu1_chip"
+
+# THE PORTS, declared to the reg-ownership pass: every write to the block
+# lives in this feature (seek, track, volume, control).
+[[claims.reg]]
+name = "msu1_ports"
+registers = ["MSU1"]
+
+[[claims.dp]]
+name = "msu_on"
+bytes = 2                # non-zero = the chip answered "S-MSU1" at boot
+
+[[claims.dp]]
+name = "msu_vol"
+bytes = 2                # the volume last written to $2006 (0..255)
+
+[[claims.dp]]
+name = "msu_vtgt"
+bytes = 2                # the fade's target volume (0..255)
+
+[[claims.dp]]
+name = "msu_vrate"
+bytes = 2                # fade step, volume units per frame (0 = no fade)
+
+[[claims.dp]]
+name = "msu_trk"
+bytes = 2                # the track last selected ($FFFF = none)
+
+# THE BUSY-POLL COUNT: status reads the last busy wait took (a blocking wait
+# counts every poll; the non-blocking VBlank check adds one per VBlank). On
+# hardware it is the measured wait; on Mesen2, whose busy bits never assert,
+# it is 1. The MSU1_BUSY_SIM build variant (docs/104 §6) reads it to fake
+# busy for the first N polls, which is how the wait itself is proven.
+[[claims.dp]]
+name = "msu_polls"
+bytes = 2
+
+# ...and the polls the last AUDIO-busy wait (msu1_play's) took, kept apart
+# because a data seek follows a track start at boot and would overwrite it.
+[[claims.dp]]
+name = "msu_apolls"
+bytes = 2
+
+[init]
+zero = ["msu_on", "msu_vol", "msu_vtgt", "msu_vrate", "msu_polls",
+        "msu_apolls"]

@@ -28,6 +28,7 @@ LD65    := ld65
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
 	camera_follow maze jumper patrol sprite_game four_pads fp-labels \
+	msu1_demo msu1-busysim msu1-content \
 	mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
@@ -455,6 +456,79 @@ $(BUILD)/four_pads.lbl: $(BUILD)/four_pads.sfc
 	cmp $(BUILD)/four_pads_dbg.sfc $(BUILD)/four_pads.sfc
 
 fp-labels: $(BUILD)/four_pads.lbl
+
+# ---- msu1_demo: the MSU-1 chip end to end (docs/104) -
+# A looping MSU-1 music track with a fade and a half-volume toggle, and a
+# 224x128 20 fps video streamed from the data file into BG1; the SPC plays the
+# same song when the chip or the track is missing. The ROM is the rail; the
+# FILES BESIDE IT (msu1_demo.msu, msu1_demo-1.pcm) are generated content,
+# kept out of git: `make msu1-content` renders them (tools/gen_msu1.py) and
+# the tests generate their own small fixtures. No .msu beside the ROM = no
+# chip, by the emulator's and the FXPak's own rule.
+MSD      := game/msu1_demo
+MSD_MAP  := $(BUILD)/msd
+MSD_ASM  := $(MSD)/main.asm $(wildcard $(MSD)/scenes/*.asm) \
+            $(wildcard engine/features/*/*.asm)
+MSD_INC  := -I $(MSD_MAP) -I $(VROM) -I $(MSD) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/msu1 -I engine/features/msu1_fmv \
+		-I vendor/tad -I assets/audio/export
+
+$(MSD_MAP)/engine_state_globals.inc $(MSD_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(MSD)/game.toml \
+		$(MSD)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(MSD) --features-dir engine/features \
+		--out $(MSD_MAP)
+
+$(BUILD)/msd_tad_wrapper.o: engine/features/audio/tad_wrapper.asm \
+		vendor/tad/tad-audio.s vendor/tad/tad-audio.inc \
+		$(MSD_MAP)/engine_state_globals.inc | $(BUILD)
+	$(CA65) -I $(MSD_MAP) -I vendor/tad -o $@ $<
+
+$(BUILD)/msd_tad_data.o: assets/audio/export/tad_audio_data.asm \
+		assets/audio/export/tad_audio_data.bin | $(BUILD)
+	$(CA65) --bin-include-dir assets/audio/export -o $@ $<
+
+$(BUILD)/msu1_demo.sfc: $(MSD_ASM) $(MSD)/msd.inc \
+		$(MSD_MAP)/engine_state_globals.inc \
+		$(BUILD)/msd_tad_wrapper.o $(BUILD)/msd_tad_data.o \
+		$(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(MSD_MAP)/symbol_map.json $(MSD_ASM)
+	$(CA65) $(MSD_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/msu1_demo.o $(MSD)/main.asm
+	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/msu1_demo.o \
+		$(BUILD)/msd_tad_wrapper.o $(BUILD)/msd_tad_data.o
+	$(PY) tools/fix_checksum.py $@
+
+msu1_demo: $(BUILD)/msu1_demo.sfc
+
+# --- the BUSY-SIM twin: the same sources with -D MSU1_BUSY_SIM=N, so every
+# status poll reports DATA BUSY + AUDIO BUSY for the first N polls of a wait —
+# the shape a cart produces and Mesen2 never does. tests/test_msu1_demo.py
+# runs it to prove each wait waits (docs/104 §6). A test variant, not a ship
+# artifact: it differs from msu1_demo.sfc only inside the MSU1_STATUS macro.
+MSD_BUSY_N := 5
+$(BUILD)/msu1_demo_busysim.sfc: $(BUILD)/msu1_demo.sfc
+	$(CA65) $(MSD_INC) --bin-include-dir $(BUILD)/assets \
+		-D MSU1_BUSY_SIM=$(MSD_BUSY_N) \
+		-o $(BUILD)/msu1_demo_busysim.o $(MSD)/main.asm
+	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/msu1_demo_busysim.o \
+		$(BUILD)/msd_tad_wrapper.o $(BUILD)/msd_tad_data.o
+	$(PY) tools/fix_checksum.py $@
+
+msu1-busysim: $(BUILD)/msu1_demo_busysim.sfc
+
+# --- the CONTENT: the demo's real music + video, beside build/msu1_demo.sfc.
+# Not part of any gate (generated, large, kept out of git). Inputs are named
+# in docs/104 §8: a WAV recorded from this tree's own SPC song and frames
+# captured from this tree's own rails (tools/gen_msu1_content.py records
+# both, then tools/gen_msu1.py packs them).
+msu1-content: $(BUILD)/msu1_demo.sfc
+	$(PY) tools/gen_msu1_content.py --rom $(BUILD)/msu1_demo.sfc
 
 # --- the mtap probe: the input stack composed ALONE (tests/test_mtap.py) ---
 # A test fixture, not a rail (tests/fixtures/mtap_probe — no game/ dir, so the
@@ -3462,6 +3536,7 @@ gates: | $(BUILD)
 	run camera_follow; run maze; run jumper; run patrol; \
 	run sprite_game; \
 	run four_pads; \
+	run msu1_demo; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -3483,7 +3558,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads \
+	           four_pads msu1_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -3659,7 +3734,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe \
+	four_pads fp-labels mtap-probe msu1_demo msu1-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
@@ -3905,8 +3980,8 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads stomper scroll_run \
-	brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
+	camera_follow maze jumper patrol sprite_game four_pads msu1_demo stomper \
+	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
 	split_h_persp_demo shp-autodemo racer mode7_chamber railshooter rs-probe \
 	m7_oshoot rpg boss boss_saucer meteor_event mode7_flight seam_irq_trial \

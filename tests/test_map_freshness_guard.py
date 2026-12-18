@@ -327,6 +327,9 @@ def test_the_tree_agrees_with_the_rule():
         # test_mtap_cost.py reads the same map, but inside a test, not at
         # module scope, so it is not an entry here.
         "test_four_pads.py": ["build/fp/symbol_map.json"],
+        # msu1_demo (docs/104), same shape: its map IS in conftest.MAPS
+        # ("msu1_demo") and in _SUBDIR_MAP ("msd"), added in the same commit.
+        "test_msu1_demo.py": ["build/msd/symbol_map.json"],
         # Same family (stomper), same shape: its map IS in
         # conftest.MAPS ("stomper") and in _SUBDIR_MAP ("st"); registering it
         # moves the rail from "sites 5+6+9 not required" to demanded in

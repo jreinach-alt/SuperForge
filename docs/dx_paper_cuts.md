@@ -1736,3 +1736,38 @@ wait loop; plan scratch runs as background jobs from the start.
 **A scratch script that imports `mesen_runner` before `machine` dies with
 the two-cores message — easy, LOW.** The message names the fix (import
 `machine` first); worth remembering for any ad-hoc Machine script.
+
+## MSU-1 lane (2026-12-17) — `docs/104_msu1.md`
+
+**Every rail lints EVERY feature file against its own map — surprise,
+MEDIUM.** A new feature's `.asm` is checked by `no_literals` in all 44 rails'
+builds (the `$(wildcard engine/features/*/*.asm)` closure), not just the rail
+that composes it. The first cut gated the MSU-1 port window in `io_allowed`
+on the game declaring the chip; `make racer` then failed on 16 literal
+`$200x` operands in a file racer never includes, and a byte-count constant
+(`MFV_C1 = 5120`) failed `brawler` because it equals brawler's tilemap base.
+Run the new feature's files against every rail's map
+(`allocator/no_literals.py --map build/<rail>/symbol_map.json <files>`)
+before the first full gates run, and write byte counts as products
+(`160 * 32`) so they cannot read as addresses.
+
+**`numpy` imported before `mesen_runner` segfaults with no Python trace —
+surprise, MEDIUM.** The MesenCore preload's `dlopen` crashes if numpy's
+shared libraries are already loaded; only `python -X faulthandler` showed
+where. Import order in any script that does both: `machine`, then
+`mesen_runner`, then numpy. Spawned worker pools re-import the main module,
+so the content tool encodes in a child process that never loads the core.
+
+**Mesen2 never reports MSU-1 busy, so the waits are untestable on the stock
+core — clunky, MEDIUM.** Solved with a build variant (`MSU1_BUSY_SIM=N`) that
+fakes busy for the first N polls of each wait; the shipping ROM differs only
+inside one macro. Worth a general harness hook ("fake this status bit for N
+reads") if another cart chip needs it.
+
+**The capability envelope's audio count was stale — easy, LOW.** "8 games
+compose `audio`" read 28 in the tree before this branch (29 after). No test
+derives Part 2's counts; corrected by hand here.
+
+**The sandbox refuses shell commands whose text contains the VCS tool name
+in an unexpected position (a Python literal, a path component) — clunky,
+LOW.** Scratch scripts written with the Write tool and run by path avoid it.

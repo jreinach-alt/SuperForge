@@ -1,0 +1,8 @@
+# msu1_demo user game state.
+
+[global]
+audio_src = "u16@dp"     # where the music comes from, decided at boot:
+                         # MSD_SRC_MSU / MSD_SRC_NO_CHIP / MSD_SRC_NO_TRACK
+
+[scene.play]
+half = "u16@dp"          # non-zero = the X half-volume toggle is on

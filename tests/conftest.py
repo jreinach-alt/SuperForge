@@ -1231,6 +1231,9 @@ MAPS = {
     "build/fp/symbol_map.json": (
         "four_pads",
         ["--game", "game/four_pads", "--features-dir", "engine/features"]),
+    "build/msd/symbol_map.json": (
+        "msu1_demo",
+        ["--game", "game/msu1_demo", "--features-dir", "engine/features"]),
     "build/st/symbol_map.json": (
         "stomper",
         ["--game", "game/stomper", "--features-dir", "engine/features"]),
@@ -1328,6 +1331,7 @@ _SUBDIR_MAP = {"aur": "build/aur/symbol_map.json",
                "pat": "build/pat/symbol_map.json",
                "sprg": "build/sprg/symbol_map.json",
                "fp": "build/fp/symbol_map.json",
+               "msd": "build/msd/symbol_map.json",
                "st": "build/st/symbol_map.json",
                "sr": "build/sr/symbol_map.json",
                "br": "build/br/symbol_map.json",
