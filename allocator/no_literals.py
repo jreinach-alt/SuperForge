@@ -1843,9 +1843,16 @@ def _store_port(dest: str, aliases: dict[str, int]) -> int | None:
     return v if _in_io(v) else None
 
 
+# The bank-0 io windows this tool polices: the PPU/APU B-bus window, the CPU
+# register window, and the MSU-1 cart window (docs/104 §3 — `MSU1` is the
+# only footprint name there, so an undeclared write to it is refused like
+# any other port write).
+IO_POLICED = ((0x2000, 0x2007), (0x2100, 0x21FF), (0x4200, 0x43FF))
+
+
 def _in_io(v: int) -> bool:
     """The bank-0 io window this tool polices."""
-    return 0x2100 <= v <= 0x21FF or 0x4200 <= v <= 0x43FF
+    return any(lo <= v <= hi for lo, hi in IO_POLICED)
 
 
 def _reg_override_for(lines: list[str], idx: int, port: int, site,
@@ -2178,7 +2185,7 @@ def scan_reg_ownership(path: Path, lines: list[str],
             via = f"DP=${dp:04X}"
             if off == "unfoldable":
                 if not any(dp <= hi and dp + 0xFF >= lo for lo, hi in
-                           ((0x2100, 0x21FF), (0x4200, 0x43FF))):
+                           IO_POLICED):
                     continue            # the page misses the io window whole
                 line_sites[i - 1] = _site_id(i - 1, UNRESOLVED_PORT)
                 if stats is not None:

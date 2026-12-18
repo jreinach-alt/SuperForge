@@ -1,0 +1,5 @@
+# reg-gate fixture (FIRES): a write into the MSU-1 window ($2000-$2007) from
+# a feature holding no `MSU1` claim. docs/104 §3: the window is literal in
+# every map, so ownership is the only thing that refuses this.
+name = "rgfx_msu1_fires"
+role = "fixture"

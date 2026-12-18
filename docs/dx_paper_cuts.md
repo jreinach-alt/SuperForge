@@ -1771,3 +1771,13 @@ derives Part 2's counts; corrected by hand here.
 **The sandbox refuses shell commands whose text contains the VCS tool name
 in an unexpected position (a Python literal, a path component) — clunky,
 LOW.** Scratch scripts written with the Write tool and run by path avoid it.
+
+**The writer gate polices only $2100-$21FF and $4200-$43FF — surprise,
+MEDIUM.** `no_literals._in_io` decided which port writes the ownership check
+examines; a write to a port outside those two windows was never examined,
+whatever `io_allowed` and `REGISTER_FOOTPRINT` said. Found by planting an
+undeclared `sta $2006` that passed. The MSU-1 window is now in
+`IO_POLICED`. **Open, not fixed here:** the joypad ports `$4016-$4017`
+(`JOYSER`, docs/102) are outside it too, so an undeclared joypad strobe
+write is still unchecked; adding them is a one-line change that needs a
+census of today's writers first.

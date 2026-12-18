@@ -2075,3 +2075,30 @@ def test_site_label_has_exactly_one_caller_and_owns_the_sentence():
         f"{src.count(chr(34) + sentence + chr(34))} times — route the second "
         f"through _site_label")
     assert "_site_label(None)" in src, "_window_desc must call it"
+
+
+# --------------------------------------------------------------------------
+# the MSU-1 window (docs/104 §3): literal in every map, policed by ownership
+# --------------------------------------------------------------------------
+
+# Every emitted map carries the window in io_allowed (test_allocator pins
+# it); the synthetic map above predates it.
+MSU_MAP = json.loads(json.dumps(GFIX_MAP))
+MSU_MAP["spaces"]["io_allowed"].append([0x2000, 0x2007])
+
+
+def test_msu1_undeclared_write_fires(tmp_path):
+    r = run_on(tmp_path,
+               FIX / "engine/features/rgfx_msu1_fires/rgfx_msu1_fires.asm",
+               map_dict=MSU_MAP)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "[reg]" in r.stderr and "$2006" in r.stderr
+    assert "MSU1" in r.stderr and "rgfx_msu1_fires" in r.stderr
+    assert "[address]" not in r.stderr     # the ADDRESS is fine; the OWNER is not
+
+
+def test_msu1_owner_writes_silent(tmp_path):
+    r = run_on(tmp_path,
+               FIX / "engine/features/rgfx_msu1_owned/rgfx_msu1_owned.asm",
+               map_dict=MSU_MAP)
+    assert r.returncode == 0, r.stdout + r.stderr

@@ -1,0 +1,7 @@
+# reg-gate fixture (SILENT): the same kind of writes, by the declared owner.
+name = "rgfx_msu1_owned"
+role = "fixture"
+
+[[claims.reg]]
+name = "rgfx_msu1_ports"
+registers = ["MSU1"]
