@@ -32,9 +32,11 @@ at = 128                 # OBJ palettes 0-3 (hardware: OBJ CGRAM from 128)
 #  +4 t0     the frame stamp that opened the window.
 #            TICK: ok — a measurement window, refresh-rate frames long
 #  +6 ups    the last window's updates per second
+#  +8 n      the spark count, copied from the update state at each publish
+# +10 best   the sweep's best count, likewise
 [[claims.dp]]
 name = "sbd_hud"
-bytes = 8
+bytes = 12
 
 [[claims.reg]]
 name = "sbd_layers"

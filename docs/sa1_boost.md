@@ -28,8 +28,10 @@ ways:
 | plain | `--board plain` | the S-CPU, 3.58 MHz (FastROM) | S-CPU direct page | WRAM, bank `$7E` |
 
 `--board plain` drops the cart and turns boost off (a plain LoROM cart).
-`--boost on|off` flips boost alone; `boost` on a board that is not `sa1` is
-refused with a legible error.
+`--boost on|off` flips boost alone. Two combinations are refused with a
+legible error: `boost` on a board that is not `sa1`, and an `sa1` cart with
+boost off (the S-CPU would run the update from slow ROM beside an idle SA-1,
+a build nothing tests; the S-CPU build of a boost game is `--board plain`).
 
 ## 2. What the allocator moves
 
@@ -56,7 +58,8 @@ The globals include gains four constants the code assembles against:
 
 On a plain build the same claims and variables place exactly as they did
 before Boost existed: every pre-existing rail's allocator output and ROM are
-byte-identical. A boost claim cannot be pinned with `at`.
+byte-identical. A boost claim cannot be pinned with `at` (refused when the
+feature loads; `test_a_pinned_boost_claim_is_refused`).
 
 ## 3. THE UPDATE CONTRACT
 
@@ -81,9 +84,16 @@ S-CPU before each kick, sits in the page:
 | `ES_BST_OBUF` | the OAM image to write: offset 0 or 544 within `ES_BST_OAM` |
 
 Its output is a whole 544-byte OAM image in the block. `bst_mul_q8` is a
-multiply with identical bits on both CPUs (the maths unit boosted; two 8×8
-products and a rounding fix-up plain), so the two builds compute the same
-game. The test proves that bit-for-bit (§6).
+multiply, `floor(v * k / 256)`, with identical bits on both CPUs: boosted, the
+SA-1's maths unit; plain, the PPU's signed 16×8 multiplier (`$211B`/`$211C` →
+`$2134-6`), which BG modes 0-6 leave free and which answers at once — the
+S-CPU's fastest multiply for this shape, so the plain baseline is not
+handicapped. Its k operand is signed 8-bit, so for k ≥ 128 the routine adds v
+back. Both paths, and `tools/sbd_reference.py`, agree with `floor(v*k/256)`
+on all 16,777,216 (v, k) pairs (checked by a numpy model of each path). On
+the emulator the two builds' states match the reference at the snapshots of
+§6. The plain path's one condition: no NMI may write M7A-M7Y or BG1HOFS/VOFS
+(they share the PPU's write-twice latch).
 
 ## 4. The split tick
 
@@ -109,7 +119,30 @@ NMI: boost_nmi_commit                         jsr update ... rts
   memory type, so this matters (docs/sa1.md, paper cuts).
 - On the plain build `boost_frame` calls `boost_run` (same D/DB setup,
   `jsr`) and publishes at once. The plain demo also jumps into the FastROM
-  mirror at boot, so the baseline is a fair 3.58 MHz S-CPU.
+  mirror at boot (only on a board without the SA-1: on an SA-1 cart bank
+  `$80` is a Super MMC block, not a mirror), so the baseline is a 3.58 MHz
+  S-CPU.
+- Besides the update, the S-CPU does the commit every frame: the OAM DMA,
+  one HUD text run, the present half after each publish, input.
+
+### When the SA-1 fails
+
+`boost_init`, `boost_run` and `boost_frame` pass the sa1 feature's carries up
+(docs/sa1.md §3): C SET means the update CPU failed them. Then:
+
+| cause | `BST_STOP` | also |
+|---|---|---|
+| `sa1_boot` timed out (never signed in) | `0001` | sa1 `FLAG` bit 0 |
+| `boost_run`: `sa1_call` refused, or `sa1_wait` timed out | `0002` | `FLAG` bit 3 or bit 1 |
+| an update still running after `BST_TIMEOUT` (60) frames | `0004` | — |
+| `boost_frame`: `sa1_call` refused the kick | `0008` | `FLAG` bit 3, `REF` + 1 |
+
+Each failure counts once in `BST_SKIP`, and boost stops: no update is started
+again, and **nothing a refused or abandoned update drew is published** — the
+screen keeps the last update that finished. `BST_BUSY` is set only after
+`sa1_call` returns C clear, and the inbox is written only after `sa1_poll`
+says nothing is in flight, so a refusal can neither publish a buffer the SA-1
+never wrote nor rewrite a running job's inputs.
 
 ## 5. The demo: `game/sa1_boost_demo`
 
@@ -123,31 +156,43 @@ count holds one frame per update for 128 updates (one attractor period).
 FINE, from the last count that held (or from 128): each count must hold for
 384 updates; a miss before any count is confirmed steps down by one, a miss
 after one ends the sweep on the confirmed count. The HUD shows the board,
-the count now running, updates per second and the count the sweep found. The
+the count now running, updates per second and the count the sweep found
+(and, boosted, the failure readout of §7). The
 D-pad changes the count: UP/DOWN by 1, R/L by 8, from 1 to 128 (the OAM's
 limit).
 
 `make sa1_boost_demo` builds both images: `build/sa1_boost_demo.sfc`
 (SA-1) and `build/sa1_boost_demo_plain.sfc` (LoROM).
 
-**Measured** (`tests/test_sa1_boost_demo.py`, Mesen2; frame rate counted from
-OAM changes per real second, never a game counter):
+**Measured** (`tests/test_sa1_boost_demo.py`, Mesen2):
 
-| region | plain cart (S-CPU, FastROM) | Boost (SA-1) | Boost / plain | at 128 objects: plain / Boost | update time, Boost / plain |
-|---|---|---|---|---|---|
-| NTSC | **16** objects at 60 fps | **104** at 60 fps | **6.5×** | 8.6 / 29.9 fps | **0.29×** |
-| PAL | **19** objects at 50 fps | **124** at 50 fps | **6.5×** | 8.3 / 25.2 fps | **0.33×** |
+| region | **update time, Boost / plain** | most at full rate: plain / Boost | count ratio | at 128 objects: plain / Boost |
+|---|---|---|---|---|
+| NTSC | **0.27×** (27 vs 101 sparks per stretch) | 26 / 105 at 60 fps | 4.0× | 12.0 / 29.9 fps |
+| PAL | **0.26×** (32 vs 121) | 32 / 125 at 50 fps | 3.9× | 12.6 / 25.2 fps |
 
-"At 60 fps" means the boot sweep's count: it held one frame per update for
-three attractor periods, and the test confirms a new OAM image every frame
-at that count. The edge is soft: the update's cost depends on the sparks'
-state (wall reflections; on the plain build the multiply's sign), so a count
-or two above it drops a frame only now and then. "Update time" is frames per
-update on the plain build over frames per update on Boost at 128 objects,
-both counted from OAM over 3 s; both are whole frames per update there, so
-the figure moves by a few hundredths between runs (NTSC plain read 7.6 and
-8.6 fps in two runs). The counts are the throughput figure. The same workload on both CPUs: the state after each
-update is bit-identical between the builds (§6).
+- **Update time** is the figure to compare with other engines. Both builds
+  start an update right after the NMI and are read at the same park
+  scanline; the sparks each has finished by then (the update loop's own
+  index, read off I-RAM or WRAM, the same count every update) are the sparks
+  each CPU updates in the same real time. Their ratio is Boost's time per
+  spark over plain's. The plain build's own per-frame progress (29 NTSC)
+  agrees.
+- **Most at full rate** is the boot sweep's count: it held one frame per
+  update for three attractor periods, and the test confirms a new OAM image
+  every frame there (OAM changes per real second, master clock). The edge is
+  soft: the cost depends on the sparks' state (wall reflections), so a count
+  or two above it drops a frame only now and then. The count ratio is larger
+  than the inverse of the update-time ratio because the plain frame also
+  holds the S-CPU's commit work, which Boost runs beside the update. It
+  depends on the workload: this one is multiply-heavy (16 multiplies per
+  spark per update).
+- **At 128 objects** both builds take whole frames per update (NTSC plain 5,
+  Boost 2; PAL plain 4, Boost 2), so that frame rate is the update time
+  rounded up to frames.
+- Before the plain baseline used the PPU multiplier (it made two 8×8 products on the
+  S-CPU's unsigned unit), plain held 16 / 19 sparks and the counts read 6.5×;
+  that compared against a slower S-CPU than necessary.
 
 ## 6. Tests
 
@@ -155,20 +200,41 @@ update is bit-identical between the builds (§6).
 (`tests/sbd_probe.py`):
 
 - **state**: the objects' positions and velocities read out of BW-RAM
-  (boosted) or WRAM (plain) at two idle instants ~150 updates apart, against
-  `tools/sbd_reference.py` stepped over the same updates — every word;
-- **OAM**: every frame's 544 bytes read from OAM, each equal to the
-  reference's image for some update, never an older one than the frame
-  before;
+  (boosted) or WRAM (plain) at two idle instants, against
+  `tools/sbd_reference.py` stepped over the same updates — every word. Twice
+  per run: at 3/4 of the best count (~150 updates apart, an update well inside
+  a frame) and at 128 (240 frames, every update spanning several frames);
+- **OAM**: every frame's 544 bytes read from OAM in both of those spans, each
+  equal to the reference's image for some update, in order, never an older
+  one than the frame before; at 128, at least 120 distinct sprite positions
+  (every spark has its own target);
 - **frame rate**: OAM changes per real second (master clock) at the count
   the game found, at that count + 1 and at 128;
-- **the ratio**: Boost's count at least 3× plain's, and at 128 objects the
-  update's time at most 1/3 of plain's;
-- the SA-1's boot record; the allocator's two placements and its refusal.
+- **the comparison**: update time per spark (above) at most 1/3 of plain's,
+  the full-rate count at least 3× plain's, and at 128 at least twice the
+  frame rate;
+- **failure** (`tests/sbd_fault_probe.py`, both regions): after ~300 healthy
+  updates the running ROM is patched so the SA-1 refuses the next kick, or
+  never finishes the next update. The final OAM must be the reference image of
+  the spark state in BW-RAM (the last update that finished, nothing stale),
+  nothing must publish after the in-flight update, and the HUD rows read back
+  from VRAM must show `SKIP 0001` and the `STOP` / `FLAG` / `REF` codes;
+- **HUD**: on healthy runs the diagnostic rows read back from VRAM are all
+  zero, `WAIT` equal to the sa1 record;
+- the SA-1's boot record; the allocator's two placements and its three
+  refusals (boost off an SA-1 cart, an SA-1 cart with boost off, a pinned
+  boost claim).
 
 ## 7. On a console
 
 - Needs FXPak firmware v1.12.0 or later (docs/sa1.md §9).
+- **The HUD reads out failures** (boosted build, rows 4-5, hex):
+  `FLAG` / `WAIT` / `REF` are the sa1 diagnostic record (docs/sa1.md §9:
+  flag bits, the boot job's poll count, `sa1_call` refusals), `SKIP` counts
+  updates refused or abandoned, `STOP` is the cause above. Healthy:
+  `FLAG 0000`, `WAIT` a small count (emulator `01DC`), `REF 0000`,
+  `SKIP 0000`, `STOP 0000`. A frozen picture with `STOP` non-zero is a
+  diagnosed failure, not a hang.
 - Not yet checked on hardware: the S-CPU's OAM DMA from BW-RAM while the SA-1
   writes the other image in BW-RAM (the SA-1 waits during the DMA; the
   emulator models that, the board's exact stall is not measured); the WRAM

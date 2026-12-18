@@ -7,6 +7,10 @@
 ; declares the board); the S-CPU half is engine/features/boost/boost.asm.
 
 ; --- sa1x_boost_enter: run a game routine under THE UPDATE CONTRACT ----------
+; WIDTH-RISK: an IRQ job on the SA-1 that moves D (tcd) and DB (SF_SET_DB,
+; pea/plb/plb: stack-balanced) and calls a game routine that may return in
+; either width; `rep #$30` restores A16/I16 before the rts to the IRQ
+; handler, which itself restores D and DB and forces its own widths.
 ; CONTRACT sa1x_boost_enter
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16

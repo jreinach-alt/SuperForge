@@ -7,7 +7,9 @@
 ;            word written before it is read, on whichever CPU runs updates
 ;   update   THE UPDATE CONTRACT: input, the boot sweep, the physics, the OAM
 ;            image — the whole per-frame game
-;   present  S-CPU, after an update is published: the HUD
+;   present  S-CPU, after an update is published: the HUD's counters
+;   hud      S-CPU, every tick: one HUD value per frame, published or not, so
+;            the boost / SA-1 diagnostic fields keep updating on a stall
 ; `update` and `init` see only update state (page `z:` words, block `a:`
 ; arrays under DB = the block's bank) and call only bst_mul_q8: on the
 ; boosted build they run on the SA-1, which can reach nothing else.
@@ -17,6 +19,8 @@
 TXT_ATTR = (7 << 10) | (1 << 13)    ; BG3 palette 7, priority
 HUD_ROW_TITLE = 1
 HUD_ROW_BOARD = 2
+HUD_ROW_DG1   = 4                   ; boosted: FLAG / WAIT (sa1 diagnostics)
+HUD_ROW_DG2   = 5                   ; boosted: REFUSED / SKIP / STOP
 HUD_ROW_N     = 23
 HUD_ROW_UPS   = 24
 HUD_ROW_BEST  = 25
@@ -28,6 +32,13 @@ HUD_SLOT = ES_SBD_HUD + 0
 HUD_PUBS = ES_SBD_HUD + 2
 HUD_T0   = ES_SBD_HUD + 4
 HUD_UPS  = ES_SBD_HUD + 6
+HUD_N    = ES_SBD_HUD + 8
+HUD_BEST = ES_SBD_HUD + 10
+.if ::SF_BOOST
+HUD_SLOTS = 8                       ; n, ups, best + five diagnostic fields
+.else
+HUD_SLOTS = 3
+.endif
 
 ; Update-state words, read by the S-CPU's present through the page's S-CPU
 ; address (the page is S-CPU DP on the plain build, I-RAM on the boosted).
@@ -142,10 +153,20 @@ enter:
     lda #.loword(s_help)
     ldx #(ES_V_TEXT_MAP + HUD_ROW_HELP * 32 + HUD_LBL_C)
     jsr puts
+.if ::SF_BOOST
+    lda #.loword(s_dg1)
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG1 * 32 + HUD_LBL_C)
+    jsr puts
+    lda #.loword(s_dg2)
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG2 * 32 + HUD_LBL_C)
+    jsr puts
+.endif
     ; ---- the present half's own state (S-CPU DP) ------------------------
     stz z:HUD_SLOT
     stz z:HUD_PUBS
     stz z:HUD_UPS
+    stz z:HUD_N
+    stz z:HUD_BEST
     lda a:ES_SM_FRAME
     sta z:HUD_T0
     rts
@@ -162,10 +183,14 @@ exit:
     rts
 
 ; --- tick: the S-CPU's half of the frame -------------------------------------
+; boost_frame's carry (C set = the SA-1 failed: nothing started, nothing
+; published) needs no branch here: boost has stopped itself, and the HUD
+; below shows why on every frame from now on.
 tick:
     .a16
     .i16
-    jmp boost_frame
+    jsr boost_frame
+    jmp hud
 
 ; =============================================================================
 ; init — THE UPDATE CONTRACT. Every update-state word, written before read.
@@ -310,17 +335,22 @@ update:
 @obj:
     .a16
     ; this spark's own target: the attractor plus an offset from its index,
-    ; x + ((38 i) & 127) - 64, y + ((22 i) & 63) - 32, so the field spreads
-    ; over a patch instead of collapsing onto one point (US_I = 2 i)
+    ; x + ((37 i) & 127) - 64, y + ((22 i) & 63) - 32, so the field spreads
+    ; over a patch instead of collapsing onto one point. 37 is odd, so the
+    ; 128 x offsets are all different: every spark has its own target
+    ; (US_I = 2 i; US_T and US_TX are free until the target is stored)
     lda z:US_I
+    lsr a
+    sta z:US_T                  ; i
     asl a
+    asl a
+    sta z:US_TX                 ; 4 i
     asl a
     asl a
     asl a                       ; 32 i
     clc
-    adc z:US_I
-    adc z:US_I
-    adc z:US_I                  ; 38 i (no carry: i < 128)
+    adc z:US_TX                 ; 36 i
+    adc z:US_T                  ; 37 i (no carry: i < 128)
     and #$007F
     clc
     adc z:US_AX
@@ -700,12 +730,29 @@ tri:
 ; =============================================================================
 ; present — S-CPU, after an update is published (A16 I16 DB=0 D=0)
 ; =============================================================================
-; Counts published updates per region refresh-worth of frames (60 NTSC, 50
-; PAL) -> updates per real second; then one HUD value per call.
+; Counts the publish and copies the two counts the HUD shows out of the
+; update state (the page: I-RAM on the boosted build). Only here, while no
+; update runs: the HUD itself runs every frame, update or not.
 present:
     .a16
     .i16
     inc z:HUD_PUBS
+    lda a:PG_N
+    sta z:HUD_N
+    lda a:PG_BEST
+    sta z:HUD_BEST
+    rts
+
+; =============================================================================
+; hud — S-CPU, every tick (A16 I16 DB=0 D=0): one HUD value per call
+; =============================================================================
+; Updates per real second: publishes counted over a region refresh-worth of
+; frames (60 NTSC, 50 PAL). Then the round robin: n, ups, best, and on the
+; boosted build the five diagnostic fields, in hex, straight from WRAM:
+; sa1's FLAG / WAIT / REFUSED (docs/sa1.md §9) and boost's SKIP / STOP.
+hud:
+    .a16
+    .i16
     lda a:ES_SM_FRAME
     sec
     sbc z:HUD_T0
@@ -715,44 +762,80 @@ present:
     ldx #50
 :   stx z:ES_TXT_PTR            ; borrowed scratch (no string in flight)
     cmp z:ES_TXT_PTR
-    bcc @hud
+    bcc @slot
     lda z:HUD_PUBS
     sta z:HUD_UPS
     stz z:HUD_PUBS
     lda a:ES_SM_FRAME
     sta z:HUD_T0
-@hud:
+@slot:
     .a16
     lda #TXT_ATTR
     sta z:ES_TXT_TMP
     lda z:HUD_SLOT
     inc a
-    cmp #3
+    cmp #HUD_SLOTS
     bcc :+
     lda #0
 :   sta z:HUD_SLOT
-    cmp #1
-    beq @ups
-    cmp #2
-    beq @best
-    lda a:PG_N
+    asl a
+    tax
+    jmp (hud_slot_tab, x)
+
+hud_slot_tab:
+    .word hud_n, hud_ups, hud_best
+.if ::SF_BOOST
+    .word hud_flag, hud_wait, hud_ref, hud_skip, hud_stop
+.endif
+
+hud_n:
+    .a16
+    lda z:HUD_N
     ldx #(ES_V_TEXT_MAP + HUD_ROW_N * 32 + HUD_VAL_C)
-    bra @dec
-@ups:
+    bra hud_dec
+hud_ups:
     .a16
     lda z:HUD_UPS
     ldx #(ES_V_TEXT_MAP + HUD_ROW_UPS * 32 + HUD_VAL_C)
-    bra @dec
-@best:
+    bra hud_dec
+hud_best:
     .a16
-    lda a:PG_BEST
+    lda z:HUD_BEST
     ldx #(ES_V_TEXT_MAP + HUD_ROW_BEST * 32 + HUD_VAL_C)
-@dec:
+hud_dec:
     .a16
     phx
     jsr bcd16
     plx
     jmp text_queue_hex4
+.if ::SF_BOOST
+; the diagnostic fields: raw hex (codes and counts), cells per s_dg1 / s_dg2
+hud_flag:
+    .a16
+    lda a:SA1_DG_FLAGS
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG1 * 32 + HUD_LBL_C + 5)
+    jmp text_queue_hex4
+hud_wait:
+    .a16
+    lda a:SA1_DG_WAIT
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG1 * 32 + HUD_LBL_C + 16)
+    jmp text_queue_hex4
+hud_ref:
+    .a16
+    lda a:SA1_DG_BUSY
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG1 * 32 + HUD_LBL_C + 26)
+    jmp text_queue_hex4
+hud_skip:
+    .a16
+    lda z:BST_SKIP
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG2 * 32 + HUD_LBL_C + 5)
+    jmp text_queue_hex4
+hud_stop:
+    .a16
+    lda z:BST_STOP
+    ldx #(ES_V_TEXT_MAP + HUD_ROW_DG2 * 32 + HUD_LBL_C + 16)
+    jmp text_queue_hex4
+.endif
 
 ; --- bcd16: A (< 10000) as packed BCD (double-dabble, decimal-mode adds) ---
 bcd16:
@@ -784,6 +867,11 @@ s_n:     .byte "SPARKS", 0
 s_ups:   .byte "UPDATES PER SECOND", 0
 s_best:  .byte "MOST AT FULL RATE", 0
 s_help:  .byte "UP/DOWN +-1   L/R +-8", 0
+.if ::SF_BOOST
+; values at label column + 5 / 16 / 26 (hud_flag ... hud_stop)
+s_dg1:   .byte "FLAG ----  WAIT ----  REF ----", 0
+s_dg2:   .byte "SKIP ----  STOP ----", 0
+.endif
 
 ; OBJ palettes 0-3 (BGR555): transparent, dim, mid, bright.
 obj_pal:

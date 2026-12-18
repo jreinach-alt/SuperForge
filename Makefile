@@ -561,7 +561,19 @@ $(BUILD)/sa1_boost_demo_plain.sfc: $(SBD_ASM) $(SBD)/sbd.inc \
 	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/sa1_boost_demo_plain.o
 	$(PY) tools/fix_checksum.py $@
 
-sa1_boost_demo: $(BUILD)/sa1_boost_demo.sfc $(BUILD)/sa1_boost_demo_plain.sfc
+# The labelled twin (sa1_demo's pattern): tests/sbd_fault_probe.py patches a
+# COPY of the boosted ROM at labelled sites to force an SA-1 timeout and a
+# refusal; the `cmp` proves the labels describe the shipped ROM.
+$(BUILD)/sa1_boost_demo.lbl: $(BUILD)/sa1_boost_demo.sfc
+	$(CA65) -I $(SBD_MAP) $(SBD_INC) --bin-include-dir $(BUILD)/assets -g \
+		-o $(BUILD)/sa1_boost_demo_dbg.o $(SBD)/main.asm
+	$(LD65) -C $(VROM)/sa1_512k.cfg -Ln $@ \
+		-o $(BUILD)/sa1_boost_demo_dbg.sfc $(BUILD)/sa1_boost_demo_dbg.o
+	$(PY) tools/fix_checksum.py $(BUILD)/sa1_boost_demo_dbg.sfc
+	cmp $(BUILD)/sa1_boost_demo_dbg.sfc $(BUILD)/sa1_boost_demo.sfc
+
+sa1_boost_demo: $(BUILD)/sa1_boost_demo.sfc $(BUILD)/sa1_boost_demo_plain.sfc \
+		$(BUILD)/sa1_boost_demo.lbl
 
 # --- the labelled twin (m7_dungeon's pattern): same sources, `-g` + `-Ln`, and
 # the `cmp` proves the label file describes the binary that ships. The cost

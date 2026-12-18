@@ -17,9 +17,13 @@ Spec keys: rom, map, shot (screenshot path), window_s. Prints one
                  tools/sbd_reference.py stepped between them; and every
                  frame's OAM (read from OAM memory) against the reference's
                  image for some update in that span
+  ref_max        the same check at SBD_MAX, where an update spans several
+                 frames (Boost 2, plain ~4-7): the publish/kick deferral
   rate           OAM changes per REAL second (master clock) at the game's
                  best count, at best+1, and at SBD_MAX — the frame rate the
                  player sees, never a game counter
+  hud            the HUD's diagnostic rows (boosted build), read back from
+                 the BG3 tilemap in VRAM, and the WRAM fields behind them
 """
 from __future__ import annotations
 
@@ -169,74 +173,84 @@ def main() -> int:
         m.advance(60)
         return pword("US_N")
 
+    def ref_check(span):
+        """State + OAM against the reference over `span` frames at the
+        current count: two idle snapshots, every frame's OAM in between."""
+        s0 = snapshot()
+        n = s0["n"]
+        refs = [dict(px=list(s0["px"]), py=list(s0["py"]), vx=list(s0["vx"]),
+                     vy=list(s0["vy"]), upd=s0["upd"])]
+        for _ in range(span + 10):
+            s = json.loads(json.dumps(refs[-1]))
+            R.step(s, n)
+            refs.append(s)
+        parked = bytes([0, 0xF0, 0, 0]) * (SBD_MAX - n) + bytes(32)
+        images = [R.oam_image(s, n) + parked for s in refs]
+        # Match IN ORDER: a damped spark field driven by a periodic attractor
+        # settles into a cycle, so whole images recur a period (128 updates)
+        # apart and a global image->update lookup is ambiguous. Each frame
+        # must show the same update as the frame before or a later one (a
+        # short forward window); an image found only BEHIND the last match is
+        # a backstep.
+        seen, unmatched, lead, ks, back = 0, 0, 0, [], []
+        first_back = None
+        for _ in range(span):
+            m.advance(1)
+            o = oam()
+            seen += 1
+            cur = ks[-1] if ks else 0
+            # a frame shows at most one update more than the frame before, so
+            # a few updates of look-ahead suffice; a whole-cycle search would
+            # alias (update -1, the lead frame's, equals update 127 once
+            # locked)
+            hit = next((j for j in range(cur, min(cur + 4, len(images)))
+                        if images[j] == o), None)
+            if hit is not None:
+                ks.append(hit)
+                continue
+            old = next((j for j in range(cur - 1, max(cur - 9, -1), -1)
+                        if images[j] == o), None) if ks else None
+            if old is not None:
+                back.append((cur, old))
+                if len(back) == 1:
+                    first_back = dict(frame=seen, recent=ks[-6:], old=old)
+            elif ks:
+                unmatched += 1      # after the first match: a real miss
+            else:
+                lead += 1           # still the update before s0's image
+        s1 = snapshot()
+        k1 = (s1["upd"] - s0["upd"]) & 0xFFFF
+        want = refs[k1]
+        arrays_ok = all(s1[a] == want[a] for a in ("px", "py", "vx", "vy"))
+        first_bad = None
+        if not arrays_ok:
+            for a in ("px", "py", "vx", "vy"):
+                for i in range(SBD_MAX):
+                    if s1[a][i] != want[a][i]:
+                        first_bad = [a, i, s1[a][i], want[a][i]]
+                        break
+                if first_bad:
+                    break
+        return dict(n=n, upd0=s0["upd"], updates=k1, arrays_ok=arrays_ok,
+                    first_bad=first_bad, n_after=s1["n"],
+                    frames=seen, oam_unmatched=unmatched,
+                    oam_lead=lead,
+                    oam_backsteps=back, oam_first_back=first_back,
+                    oam_k_monotonic=all(a <= b for a, b in zip(ks, ks[1:])),
+                    oam_k_first=ks[0] if ks else None,
+                    oam_k_last=ks[-1] if ks else None,
+                    oam_distinct=len(set(ks)),
+                    moved=sum(1 for i in range(n)
+                              if refs[0]["px"][i] != want["px"][i]),
+                    # every live spark drawn at its own place (the per-spark
+                    # targets are all different): distinct (x, y) in the last
+                    # matched image
+                    dots=len({(o[4 * i], o[4 * i + 1]) for i in range(n)}))
+
     # ---- the state + OAM check, at 3/4 of best: an update then ends well
     # inside a frame, so idle instants exist on both builds -------------
     out["ref_n"] = set_n(max(1, best * 3 // 4))
-    s0 = snapshot()
-    n = s0["n"]
-    refs = [dict(px=list(s0["px"]), py=list(s0["py"]), vx=list(s0["vx"]),
-                 vy=list(s0["vy"]), upd=s0["upd"])]
-    span = 150
-    for _ in range(span + 10):
-        s = json.loads(json.dumps(refs[-1]))
-        R.step(s, n)
-        refs.append(s)
-    parked = bytes([0, 0xF0, 0, 0]) * (SBD_MAX - n) + bytes(32)
-    images = [R.oam_image(s, n) + parked for s in refs]
-    # Match IN ORDER: a damped spark field driven by a periodic attractor
-    # settles into a cycle, so whole images recur a period (128 updates)
-    # apart and a global image->update lookup is ambiguous. Each frame must
-    # show the same update as the frame before or a later one (a short
-    # forward window); an image found only BEHIND the last match is a
-    # backstep.
-    seen, unmatched, lead, ks, back = 0, 0, 0, [], []
-    first_back = None
-    for _ in range(span):
-        m.advance(1)
-        o = oam()
-        seen += 1
-        cur = ks[-1] if ks else 0
-        # a frame shows at most one update more than the frame before, so a
-        # few updates of look-ahead suffice; a whole-cycle search would alias
-        # (update -1, the lead frame's, equals update 127 once locked)
-        hit = next((j for j in range(cur, min(cur + 4, len(images)))
-                    if images[j] == o), None)
-        if hit is not None:
-            ks.append(hit)
-            continue
-        old = next((j for j in range(cur - 1, max(cur - 9, -1), -1)
-                    if images[j] == o), None) if ks else None
-        if old is not None:
-            back.append((cur, old))
-            if len(back) == 1:
-                first_back = dict(frame=seen, recent=ks[-6:], old=old)
-        elif ks:
-            unmatched += 1          # after the first match: a real miss
-        else:
-            lead += 1               # still the update before s0's image
-    s1 = snapshot()
-    k1 = (s1["upd"] - s0["upd"]) & 0xFFFF
-    want = refs[k1]
-    arrays_ok = all(s1[a] == want[a] for a in ("px", "py", "vx", "vy"))
-    first_bad = None
-    if not arrays_ok:
-        for a in ("px", "py", "vx", "vy"):
-            for i in range(SBD_MAX):
-                if s1[a][i] != want[a][i]:
-                    first_bad = [a, i, s1[a][i], want[a][i]]
-                    break
-            if first_bad:
-                break
-    out["ref"] = dict(n=n, upd0=s0["upd"], updates=k1, arrays_ok=arrays_ok,
-                      first_bad=first_bad, n_after=s1["n"],
-                      frames=seen, oam_unmatched=unmatched,
-                      oam_lead=lead,
-                      oam_backsteps=back, oam_first_back=first_back,
-                      oam_k_monotonic=all(a <= b for a, b in zip(ks, ks[1:])),
-                      oam_k_first=ks[0] if ks else None,
-                      oam_k_last=ks[-1] if ks else None,
-                      moved=sum(1 for i in range(n)
-                                if refs[0]["px"][i] != want["px"][i]))
+    out["ref"] = ref_check(150)
 
     for _ in range(80):                             # R until SBD_MAX
         if pword("US_N") >= SBD_MAX:
@@ -245,6 +259,49 @@ def main() -> int:
         m.advance(20)
     m.advance(60)
     out["rate"]["max"] = dict(n=pword("US_N"), **rate(w))
+    # ---- the update's own time at the cap, not quantised to frames --------
+    # Both builds kick an update right after the NMI (the plain one waits
+    # for it too) and every park point sits at the same scanline, so the
+    # sparks an update has FINISHED by the first park after its kick
+    # (US_I / 2, the loop's own index) are the sparks that build updates in
+    # the same stretch of real time. The ratio of the two is the ratio of
+    # update times per spark — what a player's frame budget buys — without
+    # the whole-frame rounding of the OAM rate. The plain build's later
+    # parks of the same update give its per-frame rate too (a cross-check).
+    first, per_frame, prev = [], [], None
+    for _ in range(120):
+        m.advance(1)
+        cur = (pword("US_UPD"), pword("US_I"))
+        if prev is not None and cur[1] < 2 * SBD_MAX:
+            if prev[1] == 2 * SBD_MAX:
+                first.append(cur[1] // 2)
+            elif prev[0] == cur[0] and cur[1] > prev[1]:
+                per_frame.append((cur[1] - prev[1]) // 2)
+        prev = cur
+    first.sort()
+    per_frame.sort()
+    out["progress"] = dict(
+        first=first, per_frame=per_frame,
+        first_median=first[len(first) // 2] if first else None,
+        per_frame_median=per_frame[len(per_frame) // 2] if per_frame else None)
+    # ---- and at the cap, where every update spans several frames ---------
+    out["ref_max"] = ref_check(240)
+    if boost:
+        vr = MemoryType.SnesVideoRam
+        tmap = sym["ES_V_TEXT_MAP"]["start"]
+
+        def hud_row(row):
+            cells = m.read_bytes(vr, (tmap + row * 32) * 2, 64)
+            return "".join(chr(32 + (cells[2 * c] | (cells[2 * c + 1] & 3)
+                                     << 8) % 96) for c in range(32))
+        ctl = sym["ES_BST_CTL"]["start"]
+        dg = sym["ES_SA1_DIAG"]["start"]
+        wr = MemoryType.SnesWorkRam
+        out["hud"] = dict(
+            row4=hud_row(4), row5=hud_row(5),
+            diag=m.read_bytes(wr, dg, 12).hex(),
+            skip=int.from_bytes(m.read_bytes(wr, ctl + 12, 2), "little"),
+            stop=int.from_bytes(m.read_bytes(wr, ctl + 14, 2), "little"))
     out["hud_ups"] = int.from_bytes(m.read_bytes(
         MemoryType.SnesWorkRam, sym["ES_SBD_HUD"]["start"] + 6, 2), "little")
     m.close()

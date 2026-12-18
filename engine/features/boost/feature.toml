@@ -32,7 +32,13 @@
 #                     S-CPU does not contend with the SA-1 for cart ROM
 #   boost_nmi_commit  the NMI half: the published OAM buffer -> OAM
 #   bst_mul_q8        the update's multiply: floor(A * X / 256), the SA-1's
-#                     maths unit when boosted, the S-CPU's multiplier when not
+#                     maths unit when boosted, the PPU's signed multiplier when not
+#
+# boost_init, boost_run and boost_frame return C SET when the SA-1 failed
+# them (boot timed out, a call refused, a wait or an update timed out): the
+# failure is counted (BST_SKIP), boost stops (BST_STOP), and nothing that
+# update drew is ever published. A game's HUD shows both next to the sa1
+# diagnostic record.
 name = "boost"
 role = "feature"
 depends = ["scene_mgr", "input"]
@@ -63,7 +69,7 @@ boost = true             # (0 or ES_BST_OAM_SIZE / 2)
 
 [[claims.dp]]
 name = "bst_mt"
-bytes = 6                # bst_mul_q8's scratch (S-CPU path)
+bytes = 2                # bst_mul_q8's scratch (S-CPU path): v
 boost = true
 
 # ---- the double-buffered OAM shadow the update writes and the NMI commits.
@@ -80,9 +86,12 @@ boost = true
 #  +4 acc:   presses accumulated since the running update started
 #  +6 lastk: the frame stamp of the last update start
 #  +8 vec:   boost_run's routine pointer (plain build)
+# +10 waitf: frames the running update has taken (its timeout)
+# +12 skip:  updates refused or abandoned, + a failed boot / init (the HUD)
+# +14 stop:  why boost stopped, BST_STOP_* bits (0 = running)
 [[claims.dp]]
 name = "bst_ctl"
-bytes = 10
+bytes = 16
 
 # The idle stub (`wai / lda nmi_ready / bne / rtl`), copied to WRAM at boot:
 # the S-CPU waits for VBlank fetching from WRAM, not cart ROM.
@@ -108,7 +117,9 @@ channels = 1
 vblank_bytes_per_frame = 544
 vblank_transfers_per_frame = 1
 
-# The S-CPU multiplier ($4202/$4203 -> $4216): bst_mul_q8's plain path.
+# The PPU's signed multiplier (M7A/M7B -> $2134-$2136): bst_mul_q8's plain
+# path. Free in BG modes 0-6; a Mode 7 rail cannot compose boost's plain
+# build (the allocator refuses the M7A/M7B collision).
 [[claims.reg]]
-name = "bst_alu"
-registers = ["ALU"]
+name = "bst_mul"
+registers = ["M7A", "M7B"]

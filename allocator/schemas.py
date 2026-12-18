@@ -698,7 +698,7 @@ class BytesClaim:             # dp / wram blocks
                               # assert bridges the two) or packed. The
                               # VramClaim.at / CgramClaim.at precedent.
     # BOOST (docs/sa1_boost.md): a dp/wram claim that is GAME-UPDATE state.
-    # On a plain build (or an SA-1 build with boost off) it is an ordinary
+    # On a plain build it is an ordinary
     # dp/wram claim; on a boosted build the allocator moves it to the SA-1's
     # memories — dp -> the boost page in I-RAM, wram -> the boost block in
     # BW-RAM — so the update can run on the second CPU unchanged.
@@ -2357,8 +2357,9 @@ class GameManifest:
     # The board, as a PROJECT setting (docs/sa1_boost.md): `cart = "sa1"`
     # composes engine/features/sa1 into the globals. `boost` is three-valued:
     # None = not a boost game (nothing emitted — every existing rail), False =
-    # a boost game built with the update on the S-CPU, True = the update on
-    # the SA-1. allocate.py's --board / --boost override both, which is how
+    # a boost game built with the update on the S-CPU (a plain cart only:
+    # allocate() refuses it on an SA-1 cart), True = the update on the SA-1.
+    # allocate.py's --board / --boost override both, which is how
     # one source tree builds as either cart.
     cart: str | None = None
     boost: bool | None = None

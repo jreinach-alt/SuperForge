@@ -27,12 +27,35 @@
 ;             publishes at once.
 ; An update that runs past a frame simply misses it: nothing is published,
 ; the screen keeps the last picture, and the next kick reports dt = 2.
+;
+; FAILURE (docs/sa1_boost.md §7). Every carry the sa1 feature returns is
+; passed up: boost_init, boost_run and boost_frame return C SET when the
+; update CPU failed them. A failure is recorded, never published:
+;   BST_SKIP  +1 for every update that was not started (refused) or was
+;             abandoned (timed out), and for a failed boot or init job
+;   BST_STOP  the cause bits (BST_STOP_*). Non-zero = boost is stopped:
+;             no update is started again and nothing is published again, so
+;             the screen keeps the last picture an update FINISHED
+; together with the sa1 diagnostic record (docs/sa1.md §9), which a game's
+; HUD shows so a console failure reads as a cause, not a frozen screen.
 
 BST_FRONT = ES_BST_CTL + 0
 BST_BUSY  = ES_BST_CTL + 2
 BST_ACC   = ES_BST_CTL + 4
 BST_LASTK = ES_BST_CTL + 6
 BST_VEC   = ES_BST_CTL + 8
+BST_WAITF = ES_BST_CTL + 10             ; frames the running update has taken.
+                                        ;   TICK: ok — counts toward the hang bound
+BST_SKIP  = ES_BST_CTL + 12             ; updates refused / abandoned (HUD)
+BST_STOP  = ES_BST_CTL + 14             ; why boost stopped (0 = running)
+
+BST_STOP_BOOT   = $0001                 ; sa1_boot: the SA-1 never signed in
+BST_STOP_RUN    = $0002                 ; boost_run: call refused or wait timed out
+BST_STOP_UPDATE = $0004                 ; an update passed the BST_TIMEOUT bound
+BST_STOP_REFUSE = $0008                 ; boost_frame: sa1_call refused a kick
+BST_TIMEOUT     = 60                    ; frames an update may take before it
+                                        ;   is abandoned (the demo's worst: 2).
+                                        ;   TICK: ok — a hang bound, ~1 s NTSC
 
 BST_OAM_IMAGE = ES_BST_OAM_SIZE / 2     ; one 544-byte OAM image
 BST_OAM_LOW   = BST_OAM_IMAGE - 32      ; its 512-byte entry table
@@ -49,7 +72,10 @@ BSTQ_REGS     = $4300 + ES_H_BSTQ_CH * 16
 ;   out:      the SA-1 booted (boosted build); the WRAM idle stub in place;
 ;             BOTH OAM images written in full (every sprite parked at Y=$F0,
 ;             hi tables zero) so the first commit reads initialised bytes;
-;             the commit state idle with image 0 front
+;             the commit state idle with image 0 front; BST_SKIP zero.
+;             C clear = ready. C SET = sa1_boot timed out (boosted build
+;             only): BST_STOP = BST_STOP_BOOT, BST_SKIP = 1, and boost_run /
+;             boost_frame refuse from here on
 ;   clobbers: A, X, N, Z, C
 ;   tail:     rts
 boost_init:
@@ -57,7 +83,12 @@ boost_init:
     .i16
     SF_ASSERT_WIDTH 16, 16, "boost_init"
 .if SF_BOOST
-    jsr sa1_boot                ; BW-RAM writable from here on
+    jsr sa1_boot                ; BW-RAM writable from here on (SBWE is set
+    lda #0                      ;   before the READY wait, so a boot that
+    rol a                       ;   timed out leaves it writable too)
+    pha                         ; the verdict: 1 = timed out (2 bytes, A16)
+.else
+    pea 0
 .endif
     ldx #0
 :   lda f:boost_idle_rom, x
@@ -75,8 +106,16 @@ boost_init:
     stz z:BST_FRONT
     stz z:BST_BUSY
     stz z:BST_ACC
+    stz z:BST_WAITF
+    stz z:BST_SKIP
+    stz z:BST_STOP
     lda a:ES_SM_FRAME
     sta z:BST_LASTK
+    pla                         ; the boot verdict (A16: the push above)
+    beq :+
+    lda #BST_STOP_BOOT
+    jmp boost_stop              ; C set
+:   clc
     rts
 ; X = the image's first byte, Y = the end of its entry table. Parks the 128
 ; entries (X = 0, Y = $F0, tile 0, attr 0), then zeroes the 32-byte hi table.
@@ -112,7 +151,11 @@ boost_init:
 ;   entry:    A16 I16 DB=0 DP=0
 ;   exit:     A16 I16 DB=0 DP=0
 ;   in:       A = the routine (bank $00), entered under THE UPDATE CONTRACT
-;   out:      the routine has run to completion on the update CPU
+;   out:      C clear: the routine has run to completion on the update
+;             CPU. C SET (boosted build only): it did not — boost was
+;             already stopped, sa1_call refused, or sa1_wait timed out (the
+;             last two raise BST_STOP_RUN and count BST_SKIP). The routine's
+;             state must then be treated as never written
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  nothing in flight (boot, or between boost_frame calls with no
 ;             update running). For the game's one-time init
@@ -122,11 +165,29 @@ boost_run:
     .i16
     SF_ASSERT_WIDTH 16, 16, "boost_run"
 .if SF_BOOST
+    ldy z:BST_STOP
+    bne @stopped
     tax                         ; the routine rides in the mailbox argument
     lda #sa1x_boost_enter
     jsr sa1_call
-    jmp sa1_wait
+    bcs @failed                 ; refused: nothing was queued
+    jsr sa1_wait
+    bcs @failed                 ; timed out: the SA-1 is still on it
+    rts                         ; C clear
+@failed:
+    .a16
+    lda #BST_STOP_RUN
+    jmp boost_stop
+@stopped:
+    .a16
+    sec
+    rts
 .else
+; WIDTH-RISK: the plain arm re-points D at the boost page and DB at the
+; block, then calls the game's routine through the page. Entry A16/I16 D=0
+; DB=0; the routine may return in either width, so `rep #$30` restores
+; A16/I16 before plb/pld put DB and D back. Stack: phd (2) + phb (1) pushed,
+; plb (1) + pld (2) popped — the routine itself must leave S balanced.
     sta z:BST_VEC
     phd
     phb
@@ -135,14 +196,27 @@ boost_run:
                                 ;   a port; phd/pld bracket it
     SF_SET_DB SF_BOOST_DB
     ldx #0
-    jsr (BST_VEC, x)            ; (abs,x) reads bank $00 = the DP word
+    jsr (BST_VEC, x)            ; (abs,x) reads the PROGRAM bank: $00, or
+                                ;   the $80 FastROM mirror on the plain cart —
+                                ;   both map low WRAM, so it is the DP word
     rep #$30
     .a16
     .i16
     plb
     pld
+    clc                         ; the S-CPU cannot fail its own call
     rts
 .endif
+
+; --- boost_stop: record a failure and stop boost ------------------------------
+; In: A16 I16 D=0, A = the BST_STOP_* cause. Out: C SET. Clobbers A.
+boost_stop:
+    .a16
+    .i16
+    tsb z:BST_STOP
+    inc z:BST_SKIP
+    sec
+    rts
 
 ; --- boost_frame: the S-CPU's half of the tick (once per frame) --------------
 ; CONTRACT boost_frame
@@ -152,7 +226,13 @@ boost_run:
 ;   out:      a finished update published (front = its OAM image) and the
 ;             game's present half run; the next update given its inbox and
 ;             started — or, boosted, nothing if the SA-1 is still on the
-;             last one (the frame keeps the last picture)
+;             last one (the frame keeps the last picture). C clear = normal.
+;             C SET (boosted build only) = no update was started this frame
+;             because the update CPU failed: boost was already stopped
+;             (BST_STOP), or this frame's update was refused, or the running
+;             one passed BST_TIMEOUT frames (both count BST_SKIP and stop
+;             boost). A refused or abandoned update is NEVER published: the
+;             screen keeps the last update that finished
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  the rail defines boost_game_update (THE UPDATE CONTRACT) and
 ;             boost_game_present (S-CPU, A16 I16 DB=0 D=0, reads update
@@ -165,16 +245,37 @@ boost_frame:
     lda z:ES_INP_PRESS
     ora z:BST_ACC
     sta z:BST_ACC               ; presses survive a frame the update spans
-    lda z:BST_BUSY
-    beq @kick
 .if SF_BOOST
+    lda z:BST_STOP
+    bne @stopped                ; the update CPU failed: nothing runs again
+    lda z:BST_BUSY
+    beq @idle
     jsr sa1_poll
-    beq :+
-    rts                         ; still drawing: this frame shows the last one
-:   jsr boost_publish
-.endif
-@kick:
+    beq @finished
+    inc z:BST_WAITF             ; still drawing: this frame shows the last one
+    lda z:BST_WAITF
+    cmp #BST_TIMEOUT
+    bcs @timeout
+    clc
+    rts
+@timeout:
     .a16
+    lda #BST_STOP_UPDATE        ; abandoned: its image is never published
+    jmp boost_stop
+@stopped:
+    .a16
+    sec
+    rts
+@finished:
+    .a16
+    jsr boost_publish
+@idle:
+    .a16
+    ; One job at a time (docs/sa1.md §3): the inbox below is the job's input,
+    ; so it is written only once the mailbox says nothing is in flight.
+    jsr sa1_poll
+    bne @refused
+.endif
     ; ---- the inbox (the page: S-CPU DP or I-RAM — one absolute form) -----
     lda a:ES_SM_FRAME
     tax
@@ -190,16 +291,28 @@ boost_frame:
     lda z:BST_FRONT
     eor #BST_OAM_IMAGE          ; the image NOT on screen
     sta a:SF_BOOST_PAGE + ES_BST_OBUF
-    lda #1
-    sta z:BST_BUSY
 .if SF_BOOST
     ldx #boost_game_update
     lda #sa1x_boost_enter
-    jmp sa1_call                ; non-blocking: published at a later frame
+    jsr sa1_call                ; non-blocking: published at a later frame
+    bcs @refused                ; nothing queued: BUSY stays 0, no publish
+    lda #1
+    sta z:BST_BUSY              ; only now: a job the SA-1 really has
+    stz z:BST_WAITF
+    clc
+    rts
+@refused:
+    .a16
+    lda #BST_STOP_REFUSE
+    jmp boost_stop
 .else
+    lda #1
+    sta z:BST_BUSY
     lda #boost_game_update
     jsr boost_run
-    jmp boost_publish           ; plain: finished, so publish now
+    jsr boost_publish           ; plain: finished, so publish now
+    clc
+    rts
 .endif
 
 ; --- boost_publish: the finished update's image becomes front ----------------
@@ -213,6 +326,9 @@ boost_publish:
     jmp boost_game_present
 
 ; --- boost_frame_sync: arm the NMI, sleep in WRAM until it has run -----------
+; WIDTH-RISK: the stub is raw bytes that assume A8 (its `lda dp` has a 1-byte
+; operand only in A8) and D = 0. boost_frame_sync enters it after `sep #$20`
+; and goes back to A16 with `rep #$20`; the index width is never touched.
 ; CONTRACT boost_frame_sync
 ;   entry:    A16 I16 DB=0 DP=0
 ;   exit:     A16 I16
@@ -248,6 +364,8 @@ boost_idle_rom:
 .assert ES_BST_IDLE_SIZE = 8, error, "boost: the idle stub is 8 bytes"
 
 ; --- boost_nmi_commit: the published OAM image -> OAM (every armed VBlank) ---
+; WIDTH-RISK: entered from the NMI hook in A8/I16; toggles to A16 for the
+; source address and DAS, and back to A8 before the MDMAEN write. Exit A8.
 ; CONTRACT boost_nmi_commit
 ;   entry:    A8 I16 DB=0
 ;   in:       the rail's sm_nmi_hook convention
@@ -283,64 +401,45 @@ boost_nmi_commit:
 
 ; --- bst_mul_q8: the update's multiply ---------------------------------------
 ; A = floor(v * k / 256), the same bits on both builds. Boosted, it is the
-; SA-1's maths unit (sa1x_mul_q8, sa1_boost.asm); plain, the S-CPU's 8x8
-; multiplier twice, with the rounding made to match.
+; SA-1's maths unit (sa1x_mul_q8, sa1_boost.asm); plain, the PPU's signed
+; 16x8 multiplier ($211B/$211C -> $2134-$2136), which Mode 1 leaves free and
+; which answers at once: the S-CPU's fastest multiply for this shape.
 .if SF_BOOST
 bst_mul_q8 = sa1x_mul_q8
 .else
 ; CONTRACT bst_mul_q8
 ;   entry:    A16 I16
 ;   exit:     A16 I16
-;   in:       under THE UPDATE CONTRACT; A = v, signed 16-bit
-;             (|v| < 32768); X = k, 0..255
+;   in:       under THE UPDATE CONTRACT; A = v, signed 16-bit; X = k, 0..255
 ;   out:      A = floor(v * k / 256)
-;   clobbers: N, Z, C (and the multiplier). X and Y preserved
+;   clobbers: N, Z, C, V (and M7A, M7B). X and Y preserved
+;   assumes:  BG mode 0-6 (in Mode 7 the PPU uses the multiplier while it
+;             draws), and no NMI writes M7A-M7Y or BG1HOFS/BG1VOFS: they
+;             all share the PPU's one write-twice latch, so an NMI between
+;             the two M7A writes would replace v's low byte.
+;             sa1_boost_demo's NMI writes INIDISP, OAM, VRAM and HDMAEN only
 ;   tail:     rts
+; The k operand is SIGNED 8-bit: a k of 128..255 multiplies as k - 256, so
+; for those v is added back: floor(v * (k - 256) / 256) + v = floor(v*k/256).
 bst_mul_q8:
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "bst_mul_q8"
-    sta z:ES_BST_MT             ; v (its sign decides the rounding)
-    cmp #$8000                  ; sta sets no flags: test the sign here
-    bcc :+
-    eor #$FFFF
-    inc a
-:   sta z:ES_BST_MT + 2         ; |v|
+    sta z:ES_BST_MT             ; v (added back when k >= 128)
     sep #$20
     .a8
+    sta f:$00211B               ; M7A low byte (the latch)
+    xba
+    sta f:$00211B               ; M7A high byte: M7A = v
     txa
-    sta f:$004202               ; WRMPYA = k (held for both products)
-    lda z:ES_BST_MT + 2
-    sta f:$004203               ; WRMPYB = |v| lo: 8 cycles to the product
+    sta f:$00211C               ; M7B = k as a signed byte: product ready
     rep #$20
     .a16
-    nop
-    nop
-    lda f:$004216               ; lo * k
-    sta z:ES_BST_MT + 4
-    sep #$20
-    .a8
-    lda z:ES_BST_MT + 3
-    sta f:$004203               ; WRMPYB = |v| hi
-    rep #$20
-    .a16
-    nop
-    nop
-    lda z:ES_BST_MT + 5
-    and #$00FF                  ; (lo * k) >> 8
+    lda f:$002135               ; bits 8-23 = floor(v * (int8)k / 256)
+    cpx #128
+    bcc @done
     clc
-    adc f:$004216               ; + hi * k  = floor(|v| * k / 256)
-    bit z:ES_BST_MT
-    bpl @done
-    ; negative v: floor(-P / 256) = -ceil(P / 256)
-    pha
-    lda z:ES_BST_MT + 4
-    and #$00FF
-    cmp #1                      ; C = a fraction was dropped
-    pla
-    adc #0
-    eor #$FFFF
-    inc a
+    adc z:ES_BST_MT
 @done:
     .a16
     rts

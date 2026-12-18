@@ -2308,3 +2308,28 @@ command.
 boosted update can run across the whole frame, so at the best count there is
 no frame boundary at which the SA-1 is idle and the state is whole. The probe
 checks state at 3/4 of the best count instead, where idle instants exist.
+
+### SA-1 Boost remediation-1 (2026-12-17) — audit-1 F1, F2, F4-F9
+
+**A whole-frames ratio is not an update-time figure — surprise, MEDIUM.**
+At 128 objects both builds take whole frames per update, so "plain fps /
+Boost fps" is the update time rounded up to frames on BOTH sides: after the
+plain multiply got faster it read 0.40 on NTSC (5 vs 2 frames) and 0.50 on
+PAL (4 vs 2), and a `<= 0.45` assert failed on PAL while the real ratio was
+0.26. `machine.advance` cannot step inside a frame, but the update loop's
+own index (`US_I`) read at the park point is: both builds kick right after
+the NMI, so sparks-finished-by-park is a non-quantised time per spark,
+identical on every update (27 / 101 NTSC). Lead with that; keep the
+whole-frame rate as what the player sees.
+
+**Fault injection by writing PRG ROM at run time — easy, LOW.**
+`Machine.write_bytes(MemoryType.SnesPrgRom, off, ...)` patches the running
+cart (SA-1 board too), so a test can let a game run healthy for 300 updates
+and THEN make the SA-1 refuse or hang — which is what exposes a stale
+publish; a patch applied from boot cannot (there is nothing older to show).
+The labelled twin (`build/sa1_boost_demo.lbl`, `cmp`-checked) locates the
+sites; the probe asserts the shipped bytes before patching.
+
+**`.lbl` has no equates — clunky, LOW.** `boost_game_update = play::update`
+does not appear in ld65's `-Ln` output; scoped labels appear by their bare
+name (`.update`). The probe asserts each name is unique before using it.

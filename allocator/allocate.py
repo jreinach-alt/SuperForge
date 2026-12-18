@@ -2768,6 +2768,11 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         raise AllocationError(
             "BOOST: game.toml asks for boost = true but the cart is not an "
             "SA-1 (declare cart = \"sa1\" — the update needs the second CPU)")
+    if manifest.boost is False and cart == "sa1":
+        raise AllocationError(
+            "BOOST: boost is off on an SA-1 cart — the S-CPU would run the "
+            "update from slow ROM beside an idle SA-1, a build nothing tests. "
+            "The S-CPU build of a boost game is the plain cart: --board plain")
     boost_g: list[Placement] = []
     boost_s: dict[str, list[Placement]] = {}
     boost_page_claims, boost_ws_claims = [], []

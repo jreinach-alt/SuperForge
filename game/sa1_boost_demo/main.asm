@@ -69,6 +69,7 @@ font_bin:
 ; The two halves the boost feature calls (THE UPDATE CONTRACT / S-CPU present).
 boost_game_update  = play::update
 boost_game_present = play::present
+boost_game_init    = play::init         ; the one-time init (boost_run)
 
 ; --- sm_nmi_hook: the commit (A8/I16, DB=0, from sm_nmi_core) ---------------
 sm_nmi_hook:
@@ -86,9 +87,12 @@ sm_exit_tab:    .word play::exit
 MAIN:
     .a16
     .i16
-.if .not SF_BOOST
+.if (.not SF_BOOST) .and (.not .defined(SF_CART_SA1))
     ; plain cart: continue in the FastROM mirror (MEMSEL = 1, init.inc).
     ; Bank $80 maps the same ROM as bank $00 at 6 master clocks per fetch.
+    ; Gated on the BOARD too: on an SA-1 cart bank $80 is the Super MMC's
+    ; fourth 1 MiB block, not a mirror (and the allocator refuses that cart
+    ; with boost off anyway)
     jml main_fast | SBD_FASTROM_BANK
 main_fast:
     .a16
@@ -99,11 +103,15 @@ main_fast:
     jsr fade_init
     jsr text_dp_init
     jsr region_init
-    jsr boost_init              ; boosted: the SA-1 booted first
+    jsr boost_init              ; boosted: the SA-1 booted first. C set = it
+                                ;   never signed in: boost has stopped itself
+                                ;   (BST_STOP), and the HUD shows why
     ldx #(SCENE_PLAY * 2)
     jsr (sm_enter_tab, x)       ; the picture, under forced blank
-    lda #play::init
-    jsr boost_run               ; the game's state, on the update CPU
+    lda #boost_game_init
+    jsr boost_run               ; the game's state, on the update CPU. C set
+                                ;   = refused / timed out (or boost stopped):
+                                ;   no update will run, nothing is published
     sep #$20
     .a8
     lda #$81

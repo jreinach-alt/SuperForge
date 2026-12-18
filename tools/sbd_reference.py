@@ -68,7 +68,7 @@ def step(s: dict, n: int) -> None:
     spark through SBD_SUBSTEPS substeps. The count advances last."""
     ax, ay = attractor(s["upd"])
     for i in range(n):
-        tx = ax + ((38 * i) & 127) - 64     # each spark's own target
+        tx = ax + ((37 * i) & 127) - 64     # each spark its own target (37 odd)
         ty = ay + ((22 * i) & 63) - 32
         for _ in range(SBD_SUBSTEPS):
             s["px"][i], s["vx"][i] = _axis(s["px"][i], s["vx"][i], tx, SBD_XMAX)
