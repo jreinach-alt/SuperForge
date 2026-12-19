@@ -1945,3 +1945,54 @@ orchestrator relayed it mid-sprint; this lane re-places such claims above
 the global span or refuses, with tests for both cases. The film never
 depended on it (its transfers rewrite every register), but a port should
 wait for, or at least re-read, the source lane's audits.
+
+### MSU-1 FMV v2 audit-3 (filed by remediation 3)
+
+**A "faster re-arm" that skips registers HDMA "reloads anyway" is unsafe for
+indirect HDMA — surprise, HIGH.** Bytes 5-6 (DAS) are live state after line
+0, and the full copy had been self-healing because it also reset A2A/NLTR.
+No test drove NMI work across line 0, so the remediation's own suite stayed
+green. A screenshot-classified sweep of added NMI work, using a probe stub,
+found it in minutes.
+
+**`rem2_REPORT.md` was not written — clunky, LOW.** Audit-3 had to
+reconstruct the claims from commit messages and docs.
+
+**`test_reg_gate` needs `make microzero` first — clunky, LOW.** In a fresh
+worktree it failed on a missing `build/mz/symbol_map.json`. (Remediation 3:
+the test now builds microzero itself.)
+
+**A vector-replacing probe stub gives decisive timing sweeps — easy,
+MEDIUM.** Assembled into spare bank-0 ROM (head DMA, tail delay, V/H
+latch), it sweeps timing margins without touching source. (Remediation 3:
+kept as `tools/nmi_overrun_probe.py`.)
+
+**tick-check findings accumulated across rem1/rem2 — clunky, LOW.** No
+baseline update, because the gate is outside `gates`.
+
+### MSU-1 FMV v2 — remediation 3 (2026-12-18)
+
+**The fix for the torn re-arm exposed a second tear behind it — surprise,
+MEDIUM.** With the re-arm writing configuration only, the same sweep still
+tore at 640-704 B: the film's VBlank window itself now ran into line 0,
+where the gate's first HBlank lights the screen and the window's last bytes
+were dropped with DAS still 0. Only a VRAM diff against the source frame
+(which bytes were missing: the last 14 of one chunk and 2 of the shared
+pair) told the two apart; the screenshot class was the same. The window
+now checks its own end line and fails closed. Lesson: a sweep that finds
+one cause should be re-run after the fix, not retired.
+
+**The allocator's VBlank budget counted bytes, not time — clunky, MEDIUM.**
+The film's NMI hook spends time moving no bytes, so the budget admitted
+more extra VBlank DMA than the window could take. A feature can now
+declare `vblank_cpu_mc`; the film declares a figure derived from the
+sweep, and the sweep test checks the admission against the measurement.
+Every other feature still declares 0: their NMI time is unmeasured.
+
+**tick_lint's override binds by comment shape — clunky, LOW.** A `; TICK:
+ok` block above a routine inside its CONTRACT block bound the label as
+intended but broke width-lint's contract parser ("TICK: is not a contract
+slot"). Trailing the override on the label line satisfies both.
+
+**A 64-frame fixture pack costs 140 s of CPU — clunky, LOW.** The sweep
+uses the 16-frame pack and restarts the film with A near its end instead.

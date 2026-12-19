@@ -169,10 +169,37 @@ SuperFX v2 remediation introduced, ported unchanged). The allocator keeps
 an `own_channel` claim above the re-arm span of EVERY scene — re-placing
 it above the last HDMA channel of any scene, refusing a pin inside the span
 (the SuperFX lane's audit-2 N1) — and `msu1_fmv2.asm` asserts its channel
-is above the span at build time (a `.warning` if a non-owned vblank claim
-brings the full re-arm back: the film still plays, W3 enters on line 2).
-Its transfers write DMAP/BBAD/A1T/A1B/DAS every time regardless, so no
-register is ever assumed to survive an NMI. Measured with
+is above the span at build time. A vblank claim that is NOT `own_channel`,
+anywhere in a composition with an INIDISP gate, is now refused by the
+allocator (audit-3 R3; it was a `.warning` that said "the film still
+plays", which was wrong: with the whole-block re-arm back, the bands start
+past their first lines and the gated scene stays black). Its transfers
+write DMAP/BBAD/A1T/A1B/DAS every time regardless, so no register is ever
+assumed to survive an NMI.
+
+**What the short re-arm writes** (audit-3 R1, engine-wide). An HDMA
+channel's registers are two kinds: its CONFIGURATION — DMAP, BBAD, A1T,
+A1B (bytes 0-4) and the indirect bank DASB (byte 7) — and its WORKING
+STATE — the indirect address DAS (5-6), the table address A2A (8-9) and
+the line counter NLTR (10), which the PPU loads itself at HDMA init (line
+0) and advances every line. Remediation 2 re-armed bytes 0-7; the shadow
+holds $0000 at 5-6, and an NMI that ran past line 0 wrote that over the
+gate's live indirect address: the gate wrote INIDISP from the wrong bytes,
+lit a band, the band's VRAM writes were dropped and the picture tore (448-
+576 B of extra NMI work). The re-arm now writes configuration only (bytes
+0-4 and 7 of each channel in the span): before line 0 that is everything
+init needs, after it nothing running is touched. The full MVN copy (128 B,
+used by compositions with no `own_channel` claim) still writes everything;
+no gated composition can reach it (the refusal above).
+
+**When the VBlank window misses VBlank** (audit-3). Extra NMI work AHEAD of
+the film's hook pushes W2 toward line 0. Line 0's first HBlank opens the
+gate, so a W2 still running then loses its last bytes to a drawn line with
+DAS still 0 — nothing in the stream sees it (the sweep found the last 14 B
+of the exclusive chunk and 2 B of the shared pair gone). Every window now
+latches its end line, and a VBlank window that ended on a drawn line (or
+a top-band window that ended on or past line 40) is a FAIL — counted, the
+stream re-seeks, the picture fails closed exactly as for a skipped step. Measured with
 breakpoints on the `$420C` write, mid-film: **line 258, H≈1184** — the NMI
 now ends ~3.1 lines before line 0 and ~4.1 before the top IRQ, and W3
 enters on **line 1** (`ES_FV2_DIAG`+14, every frame of 2,200 parks).
@@ -194,16 +221,33 @@ the ROM's own guard reports what it skips): entered on line 2, every flip
 ends on line 40 and every picture is exact; entered on line 3, 4 or 5, the
 flip could no longer make line 40, and the guard skips it (below) — no
 mixed picture at any line. So the flip still has one line of IRQ lateness
-to spare, as before — but extra NMI work now has **~4 lines** to spend
-before it delays W3 at all (an OAM DMA of 544 B is ~3.3), where before the
-NMI was already eating W3's line.
+to spare, as before.
+
+**Extra NMI work, measured** (audit-3 R2; this replaces a "~4 lines"
+estimate). `tools/nmi_overrun_probe.py` adds N bytes of GP-DMA ahead of the
+game's NMI in the running ROM (`test_extra_nmi_work_across_line_0_never_
+tears`, 0-1,216 B): up to **576 B** (+ the probe's ~390 mc of setup, 4,996
+mc ≈ 3.7 lines; the NMI then ends on line 1) every frame plays and every
+picture is exact; from **592 B** W2 misses VBlank, every frame fails (FAILS
+on the status screen) and the screen holds the last whole picture or black
+until the work stops — never a torn or mixed picture at any load. An OAM
+DMA of 544 B fits, with ~3 lines of the NMI after W2 to spare (the hook's
+own work and the re-arm). The film declares that measurement to the
+allocator (`vblank_cpu_mc = 1664` in its `[claims.dma]`): the VBlank
+budget charges a feature's NMI CPU time beside its DMA bytes, so the most
+VBlank DMA the allocator admits beside the film (496 B in one more queued
+transfer) fits inside the measured slack. Work AFTER the NMI instead holds
+the top IRQ off — the late start the guard below catches (the same test's
+tail phase).
 
 **The late-start guard.** Nothing in the stream can see a transfer that
 ran into the picture: the DMA still completes (DAS 0), the PPU just drops
 the VRAM/CGRAM writes it gets in a drawn line (audit-2: line 5 → picture
 rows 72-79 wrong on both display frames). So before each top-band step —
 the tile transfer, the palette, the show — the CPU reads the V counter
-(inline, ~0.1 line from SlowROM) and compares it with the first line on
+(inline, ~0.1 line from SlowROM; `$2137` latches only while WRIO bit 7 is
+1, so the feature owns WRIO and writes it `$FF` at arm) and compares it
+with the first line on
 which that step can no longer end by line 40, reckoned at the band rate the
 allocator's budget uses (`ES_BAND_BYTES_PER_LINE`, emitted for blank-band
 scenes): line 4 for a 5,632-B window, 37 for the palette, 41 for the show.
@@ -375,9 +419,17 @@ a picture, a palette per frame, the PAL stream tagged):
   exact source picture or wholly black, never a mix; black from the failed
   flip until the re-seek's first flip, then exact to the end;
 - **the late guard**: the top IRQ moved to line 2 for the flip's window —
-  nothing skipped, every picture exact; to line 5 — skipped and counted
-  (GUARD, LATE), black, never mixed, then exact again. The deadlines test
-  also asserts the top IRQ enters on line 1 and nothing is skipped;
+  nothing skipped, every picture exact; to lines 5, 6, 8 and 20 — skipped
+  and counted (GUARD, LATE), black, never mixed, then exact again; lines 3
+  and 4 (the guard's edge) either, never mixed. The deadlines test also
+  asserts the top IRQ enters on line 1 and nothing is skipped;
+- **extra NMI work across line 0** (`tools/nmi_overrun_probe.py`): 0-1,216
+  B of GP-DMA ahead of the game's NMI, then a CPU delay after it, 6 parks
+  each and 6 without: no park is ever mixed; the NMI end crosses line 0;
+  up to the measured slack every park is exact and flips are counted, past
+  it every value fails closed (FAILS or GUARD) and recovers; the most
+  VBlank DMA the allocator admits beside the film fits inside the slack
+  (§4);
 - every record of the four streams carries its index as its sequence word;
 - **slow**: B at power-on plays the slow stream, each frame 3 parks, no
   overrun or late flip, the windows' end lines inside their deadlines;
