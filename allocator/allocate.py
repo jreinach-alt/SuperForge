@@ -103,6 +103,7 @@ class SceneMap:
     channels: list[ChannelAssign] = field(default_factory=list)
     vblank_bytes: int = 0
     vblank_transfers: int = 0       # queued GP-DMAs/frame, each paying arm cost
+    vblank_cpu_mc: int = 0          # declared NMI CPU time besides DMA (mc)
     init_zero: list[str] = field(default_factory=list)   # claim names to zero
     dma_inits: list[tuple] = field(default_factory=list)  # (claim, scope, who)
     regs: list[tuple] = field(default_factory=list)       # (RegClaim, who) — C4
@@ -2308,6 +2309,16 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
     return out
 
 
+def _vblank_cpu_bytes(sm, sub) -> int:
+    """A scene's declared NMI CPU time (`[claims.dma] vblank_cpu_mc`, global
+    + scene features) in DMA-byte equivalents, rounded up: the VBlank budget
+    is a TIME budget kept in bytes, and an NMI also spends time not moving
+    any. Without it the budget admits a composition whose NMI overruns line
+    0 on CPU time (msu1_fmv2 audit-3 R2 / gsu_v2 audit-3 R4). 0 for every
+    feature that declares nothing, so no existing map changes."""
+    return -(-sm.vblank_cpu_mc // sub.dma_mc_per_byte)
+
+
 def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
     """own_channel vs the GLOBAL re-arm span (gsu_v2 audit-2 N1).
 
@@ -2424,6 +2435,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     globals_map: list[Placement] = [*sram_map]
     gvblank = 0
     gxfers = 0
+    gcpu = 0
     ghdma: list[tuple[HdmaClaim, str]] = []
     gdma_init: list[tuple[DmaInitClaim, str, str]] = []
     greg: list[tuple] = []
@@ -2452,6 +2464,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         gbands += [(c, who) for c in f.offset_bands]
         gvblank += f.vblank_bytes_per_frame
         gxfers += f.vblank_transfers_per_frame
+        gcpu += f.vblank_cpu_mc
         g_init_zero += list(f.init_zero)
     # docs/105 §3 (msu1_fmv2 rem-2, the F1 residual): an INIDISP GATE's
     # picture entries write two bytes a line ($21FF, then INIDISP — the
@@ -2506,6 +2519,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         s_bands: list[tuple] = []
         sm.vblank_bytes = gvblank
         sm.vblank_transfers = gxfers
+        sm.vblank_cpu_mc = gcpu
         for f in feats:
             who = f"engine:{f.name}"
             s_vram += [(c, who) for c in f.vram]
@@ -2524,6 +2538,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
             s_bands += [(c, who) for c in f.offset_bands]
             sm.vblank_bytes += f.vblank_bytes_per_frame
             sm.vblank_transfers += f.vblank_transfers_per_frame
+            sm.vblank_cpu_mc += f.vblank_cpu_mc
             sm.init_zero += list(f.init_zero)
 
         # C5: compose the screen/blend vocabulary over the global+scene
@@ -2663,7 +2678,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         # F9 multi-queue model: every queued transfer beyond the first pays
         # the measured arm cost in byte-equivalents (0 until pinned).
         arm_total = sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0)
-        if sm.vblank_bytes + arm_total > sub.vblank_budget:
+        cpu_total = _vblank_cpu_bytes(sm, sub)
+        if sm.vblank_bytes + arm_total + cpu_total > sub.vblank_budget:
             contributors = [(f.name, f.vblank_bytes_per_frame)
                             for f in [*global_feats, *feats]
                             if f.vblank_bytes_per_frame]
@@ -2671,6 +2687,11 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                 contributors.append(
                     (f"arm_overhead({sm.vblank_transfers} transfers x "
                      f"{sub.vblank_arm_cost} B)", arm_total))
+            contributors += [
+                (f"{f.name} NMI CPU ({f.vblank_cpu_mc} mc at "
+                 f"{sub.dma_mc_per_byte} mc/B)",
+                 -(-f.vblank_cpu_mc // sub.dma_mc_per_byte))
+                for f in [*global_feats, *feats] if f.vblank_cpu_mc]
             _fail_over_budget("vblank-dma", sc.id, contributors,
                               sub.vblank_budget, "B/frame")
         scenes[sc.id] = sm
@@ -2808,7 +2829,8 @@ def verify(alloc: Allocation):
                             f"(ch{b.channel}) both drive {shared} in "
                             f"overlapping band {max(a.band[0], b.band[0])}-"
                             f"{min(a.band[1], b.band[1])}")
-        if sm.vblank_bytes > sub.vblank_budget:
+        if sm.vblank_bytes + _vblank_cpu_bytes(sm, alloc.substrate) > \
+                sub.vblank_budget:
             raise AssertionError(f"VERIFY: vblank budget exceeded in '{sid}'")
         # C4 register ownership, re-run over the same global+scene union the
         # solver used. Same reason the register pre-pass is mirrored above: if
@@ -3485,8 +3507,10 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             for w in vo["warnings"]:
                 rep.append(f"    WARNING: {w}")
         arm_total = sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0)
+        cpu_b = _vblank_cpu_bytes(sm, sub)
         rep.append(f"  VBLANK-DMA {sm.vblank_bytes}"
                    f"{f' + {arm_total} arm' if arm_total else ''}"
+                   f"{f' + {cpu_b} NMI CPU' if cpu_b else ''}"
                    f"/{sub.vblank_budget} B/frame"
                    f" ({sm.vblank_transfers} transfers)")
     for src, dst, bytes_, budget in alloc.edge_reloads:
@@ -3618,6 +3642,10 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                                  for c, who in [*alloc.global_regs, *sm.regs]],
                          "vblank_bytes": sm.vblank_bytes,
                          "vblank_transfers": sm.vblank_transfers,
+                         # declared NMI CPU time (mc), only where declared:
+                         # an absent key keeps every other map identical
+                         **({"vblank_cpu_mc": sm.vblank_cpu_mc}
+                            if sm.vblank_cpu_mc else {}),
                          # C5: the composed screen/blend state, present only
                          # where the scene composes it (an absent key keeps
                          # every pre-vocabulary map byte-identical). The .inc

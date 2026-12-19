@@ -1407,6 +1407,8 @@ class FeatureDecl:
     # measured band rate (frame.ntsc.band_bytes_per_line), per scene.
     blank_bytes_per_frame: int = 0
     blank_lines_per_frame: int = 0
+    # NMI CPU time besides the DMA, master clocks (charged at the DMA rate)
+    vblank_cpu_mc: int = 0
 
     def claim_names(self) -> set[str]:
         return {c.name for group in (self.vram, self.dp, self.wram, self.sram,
@@ -2044,7 +2046,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     dma_t = claims.get("dma", {})
     _table(dma_t, f"{where} [claims.dma]", {},
            {"vblank_bytes_per_frame": int, "vblank_transfers_per_frame": int,
-            "blank_bytes_per_frame": int, "blank_lines_per_frame": int})
+            "blank_bytes_per_frame": int, "blank_lines_per_frame": int,
+            "vblank_cpu_mc": int})
     vblank_bpf = dma_t.get("vblank_bytes_per_frame", 0)
     # F9 multi-queue model: each queued transfer pays an arm cost. Default is
     # one transfer when the feature moves VBlank bytes at all.
@@ -2055,6 +2058,14 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     if vblank_tpf and not vblank_bpf:
         raise SchemaError(f"{where} [claims.dma]: vblank_transfers_per_frame "
                           f"without vblank_bytes_per_frame makes no claim")
+    # The CPU time this feature spends in the NMI (its VBlank hook) BESIDES
+    # its DMA, in master clocks: the VBlank budget charges it at the DMA rate
+    # (`[dma] cost_mc_per_byte`), so a composition whose NMI would overrun
+    # VBlank in CPU time, not bytes, is refused too (msu1_fmv2 audit-3 R2,
+    # gsu_v2 audit-3 R4). Measured, not estimated; 0 = not declared.
+    vblank_cpu_mc = dma_t.get("vblank_cpu_mc", 0)
+    if vblank_cpu_mc < 0:
+        raise SchemaError(f"{where} [claims.dma]: vblank_cpu_mc must be >= 0")
     # docs/105 F5: the band windows' budget. Both or neither: bytes with no
     # lines cannot be checked, lines with no bytes claim nothing.
     blank_bpf = dma_t.get("blank_bytes_per_frame", 0)
@@ -2081,7 +2092,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        video=tuple(video), offset=tuple(offset),
                        offset_bands=tuple(offset_bands), msu1=tuple(msu1),
                        blank_bytes_per_frame=blank_bpf,
-                       blank_lines_per_frame=blank_lpf)
+                       blank_lines_per_frame=blank_lpf,
+                       vblank_cpu_mc=vblank_cpu_mc)
 
     names = [c.name for group in (decl.vram, decl.dp, decl.wram, decl.sram,
                                   decl.cgram, decl.oam, decl.hdma,

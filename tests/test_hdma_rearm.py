@@ -1,7 +1,7 @@
 """runtime: ~10 s.
 
 scene_mgr's SHORT HDMA re-arm (the `own_channel` compositions), the
-allocator rules around it, and the probe that
+allocator rules around it, the VBlank budget's CPU term, and the probe that
 pushes an NMI past line 0 (tools/nmi_overrun_probe.py).
 
 THE RULE (scene_mgr.asm, sm_nmi_core): the NMI copies each HDMA channel's
@@ -31,6 +31,9 @@ WHAT IS CLAIMED, and the output each claim is read from:
     claim); a pinned scene claim may drop its pin; an own_channel claim
     pinned onto an HDMA channel is told that an HDMA claim (phase 'active')
     holds it, not "the pool ... in phase 'vblank'";
+  * `[claims.dma] vblank_cpu_mc` charges a feature's NMI CPU time against the
+    VBlank budget at the DMA rate: a composition that fits in bytes but not
+    in time is refused, with the CPU term named; one that fits is admitted;
   * the probe moves a real ROM's NMI end monotonically across line 0 as its
     extra work grows (the latched V counter), so a sweep built on it really
     lands the re-arm after HDMA init.
@@ -185,6 +188,29 @@ def test_an_own_claim_pinned_on_an_hdma_channel_names_the_hdma_holder(tmp_path):
     msg = str(e.value)
     assert "phase 'active'" in msg and "own_channel" in msg, msg
     assert "the pool" not in msg and "phase 'vblank'" not in msg, msg
+
+
+def _cpu_case(tmp_path, cpu_mc):
+    fill = feature(tmp_path, "fill",
+                   '[claims.dma]\nvblank_bytes_per_frame = 5000\n'
+                   f'vblank_cpu_mc = {cpu_mc}\n')
+    man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ["fill"]\n')
+    return allocate(SUB, {"fill": fill}, NO_STATE, man)
+
+
+def test_nmi_cpu_time_counts_against_the_vblank_budget(tmp_path):
+    room = SUB.vblank_budget - 5000           # bytes left after the DMA
+    ok = _cpu_case(tmp_path, room * SUB.dma_mc_per_byte)
+    assert ok.scenes["s"].vblank_cpu_mc == room * SUB.dma_mc_per_byte
+    with pytest.raises(AllocationError) as e:
+        _cpu_case(tmp_path, room * SUB.dma_mc_per_byte + 1)
+    assert "NMI CPU" in str(e.value), str(e.value)
+
+
+def test_vblank_cpu_mc_must_not_be_negative(tmp_path):
+    from schemas import SchemaError
+    with pytest.raises(SchemaError, match="vblank_cpu_mc"):
+        feature(tmp_path, "bad", "[claims.dma]\nvblank_cpu_mc = -1\n")
 
 
 def test_the_probe_moves_the_nmi_end_across_line_0():
