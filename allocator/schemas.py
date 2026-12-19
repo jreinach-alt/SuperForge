@@ -117,6 +117,10 @@ class Substrate:
     # load_feature, check_msu1_exclusivity).
     msu1_ports: tuple[int, int] = (0x2000, 0x2007)
     msu1_data_port: int = 0x2001        # the sequential data-read port
+    # The measured band-window DMA rate (docs/105), bytes a line: read from
+    # the frame table HERE, once, so callers do not name a region's table
+    # (tick-lint's tick-substrate rule). None where the substrate lacks it.
+    band_bytes_per_line: int | None = None
 
     @property
     def vblank_budget(self) -> int:
@@ -183,6 +187,7 @@ def load_substrate(path: str | Path) -> Substrate:
             rom_code_windows=d["rom"].get("code_windows", 1),
             msu1_ports=tuple(d["msu1"]["ports"]),
             msu1_data_port=d["msu1"]["data_port"],
+            band_bytes_per_line=frame.get("band_bytes_per_line"),
             vblank_arm_cost_bytes=_measure_or_int(
                 d.get("measured", {}).get("vblank", {})
                  .get("arm_cost_bytes", "MEASURE"),

@@ -6,10 +6,12 @@ JOY_B     = 1 << 15
 JOY_START = 1 << 12
 
 FMD_TRACK      = 1               ; the soundtrack: <rom>-1.pcm
+; TICK: ok -- how long a demo card stays up: ~20% longer at 50 Hz, cosmetic.
 FMD_HOLD       = 120             ; frames the end card holds before the status
 FMD_SETTLE     = 3               ; film ticks before the first start (the
                                  ;   boot's auto-joypad read has settled)
 FMD_LIVE       = $FF             ; US_LIVE once started and armed
+; TICK: ok -- how long the status screen stays up: 12 s at 50 Hz, cosmetic.
 FMD_STATUS_HOLD = 600            ; frames the status screen stays (10 s)
 
 FMD_WHY_NO_CHIP   = 1            ; the status scene's boot reasons
@@ -25,7 +27,7 @@ FMD_R_SEQBAD = 8                 ; sequence-word mismatches
 FMD_R_LATEFL = 10                ; flips off the console's clock
 FMD_R_RESYNC = 12                ; re-seeks
 FMD_R_LATE   = 14                ; window overruns past a deadline
-FMD_R_FLIPS  = 16                ; frames put up
+FMD_R_FLIPS  = 16                ; pictures put up (the flip count)
 FMD_R_FFRAME = 18                ; the last short transfer's frame
 FMD_R_WORDS  = 10
 

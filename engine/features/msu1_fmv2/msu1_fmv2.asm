@@ -111,6 +111,9 @@ FV2_BLANK      = FV2_Z_TILES                   ; chr_z slot 160: the blank tile
 FV2_HDR_BYTES  = 64
 FV2_MAP_CELLS  = 32 * 32                       ; a 32x32 tilemap
 FV2_VERSION    = 2
+; TICK: ok -- the film's pacing IS display frames a picture: each region
+; plays its own stream, encoded at that region's rate (NTSC 30/20 fps, PAL
+; 25 fps), so the display frame is the unit by design (docs/105 §6).
 FV2_PER_FRAME  = 2                             ; display frames a video frame
 FV2_PER_SLOW   = 3                             ; ...in the slow streams
 FV2_REC_PAGES  = (FV2_P1 + FV2_P2 + FV2_PAL_BYTES) / 256 ; header +24: 128
@@ -151,8 +154,8 @@ FV2_DL_TOP     = FV2_TOP                       ; done before the gate opens
 ; is counted (GUARD, and LATE: the status screen's OVERRUN) and the stream
 ; re-seeks. A deadline line itself is still clean (the picture's first line
 ; is fetched on the next one: audit-2's late-IRQ probe).
-FV2_BAND_RATE  = ES_BAND_BYTES_PER_LINE        ; bytes a band line (156)
-.define FV2_LINES_FOR(nbytes) (((nbytes) + FV2_BAND_RATE - 1) / FV2_BAND_RATE)
+FV2_BAND_BPL   = ES_BAND_BYTES_PER_LINE        ; bytes a band line (156)
+.define FV2_LINES_FOR(nbytes) (((nbytes) + FV2_BAND_BPL - 1) / FV2_BAND_BPL)
 .define FV2_VLATE(nbytes) (FV2_DL_TOP + 1 - FV2_LINES_FOR(nbytes))
 FV2_VLATE_PAL  = FV2_VLATE(FV2_PAL_BYTES)      ; the palette DMA's (37)
 FV2_VLATE_SHOW = FV2_DL_TOP + 1                ; the show's: BG1SC/BG12NBA/TM
@@ -162,7 +165,9 @@ FV2_VLATE_SHOW = FV2_DL_TOP + 1                ; the show's: BG1SC/BG12NBA/TM
 ; runs on the top band's critical path from SlowROM: a subroutine call costs
 ; ~0.5 line there, this ~0.1. Every guarded step is in the top band (V < 112),
 ; so bit 8 is 0. Reads $213F first: it resets the OPVCT read toggle, so the
-; low byte is the one read (fv2_vcount reads both and resets it too).
+; low byte is the one read (fv2_vcount reads both and resets it too). $2137
+; latches only while WRIO bit 7 is 1: the feature owns WRIO (fv2_latch, so
+; no other writer composes) and mfv2_arm writes it $FF (audit-3 R7).
 ; WIDTH-RISK: A8 in, A8 out; clobbers A only.
 .macro FV2_VLINE
     .a8
@@ -224,6 +229,8 @@ FV2_C_SBASE    = 8                             ;   (+8 lo, +10 hi)
 FV2_C_CLOCK0   = 12                            ; ES_SM_FRAME at frame 0's flip
 FV2_C_PH0      = 14                            ; this play's first phase index
 FV2_C_PHN      = 16                            ; ...and its end
+; TICK: ok -- the play's copy of FV2_PER_FRAME / FV2_PER_SLOW (above): display
+; frames a picture, per region's own stream by design.
 FV2_C_PF       = 18                            ; display frames a video frame
 FV2_C_SLACK    = 20                            ; VBlanks a re-seek is allowed
 FV2_CTL_BYTES  = 22
@@ -267,7 +274,10 @@ FV2_VQ_REGS = $4300 + ES_H_FV2_VQ_CH * 16
 .ifdef ES_SM_HDMA_REARM_BYTES
 .assert ES_H_FV2_VQ_CH * 16 >= ES_H_SM_REARM_CH * 16 + ES_SM_HDMA_REARM_BYTES, error, "msu1_fmv2: fv2_vq's channel is inside scene_mgr's NMI re-arm span"
 .else
-.warning "msu1_fmv2: another vblank claim is not own_channel, so scene_mgr re-arms all 128 B each NMI: W3 enters on line 2 and the top band's guard may skip flips (docs/105 sec. 4)"
+; the allocator refuses an INIDISP gate beside a vblank claim that is not
+; own_channel (_gate_needs_short_rearm, audit-3 R3): with the whole-block
+; re-arm the film stays black. Reaching this is a build-system bug.
+.error "msu1_fmv2: no short HDMA re-arm (a vblank claim is not own_channel): the allocator should have refused this composition (docs/105 sec. 4)"
 .endif
 
 ; ---- per-buffer tables (index = buffer: 0 = A, 2 = B) -----------------------
@@ -554,7 +564,51 @@ fv2_window:
     .a8
     jsr fv2_vcount                  ; A16 = the line the DMA ended on
     .a16
-    jsr fv2_note_end
+    jsr fv2_note_end                ; (keeps A = that line)
+    ; ---- ENDED WHERE THE PPU STILL TAKES WRITES? (rem-3) --------------------
+    ; DAS 0 says every byte LEFT the port, not that every byte LANDED: a
+    ; VRAM write during a drawn line is dropped. The VBlank window's writes
+    ; land only while V >= 225 (VBlank) — the V counter wraps to 0 at the
+    ; frame's end, and line 0 is drawn as far as VRAM is concerned until the
+    ; gate's first transfer blanks it (measured: a VBlank window that ran
+    ; ~0.1 line into line 0 lost its last 14 bytes). The top band's land
+    ; only before the gate opens the picture, during line FV2_DL_TOP's
+    ; HBlank: an end latched ON that line may be either side of it, so it
+    ; counts as past. Such a window moved whole but may have lost its tail,
+    ; so it FAILS like a short one (DAS reported 0): no flip from it, the
+    ; stream re-seeks, and a shared-region failure leaves the picture hidden.
+    pha                             ; WIDTH-RISK: pushed A16 (2 B), pulled A16
+    lda z:ES_FV2_WIN                ;   on both arms below
+    and #$00FF
+    cmp #1
+    bne @not_vbl
+    lda 1, s
+    cmp #225
+    bcs @landed                     ; still in VBlank: every write landed
+    bra @dropped
+@not_vbl:
+    .a16
+    cmp #2
+    bne @landed                     ; the bottom band runs into VBlank: safe
+    lda 1, s
+    cmp #FV2_DL_TOP
+    bcc @landed
+@dropped:
+    .a16
+    pla                             ; WIDTH-RISK: pulled A16 (the 2 B pushed)
+    lda z:ES_FV2_WIN
+    and #$00FF
+    asl a
+    tax
+    ldy #0                          ; DAS left: 0 (late, not short)
+    lda f:fv2_fcode, x
+    jsr fv2_fail                    ; -> RESYNC: no flip, the NMI re-seeks
+    sep #$20
+    .a8
+    rts
+@landed:
+    .a16
+    pla                             ; WIDTH-RISK: pulled A16 (the 2 B pushed)
     sep #$20
     .a8
     rts
@@ -763,8 +817,13 @@ fv2_guard_fail:
 
 ; --- fv2_note_end: record a window's end line (A16 in), count an overrun -----
 ; In: A16/I16, A = the V counter, ES_FV2_WIN = the window type. Out: A16.
-; Clobbers A, X. The VBlank window's end is in 225..261 when on time; a
-; wrap past the frame's end reads as a small number and counts as late.
+; Clobbers X; A is kept. The VBlank window's end is in 225..261 when on
+; time; a wrap past the frame's end reads as a small number and counts as
+; late. The top band's deadline line FV2_DL_TOP is ON time (rem-3, audit-3
+; R8): the picture's first line is drawn on the next one, so the show's
+; register writes (the end fv2_flip measures) still reach it whole. A top-
+; band DMA that ends on that line is a different matter — the gate opens
+; the picture in its HBlank — and fv2_window fails it as possibly dropped.
 fv2_note_end:
     .a16
     .i16
@@ -781,6 +840,10 @@ fv2_note_end:
     beq @vb_end
     lda 1, s
     cmp f:fv2_deadline, x
+    bcc @ok
+    cpx #4                          ; the top band: its deadline line itself
+    bne @late                       ;   is on time (rem-3; see below)
+    cmp #FV2_DL_TOP + 1
     bcc @ok
     bra @late
 @vb_end:
@@ -1237,6 +1300,9 @@ mfv2_arm:
     dex
     bne :-
     ; ---- the display shape ---------------------------------------------------
+    lda #$FF
+    sta a:$4201                     ; WRIO: bit 7 = 1, so $2137 latches the
+                                    ;   V counter the guard reads (R7)
     lda #$03
     sta a:$2105                     ; BGMODE 3: BG1 8bpp
     lda #FV2_TM_PICTURE

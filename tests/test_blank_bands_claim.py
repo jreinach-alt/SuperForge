@@ -121,10 +121,13 @@ def test_a_band_stream_is_direct_only(tmp_path):
 
 
 def test_blank_shares_with_vblank(tmp_path):
-    """Both are serialised GP-DMA: one channel can carry both."""
-    q = feature(tmp_path, "q", BAND_Q + VBL_Q + BUDGET)
+    """Both are serialised GP-DMA: one channel can carry both. (The VBlank
+    claim is own_channel: beside an INIDISP gate a plain one is refused —
+    test_a_gate_beside_a_shared_vblank_claim_is_refused.)"""
+    q = feature(tmp_path, "q", BAND_Q + "channel = 3\n" + VBL_Q
+                + "own_channel = true\nchannel = 3\n" + BUDGET)
     ch = channels(tmp_path, compose_kit(tmp_path, [q], ["q"]))
-    assert ch["bq"]["ch"] == ch["vq"]["ch"]
+    assert ch["bq"]["ch"] == ch["vq"]["ch"] == 3
 
 
 def test_blank_never_lands_on_an_active_channel(tmp_path):
@@ -195,7 +198,7 @@ def test_a_band_stream_without_a_budget_refused(tmp_path):
 
 
 def test_a_band_budget_over_its_lines_refused(tmp_path):
-    rate = SUB.raw["frame"]["ntsc"]["band_bytes_per_line"]
+    rate = SUB.band_bytes_per_line
     over = BUDGET.replace("= 1000", f"= {10 * rate + 2}")
     q = feature(tmp_path, "q", BAND_Q + over)
     with pytest.raises(AllocationError) as e:
@@ -225,7 +228,7 @@ def test_the_null_port_is_not_ownable(tmp_path):
 
 def test_the_shipped_film_fits_its_band_budget():
     fv = load_feature(SUPERFORGE / "engine/features/msu1_fmv2/feature.toml", SUB)
-    rate = SUB.raw["frame"]["ntsc"]["band_bytes_per_line"]
+    rate = SUB.band_bytes_per_line
     assert fv.blank_bytes_per_frame == 5632 + 5632 + 512
     assert fv.blank_lines_per_frame == 78
     assert fv.blank_bytes_per_frame <= fv.blank_lines_per_frame * rate
@@ -324,8 +327,7 @@ def test_an_inidisp_gate_gets_the_owners_equal_pair(tmp_path):
     assert "ES_SM_GATE_PAIR = " in ginc
     assert ";   ES_SM_GATE_PAIR (+_SIZE)" in ginc        # the init contract
     sinc = (out / "engine_state_s.inc").read_text()
-    assert "ES_BAND_BYTES_PER_LINE = " \
-        f"{SUB.raw['frame']['ntsc']['band_bytes_per_line']}" in sinc
+    assert f"ES_BAND_BYTES_PER_LINE = {SUB.band_bytes_per_line}" in sinc
 
 
 def test_no_gate_no_pair_no_rate(tmp_path):
@@ -336,6 +338,31 @@ def test_no_gate_no_pair_no_rate(tmp_path):
     out, ginc = _globals_inc(tmp_path, alloc)
     assert "ES_SM_GATE_PAIR" not in ginc
     assert "ES_BAND_BYTES_PER_LINE" not in (out / "engine_state_s.inc").read_text()
+
+
+def test_a_gate_beside_a_shared_vblank_claim_is_refused(tmp_path):
+    """audit-3 R3: a vblank GP-DMA that is not own_channel puts scene_mgr
+    back on the whole-block re-arm, ~4 lines of NMI time ahead of the band
+    windows (the FMV film then stays black with any extra NMI work) and a
+    copy that rewrites the running gate if the NMI overruns line 0. With an
+    INIDISP gate in the composition that is a refusal — in ANY scope: the
+    re-arm is global — naming the claim, not a build warning."""
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    oam = feature(tmp_path, "oam", '[[claims.hdma]]\nname = "oamq"\n'
+                  'registers = ["OAMDATA"]\nphase = "vblank"\n')
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q, oam], ["q", "oam"])
+    msg = str(e.value)
+    assert "INIDISP gate" in msg and "oamq" in msg and "own_channel" in msg, msg
+    # another scene's shared vblank claim is refused too (the span is global)
+    k, names = kit(tmp_path)
+    with pytest.raises(AllocationError, match="oamq"):
+        compose(tmp_path, [*k, q, oam], [("s", [*names, "q"]), ("t", ["oam"])],
+                globals_=["msu", "own"])
+    # ...and own_channel composes
+    ok = feature(tmp_path, "oam2", '[[claims.hdma]]\nname = "oamq"\n'
+                 'registers = ["OAMDATA"]\nphase = "vblank"\nown_channel = true\n')
+    compose_kit(tmp_path, [q, ok], ["q", "oam2"])
 
 
 def test_the_shipped_film_owns_its_vblank_channel():

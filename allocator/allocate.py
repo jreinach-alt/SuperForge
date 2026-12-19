@@ -1733,7 +1733,7 @@ def check_blank_bands(hdma: list[tuple], reg: list[tuple], feats,
             f"declares no band budget: put blank_bytes_per_frame and "
             f"blank_lines_per_frame in the owning feature's [claims.dma] "
             f"(docs/105)")
-    rate = sub.raw.get("frame", {}).get("ntsc", {}).get("band_bytes_per_line")
+    rate = sub.band_bytes_per_line
     if not rate:
         raise AllocationError(
             "substrate.toml has no frame.ntsc.band_bytes_per_line: a band "
@@ -2309,6 +2309,37 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
     return out
 
 
+def _gate_needs_short_rearm(global_channels, scenes) -> None:
+    """docs/105 §4 (msu1_fmv2 audit-3 R3): an INIDISP GATE (blank_bands)
+    composed with a vblank GP-DMA claim that is NOT own_channel is refused.
+
+    Such a claim may time-share an HDMA channel, so scene_mgr falls back to
+    re-arming the whole 128-byte register block every NMI (`_rearm_lines`
+    emits nothing). That copy costs ~4 lines of NMI time on top of the
+    composition's VBlank work, and it rewrites HDMA's working state if the
+    NMI runs past line 0 (the short path no longer does). Measured on the
+    FMV film (audit-3): the band windows start too late, the guard skips
+    every flip and the film stays black — fail-closed, but never playing.
+    A gate is the one HDMA consumer whose every line matters (a lost band
+    loses that band's DMA), so the composition must say `own_channel` on
+    every vblank claim instead of shipping that."""
+    chans = [*global_channels, *(c for sm in scenes.values()
+                                 for c in sm.channels)]
+    gates = [c for c in chans if c.gate_of and "INIDISP" in c.registers]
+    shared = [c for c in chans if c.phase == "vblank" and not c.own]
+    if gates and shared:
+        raise AllocationError(
+            "an INIDISP gate (" + ", ".join(sorted({
+                f"{c.name} ({c.consumer})" for c in gates})) + ") is composed "
+            "with vblank GP-DMA claims that are not own_channel: " + ", ".join(
+                sorted({f"{c.name} ({c.consumer}, scope {c.scope})"
+                        for c in shared})) + ". scene_mgr would re-arm all "
+            "128 B of HDMA registers every NMI, which delays the band windows "
+            "past their start lines (the gated scene shows nothing) and "
+            "rewrites the running gate if the NMI overruns line 0. Declare "
+            "`own_channel = true` on each (docs/105 §4)")
+
+
 def _vblank_cpu_bytes(sm, sub) -> int:
     """A scene's declared NMI CPU time (`[claims.dma] vblank_cpu_mc`, global
     + scene features) in DMA-byte equivalents, rounded up: the VBlank budget
@@ -2697,6 +2728,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         scenes[sc.id] = sm
 
     _own_above_rearm(sub, global_channels, scenes, scene_hdma)
+    _gate_needs_short_rearm(global_channels, scenes)
 
     # -- 4. per edge -------------------------------------------------------
     edge_reloads: list[tuple[str, str, int, int | None]] = []
@@ -3396,8 +3428,8 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         if any(c.phase == "blank" for c in sm.channels):
             # the rate check_blank_bands budgeted this scene's band windows
             # at, for a runtime late-start guard to reckon in (docs/105 §4)
-            rate = sub.raw["frame"]["ntsc"]["band_bytes_per_line"]
-            lines += ["; ---- the band rate (substrate frame.ntsc."
+            rate = sub.band_bytes_per_line
+            lines += ["; ---- the band rate (the substrate's measured "
                       "band_bytes_per_line) ----",
                       f"ES_BAND_BYTES_PER_LINE = {rate}", ""]
         lines += _screen_blend_lines(sid, sm.screen_blend)

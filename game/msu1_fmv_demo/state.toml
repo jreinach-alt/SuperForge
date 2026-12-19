@@ -13,9 +13,13 @@ txt = "u16[16]"          # the status scene's line buffer (32 B of ASCII)
 
 [scene.film]
 hold = "u16@dp"          # frames the end card has been held
+                         # TICK: ok -- counts FMD_HOLD's frames: a cosmetic hold
 again = "u16@dp"         # non-zero = A asked for a replay
 live = "u16@dp"          # 0..FMD_SETTLE: ticks before the first start;
                          # FMD_LIVE: started and armed
+                         # TICK: ok -- counts NMIs for the boot's auto-joypad
+                         # read to settle: a hardware frame by definition
 
 [scene.status]
 timer = "u16@dp"         # frames on the status screen
+                         # TICK: ok -- counts FMD_STATUS_HOLD: a cosmetic hold

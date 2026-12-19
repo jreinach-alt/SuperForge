@@ -629,15 +629,20 @@ def _top_irq_site(rom: bytes) -> int:
     return hits[0] + 1
 
 
-@pytest.mark.parametrize("line,guarded", [(2, False), (5, True)])
+@pytest.mark.parametrize("line,guarded", [(2, False), (3, None), (4, None),
+                                          (5, True), (6, True), (8, True),
+                                          (20, True)])
 def test_a_late_top_band_is_skipped_not_drawn(pack, tmp_path, line, guarded):
     """N2 (audit-2 §3.2): the top band's window has a line of real headroom
     and nothing else can see an overrun (DAS still 0, the PPU just drops the
     writes). The top IRQ is moved to `line` for the one window that carries
     the shared tail, the palette and the flip. Line 2 (one line late): no
-    guard, every frame exact. Line 5 (audit-2: picture rows wrong): the
-    guard skips the step — counted, re-seeked — and the screen is the
-    exact picture or black, never a mix."""
+    guard, every frame exact. Line 5 and later (audit-2: picture rows
+    wrong): the guard skips the step — counted, re-seeked — and the screen
+    is the exact picture or black, never a mix. Lines 3 and 4 sit on the
+    guard's edge (it reads the line after the IRQ's prologue): either
+    outcome, but never a mix (audit-3 R9 widened this from lines 2 and 5;
+    extra NMI WORK, the other way a band starts late, is the sweep below)."""
     dirs, vid = pack
     m = Machine(str(dirs["full"]))
     _past_the_fade_in(m)
@@ -656,6 +661,8 @@ def test_a_late_top_band_is_skipped_not_drawn(pack, tmp_path, line, guarded):
     got += [_classify(m, vid["ntsc"], tmp_path, f"late{i}") for i in range(24)]
     cls = "".join(c for c, _ in got)
     assert "M" not in cls, f"a mixed picture was shown: {cls} {got}"
+    if guarded is None:
+        guarded = _diag(m, D_GUARD) > 0
     if guarded:
         assert _diag(m, D_GUARD) == 1 and _diag(m, D_GLINE) >= line
         assert _diag(m, D_LATE) >= 1 and _diag(m, D_RESYNC) >= 1
@@ -664,6 +671,114 @@ def test_a_late_top_band_is_skipped_not_drawn(pack, tmp_path, line, guarded):
     else:
         assert _diag(m, D_GUARD) == 0 and _diag(m, D_RESYNC) == 0
         assert set(cls) == {"E"}, cls
+
+
+def test_extra_nmi_work_across_line_0_never_tears(pack, tmp_path):
+    """audit-3 R1/R2: extra VBlank work in the NMI (a 544-byte OAM table is
+    the usual example) pushes everything after it — scene_mgr's HDMA re-arm,
+    the film's VBlank window, the top band's IRQ — across line 0. The probe
+    (tools/nmi_overrun_probe.py) adds 0..1,216 B of GP-DMA ahead of the
+    game's NMI, 6 parks a value then 6 without, and every park's screenshot
+    is the exact source picture, all black, or a FAILURE ("M": torn or
+    mixed); the bands must stay black throughout (_classify).
+
+    What must hold, and why:
+      * no park is ever mixed. Before the fix the re-arm wrote $0000 over the
+        gate's live indirect address once the NMI ran past line 0, the band
+        lit, its VRAM writes were dropped and 448-576 B tore the picture;
+        and a VBlank window pushed past line 0 lost its tail on a drawn
+        line with DAS still 0 (now a counted FAIL that fails closed);
+      * the sweep really crosses line 0 (the NMI end latched by the probe);
+      * up to the measured slack the film PLAYS: every park exact, flips
+        counted, nothing failed;
+      * past it the film fails CLOSED — counted (FAILS / GUARD) and either
+        frozen on its last whole frame or black — and recovers once the
+        work stops;
+      * the allocator agrees with the measurement: the most extra VBlank
+        DMA it admits beside the film (one more queued transfer: + the
+        substrate's arm cost; the feature's declared vblank_cpu_mc) takes
+        no more time than the largest probe load that still played."""
+    from nmi_overrun_probe import NmiOverrunProbe, sweep, lines_after_vblank_start
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    _past_the_fade_in(m)
+    j = _jmap()
+    used = {c["ch"] for sc in j["scenes"].values() for c in sc["channels"]}
+    free = max(set(range(8)) - used)
+    probe = NmiOverrunProbe(m, channel=free, rec=0x7FFFF0)
+    wram_top = max(p["start"] + p["size"] for p in
+                   [*j["globals"], *(q for sc in j["scenes"].values()
+                                     for q in sc["placements"])]
+                   if p["class"] == "wram")
+    assert wram_top <= probe.rec - 0x7E0000, "the probe's latch is claimed"
+    diag = _sym("ES_FV2_DIAG")
+
+    def stats(mm):
+        return {k: _u16(mm, diag + o) for k, o in
+                (("flips", 10), ("fails", D_FAILS), ("guard", D_GUARD))}
+
+    def between(mm):                              # the fixture film is short
+        if _u16(mm, _sym("ES_FV2_SHOWN")) >= N_FRAMES - 7:
+            mm.advance(1, pad1={"a": True})
+
+    def classify(mm, tag):
+        return _classify(mm, vid["ntsc"], tmp_path, tag)[0]
+
+    values = list(range(0, 1217, 32))
+    res = sweep(m, probe, values, classify, between=between, stats=stats)
+    table = [(r["val"], r["seq"], r["nmi_end"], r["stats"]) for r in res]
+    assert not any("M" in r["seq"] for r in res), \
+        f"a torn or mixed picture: {[t for t in table if 'M' in t[1]]}"
+    assert res[0]["nmi_end"][0] >= 225 and res[-1]["nmi_end"][0] < 225, \
+        f"the sweep never crossed line 0: {table}"
+    playing = [r for r in res if r["stats"]["fails"] == 0
+               and r["stats"]["guard"] == 0]
+    clean = max(r["val"] for r in playing)
+    assert [r["val"] for r in playing] == values[:len(playing)], \
+        f"not monotone: {table}"
+    for r in playing:
+        assert set(r["seq"]) <= {"E", "|"} and r["stats"]["flips"] >= 2, r
+    # past line 0 and still playing: the re-arm landed after HDMA init
+    assert any(r["nmi_end"][0] < 225 for r in playing), table
+    for r in res[len(playing):]:
+        assert r["stats"]["fails"] + r["stats"]["guard"] >= 1, r
+        assert r["seq"].endswith("E"), f"never recovered: {r}"
+    # the allocator's admission vs this measurement (8 mc a DMA byte; the
+    # probe's own setup measured at 388 mc of NMI time)
+    sys.path.insert(0, str(SUPERFORGE / "allocator"))
+    import schemas
+    sub = schemas.load_substrate(SUPERFORGE / "allocator" / "substrate.toml")
+    fv = schemas.load_feature(
+        SUPERFORGE / "engine/features/msu1_fmv2/feature.toml", sub)
+    cpu_b = -(-fv.vblank_cpu_mc // sub.dma_mc_per_byte)
+    admit = sub.vblank_budget - fv.vblank_bytes_per_frame - cpu_b \
+        - sub.vblank_arm_cost
+    assert admit > 0, "the film alone must fit its budget"
+    admit_mc = admit * sub.dma_mc_per_byte + sub.vblank_arm_cost * \
+        sub.dma_mc_per_byte
+    played_mc = clean * sub.dma_mc_per_byte + 388
+    assert admit_mc <= played_mc + 32 * sub.dma_mc_per_byte, \
+        f"the allocator admits {admit} B more VBlank DMA ({admit_mc} mc) " \
+        f"but the film played only up to {clean} B ({played_mc} mc): {table}"
+    # and work AFTER the NMI (the probe's tail: a CPU delay once the game's
+    # NMI has returned) holds the top band's IRQ off instead — the late
+    # start the guard exists for. Never a mixed picture there either.
+    tails = []
+    for passes in (0, 40, 80, 120, 200, 400, 800, 1600):
+        between(m)
+        s0 = stats(m)
+        probe.set_tail(passes)
+        seq = "".join(classify(m, f"t{passes}_{i}") for i in range(6))
+        s1 = stats(m)
+        probe.set_tail(0)
+        seq += "|" + "".join(classify(m, f"tr{passes}_{i}") for i in range(6))
+        tails.append((passes, seq, {k: s1[k] - s0[k] for k in s1}))
+    assert not any("M" in t[1] for t in tails), tails
+    assert tails[0][2]["flips"] >= 2 and tails[-1][2]["guard"] \
+        + tails[-1][2]["fails"] >= 1, tails
+    assert all(t[1].endswith("E") for t in tails), tails
+    print("SWEEP", json.dumps(dict(clean=clean, admit=admit, table=table,
+                                   tails=tails)))
 
 
 # =============================================================================

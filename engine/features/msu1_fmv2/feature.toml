@@ -64,9 +64,20 @@ own_channel = true
 # in the lines from each window's IRQ to its deadline — 185..223 and 1..39,
 # 78 lines (msu1_fmv2.asm asserts both numbers against its constants). The
 # slow stream moves less per display frame, never more.
+#
+# AND THE HOOK'S CPU TIME besides that DMA (vblank_cpu_mc, audit-3 R2): the
+# budget counts bytes, but the film's NMI also spends time moving none. The
+# slack MEASURED behind the film's VBlank window (tests/test_msu1_fmv_demo.py
+# ::test_extra_nmi_work_across_line_0_never_tears, the probe's GP-DMA ahead
+# of the NMI): 576 B + the probe's 388 mc of setup still lands the window in
+# VBlank, 592 B does not — 4,996 mc. The budget gives this feature alone
+# (5,952 - 5,120) x 8 = 6,656 mc of slack, so 6,656 - 4,996 = 1,660 mc of it
+# is the hook's own; declared rounded up to a whole byte (1,664 = 208 B), so
+# the allocator admits extra VBlank work only while it fits the real slack.
 [claims.dma]
 vblank_bytes_per_frame = 5120
 vblank_transfers_per_frame = 1
+vblank_cpu_mc = 1664
 blank_bytes_per_frame = 11776
 blank_lines_per_frame = 78
 
@@ -113,6 +124,17 @@ at = 0
 [[claims.reg]]
 name = "fv2_layer"
 registers = ["BGMODE", "TM", "BG1SC", "BG12NBA", "BG1HOFS", "BG1VOFS"]
+
+# WRIO, for its bit 7 alone (audit-3 R7). The late-start guard and every
+# window's end line read the V counter through $2137, which latches only
+# while WRIO bit 7 is 1 (fullsnes; schemas.py's WRIO note). That is the
+# power-on value and mfv2_arm writes it again ($FF: every line released);
+# owning the register makes a composition with another WRIO writer (mtap
+# drives bit 7 low to select pad slots 3/4) a refusal instead of a guard
+# that reads stale lines.
+[[claims.reg]]
+name = "fv2_latch"
+registers = ["WRIO"]
 
 [[claims.dp]]
 name = "fv2_state"
