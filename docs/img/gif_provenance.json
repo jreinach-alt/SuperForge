@@ -2,7 +2,7 @@
   "aurora": {
     "gif_md5": "9156c9917fbb033e527a8cf47334790a",
     "rom": "aurora.sfc",
-    "rom_md5": "9d623640ca3eb78dfed1f2f38d2b1eae",
+    "rom_md5": "620e1430ee1cd6fefeb9dbd5b20c6314",
     "stored_frames": 125
   },
   "boss_saucer": {
@@ -50,7 +50,7 @@
   "mode7_explore": {
     "gif_md5": "def00533ad301b8a96df8d16e51c082b",
     "rom": "mode7_explore.sfc",
-    "rom_md5": "0861389b617ff4e128f116cd9e076f26",
+    "rom_md5": "d92765c0966fbf8d9a8175d0406a173f",
     "stored_frames": 138
   },
   "mode7_flight": {
@@ -60,9 +60,9 @@
     "stored_frames": 129
   },
   "racer": {
-    "gif_md5": "a9c44a0c9892193c2b930900dcb89d05",
+    "gif_md5": "c86f098206be22de3391a0835b603ee9",
     "rom": "racer.sfc",
-    "rom_md5": "a7726b8b4e6e4ec1894040e25e359c0f",
+    "rom_md5": "f950d0e51e5b9ce3bf3bd7694baafe68",
     "stored_frames": 261
   },
   "railshooter": {
@@ -80,7 +80,7 @@
   "split_h_2p_demo": {
     "gif_md5": "760b2a3345064ebd678d136b2e41f379",
     "rom": "sh2_autocam.sfc",
-    "rom_md5": "2c6b709b1bc3b595ea30ae4d23e69996",
+    "rom_md5": "cc474c11910b9aa92bd95a3ea197fcc3",
     "stored_frames": 257
   },
   "split_v_fight": {
