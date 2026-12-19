@@ -752,7 +752,12 @@ def test_summary_line_reports_tier_split_and_site_census(tmp_path):
     nothing about whether the reg pass examined anything.
     The line now carries the TIER split — keeping the weaker scene-union check
     visible, which is docs/09 §2.1 hole 2, still open — and the per-category
-    site census."""
+    site census. Builds microzero first: the map is a build product, and a
+    fresh worktree has none (msu1_fmv2 audit-3 paper cut)."""
+    sys.path.insert(0, str(SUPERFORGE / "tests"))
+    from conftest import run_make
+    r = run_make("microzero")
+    assert r.returncode == 0, r.stdout + r.stderr
     out = subprocess.run(
         [sys.executable, str(TOOL), "--map",
          str(SUPERFORGE / "build" / "mz" / "symbol_map.json"),

@@ -52,6 +52,7 @@ VBLANKS = 3
 BLANK_TILE = TILES                        # 448: zero, outside the window
 LEFT_COL = (32 - W_TILES) // 2            # 2
 
+# TICK: ok -- the MSU-1's fixed PCM sample rate (44.1 kHz), not a frame rate
 PCM_RATE = 44100
 
 

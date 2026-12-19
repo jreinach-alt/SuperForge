@@ -46,6 +46,8 @@ import gen_msu1 as g  # noqa: E402
 import numpy as np  # noqa: E402
 
 FPS_DIV = 3                        # 60 Hz / 3 = the stream's 20 fps
+# TICK: ok -- source-video frames cut per rail clip; the player paces the
+# stream by its own rule, not by this number
 CLIP = 75                          # frames per rail: 3.75 s each, 15 s total
 
 # (rail, boot frames, per-capture-step input as a function of step index)

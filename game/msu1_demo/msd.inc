@@ -5,6 +5,7 @@ JOY_A     = 1 << 7               ; the ES_INP_* bit layout (JOY1's)
 JOY_X     = 1 << 6
 
 MSD_TRACK      = 1               ; the music: <rom>-1.pcm
+; TICK: ok -- a cosmetic volume fade: ~20% longer at 50 Hz, nothing keys off it.
 MSD_FADE_STEP  = 4               ; volume units per frame: 255 -> 0 in 64 frames
 MSD_VOL_HALF   = 128
 

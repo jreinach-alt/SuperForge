@@ -334,7 +334,7 @@ msu1_fade:
 ;   assumes:  one call per frame. A fade's length is FRAMES, not seconds: on
 ;             a 50 Hz console it runs 20% longer (docs/104 §10, disclosed)
 ;   tail:     rts
-msu1_tick:
+msu1_tick:                          ; TICK: ok -- a cosmetic volume ramp, one step a frame by design; 20% longer at 50 Hz is disclosed (docs/104 sec. 10) and nothing keys off its length
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "msu1_tick"
