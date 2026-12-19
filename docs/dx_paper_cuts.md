@@ -1892,3 +1892,56 @@ correctness.
 build tree it fails with "symbol map ... not found". `make
 build/mz/symbol_map.json` first; the test could call `run_make` the way
 its siblings do.
+
+### MSU-1 FMV v2 — remediation 2 (2026-12-18)
+
+**A subroutine guard ate the margin it guarded — surprise, MEDIUM.** The
+first late-start guard was a tidy `jsr fv2_too_late` (push the limit,
+latch and read the V counter through `fv2_vcount`, compare, pull). From
+SlowROM each call costs ~0.5 line; three of them on the flip path moved the
+top window's end from line 39 to 40 and counted every flip as an overrun,
+undoing the line the NMI change had just won. Inline (`lda $2137 / $213F /
+$213D`, compare the low byte: ~0.1 line) put it back. Anything added to a
+band window's critical path has to be costed in master clocks from the
+ROM's speed, not in instructions.
+
+**A restart rule that depended on interrupt latency — surprise, MEDIUM.**
+`mfv2_at_boundary` said "phase 0 is pending", which the main thread only
+ever saw because the top IRQ (held off by a long NMI) ran before the main
+thread resumed, i.e. after the flip. Shortening the NMI let the main
+thread run before line 1, where phase 0 is never pending, and the
+mid-stream restart silently became an end-of-film restart (the restart
+test caught it). The rule now states the property it needs (nothing of the
+hidden frame in the shared region) instead of a phase that implied it.
+
+**width_lint resolves `@cheap` labels across routines — clunky, LOW.** A new
+`@out` in `mfv2_at_boundary` drew "annotation-contradicts-arrival" from
+`bra @out` sites in `mfv2_irq`, which ca65 scopes to a different routine.
+Renaming it passed. The linter could scope cheap locals between ordinary
+labels the way ca65 does.
+
+**The audit's fade heuristic is one park early once the gate carries the
+committed INIDISP — easy, LOW.** With the picture pair now written at the
+NMI commit (not read live from the shadow), the last fade-in step is drawn
+a frame after the fade's direction byte reads 0, so the every-frame script
+flagged one dim park per run. `rem2_scratch/scripts/r2_frames.py` skips the
+park after the fade ends too; the in-tree screenshot tests skip until the
+fade has finished and two more frames have run.
+
+**The cross-lane port conflicted only on dataclass neighbours — easy, LOW.**
+`git apply -3` of 9d62c265's allocator/scene_mgr hunks: scene_mgr and the
+tests applied clean; `allocate.py`/`schemas.py` conflicted beside this
+branch's `source` / `gate_of` fields and its `_phases_collide` rule, and
+9d62c265 also carries a GSU-only schema hunk that has no parser to land in
+here. Both lanes will meet the same textual conflict at the fold into
+main; the resolution is "keep both fields".
+
+**A ported mechanism carried the source lane's latent defect — surprise,
+MEDIUM.** `own_channel` was ported from the SuperFX remediation before
+that lane's audit-2 found that the allocator keeps an own channel off its
+OWN scene's HDMA channels only, while the NMI re-arm span is the last HDMA
+channel of ANY scene (and a pinned HDMA claim above a gap widens it). The
+orchestrator relayed it mid-sprint; this lane re-places such claims above
+the global span or refuses, with tests for both cases. The film never
+depended on it (its transfers rewrite every register), but a port should
+wait for, or at least re-read, the source lane's audits.
