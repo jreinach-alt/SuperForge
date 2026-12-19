@@ -27,6 +27,14 @@ patch lives only in the running Machine's PRG-ROM image.
   latch      the H/V counters at the end of the game's NMI, so a sweep can
              prove where the NMI ended (needs WRIO bit 7 = 1, its reset
              value: $2137 latches only then).
+  late re-arm  (scene_mgr ROMs) `set_rearm_line(L)`: sm_nmi_core's `jsr
+             sm_nmi_hook` is repointed at a trampoline that runs the hook,
+             then spins to picture line L — so the HDMA re-arm and the
+             HDMAEN write land on line L and nothing else moves. Its
+             control, `set_spin_after_line(L)`, spins to L after the whole
+             NMI instead (re-arm on time, the same time lost to the main
+             thread and IRQs). tests/test_hdma_rearm_late.py compares the
+             two pictures per HDMA family.
 
 Use (lockstep `Machine`):
 
@@ -99,6 +107,25 @@ tail_stub:
     dex
     bne @loop
 @done:
+    lda f:tail_line             ; the CONTROL for set_rearm_line: the same
+    beq @tdone                  ;   spin, after the whole NMI instead
+@tspin:
+    sep #$20
+    .a8
+    lda f:$00213F
+    lda f:$002137
+    lda f:$00213D
+    xba
+    lda f:$00213D
+    and #1
+    xba
+    rep #$20
+    .a16
+    cmp #225
+    bcs @tspin
+    cmp f:tail_line
+    bcc @tspin
+@tdone:
     sep #$20
     .a8
     lda f:$002137               ; SLHV: latch H/V now (WRIO.7 = 1)
@@ -120,6 +147,42 @@ tail_stub:
     pla
     plp
     rti
+
+; ---- the LATE RE-ARM: sm_nmi_core's `jsr sm_nmi_hook` is repointed here,
+; so the game's hook runs in VBlank as always and then the NMI spins until
+; the V counter reads line `hook_line` of the picture (0 = no spin). What
+; follows the hook in sm_nmi_core — the HDMA re-arm and the HDMAEN write —
+; therefore lands on that line, and nothing else moves.
+tail_line: .word 0
+hook_line: .word 0
+hook_tramp:                     ; entered A8/I16, DB=0 (the hook's contract)
+    jsr ORIG_HOOK
+    php
+    rep #$20
+    .a16
+    pha
+    lda f:hook_line
+    beq @hdone
+@spin:
+    sep #$20
+    .a8
+    lda f:$00213F               ; reset the OPVCT flip-flop
+    lda f:$002137               ; SLHV: latch
+    lda f:$00213D
+    xba
+    lda f:$00213D
+    and #1
+    xba
+    rep #$20
+    .a16
+    cmp #225                    ; still in VBlank (or past the picture)
+    bcs @spin
+    cmp f:hook_line             ; ...or above the target line
+    bcc @spin
+@hdone:
+    pla
+    plp
+    rts
 """
 
 _HEADER = 0x7FB0          # LoROM: the cartridge header starts here (file)
@@ -148,7 +211,30 @@ def find_free_tail(rom: bytes, size: int) -> int:
     return (end - size - 8) & ~0x0F
 
 
-def assemble(base: int, orig_nmi: int, channel: int, rec: int) -> bytes:
+def find_hook_site(rom: bytes, nmi_vec: int) -> tuple[int, int] | None:
+    """(file offset of the `jsr sm_nmi_hook` operand, the hook's address) in
+    scene_mgr's sm_nmi_core, found from the bytes: the native NMI vector
+    (through one `jmp`), sm_nmi_core's `rep #$30` head, the INIDISP commit
+    `sta a:$2100`, an optional `sta z:` pair (the gate pair), then `jsr`.
+    None if the ROM's NMI is not that shape."""
+    o = nmi_vec & 0x7FFF
+    if rom[o] == 0x4C:
+        o = (rom[o + 1] | rom[o + 2] << 8) & 0x7FFF
+    if rom[o:o + 2] != bytes([0xC2, 0x30]):
+        return None
+    i = rom.find(bytes([0x8D, 0x00, 0x21]), o, o + 64)
+    if i < 0:
+        return None
+    j = i + 3
+    while rom[j] == 0x85:
+        j += 2
+    if rom[j] != 0x20:
+        return None
+    return j + 1, rom[j + 1] | rom[j + 2] << 8
+
+
+def assemble(base: int, orig_nmi: int, channel: int, rec: int,
+             orig_hook: int = 0) -> bytes:
     """The stub, linked at bank-$00 address `base`."""
     with tempfile.TemporaryDirectory(prefix="nmiprobe_") as td:
         d = Path(td)
@@ -157,7 +243,8 @@ def assemble(base: int, orig_nmi: int, channel: int, rec: int) -> bytes:
             f"MEMORY {{ ROM: start = ${base:04X}, size = $200, fill = no; }}\n"
             "SEGMENTS { STUB: load = ROM, type = ro; }\n")
         defs = [f"ORIG_NMI=${orig_nmi:06X}", f"CH={channel}",
-                f"DMA_REGS=${0x4300 + 16 * channel:06X}", f"REC=${rec:06X}"]
+                f"DMA_REGS=${0x4300 + 16 * channel:06X}", f"REC=${rec:06X}",
+                f"ORIG_HOOK=${orig_hook:04X}"]
         cmd = [_tool("ca65"), "-o", str(d / "stub.o")]
         for x in defs:
             cmd += ["-D", x]
@@ -182,11 +269,19 @@ class NmiOverrunProbe:
         self.channel, self.rec = channel, rec
         rom = bytes(machine.read_bytes(self.PRG, 0, 0x8000))
         self.orig_nmi = rom[_NMI_VEC] | rom[_NMI_VEC + 1] << 8
-        probe = assemble(0x8000, self.orig_nmi, channel, rec)
+        self.hook_site = find_hook_site(rom, self.orig_nmi)
+        hook = self.hook_site[1] if self.hook_site else 0
+        probe = assemble(0x8000, self.orig_nmi, channel, rec, hook)
         self.ofs = find_free_tail(rom, len(probe))
         self.base = 0x8000 + self.ofs
-        self.stub = assemble(self.base, self.orig_nmi, channel, rec)
+        self.stub = assemble(self.base, self.orig_nmi, channel, rec, hook)
         assert len(self.stub) == len(probe)
+        # hook_line / hook_tramp sit after everything else: find them by
+        # assembling once more with a marker-free layout (their offsets are
+        # the stub's last 2 + len(tramp) bytes)
+        self._tramp_ofs = self.stub.rfind(bytes([0x20, hook & 0xFF, hook >> 8]))
+        self._line_ofs = self._tramp_ofs - 2
+        self._tail_line_ofs = self._tramp_ofs - 4
         self.installed = False
 
     def install(self) -> None:
@@ -198,7 +293,37 @@ class NmiOverrunProbe:
     def uninstall(self) -> None:
         self.m.write_bytes(self.PRG, _NMI_VEC,
                            self.orig_nmi.to_bytes(2, "little"))
+        if self.hook_site:
+            self.m.write_bytes(self.PRG, self.hook_site[0],
+                               self.hook_site[1].to_bytes(2, "little"))
         self.installed = False
+
+    def set_rearm_line(self, line: int) -> None:
+        """Land scene_mgr's HDMA re-arm (and its HDMAEN write) on picture
+        line `line` (1..224; 0 = back to normal): the game's hook still runs
+        in VBlank, then the NMI spins until the V counter reads `line`. Only
+        for a scene_mgr ROM (refuses otherwise). Installs the probe."""
+        if not self.hook_site:
+            raise RuntimeError("no scene_mgr `jsr sm_nmi_hook` in this ROM's NMI")
+        if not 0 <= line < 225:
+            raise ValueError(line)
+        if not self.installed:
+            self.install()
+        self.m.write_bytes(self.PRG, self.ofs + self._line_ofs,
+                           line.to_bytes(2, "little"))
+        self.m.write_bytes(self.PRG, self.hook_site[0],
+                           (self.base + self._tramp_ofs).to_bytes(2, "little"))
+
+    def set_spin_after_line(self, line: int) -> None:
+        """The control for set_rearm_line: the same spin to picture line
+        `line`, but AFTER the whole NMI (re-arm and HDMAEN on time), so the
+        main thread and any IRQ lose exactly the same time. 0 = off."""
+        if not 0 <= line < 225:
+            raise ValueError(line)
+        if not self.installed:
+            self.install()
+        self.m.write_bytes(self.PRG, self.ofs + self._tail_line_ofs,
+                           line.to_bytes(2, "little"))
 
     def set_work(self, nbytes: int) -> None:
         """Extra NMI-head DMA, in bytes (0 = none; at most $FFFF)."""
