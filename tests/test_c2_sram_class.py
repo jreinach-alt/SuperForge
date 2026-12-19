@@ -281,6 +281,11 @@ def test_claimless_microzero_keeps_a_no_sram_header_and_its_md5(tmp_path):
     list that has nothing to do with audio: scene_mgr's cut transition
     stopped blanking a displayed frame, and microzero names scene_mgr in
     its [globals], so its bytes moved on a fix to a rail it is not.
+    A SEVENTH (-> 087152c836dbb6cb1adbafc6d6fdfb3b), scene_mgr again: the engine's one
+    HDMA re-arm rule (one unrolled block for every composition, the MVN
+    gone, the transition clear zeroing the channel registers) and the
+    allocator keeping VBlank transfers off HDMA channels while one is free
+    (mzs moved to channel 7).
     Expect this pin to move whenever
     `assets/audio/` does OR microzero's own code does — which is to say
     often, and the header assertion either side of it is the part that
@@ -296,7 +301,7 @@ def test_claimless_microzero_keeps_a_no_sram_header_and_its_md5(tmp_path):
     assert r.returncode == 0, f"make microzero failed:\n{r.stderr}"
     img = (SUPERFORGE / "build" / "microzero.sfc").read_bytes()
     assert img[OFF_CART_TYPE] == 0x00 and img[OFF_SRAM_SIZE] == 0x00
-    assert hashlib.md5(img).hexdigest() == "9ca5e47f5134d534c607fcb302c79b4f", \
+    assert hashlib.md5(img).hexdigest() == "087152c836dbb6cb1adbafc6d6fdfb3b", \
         "microzero.sfc moved — the measurement reference is a pinned md5"
 
 

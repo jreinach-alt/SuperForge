@@ -42,7 +42,7 @@ from pathlib import Path
 F = Path(__file__).resolve().parent.parent
 SCENE = F / "game" / "microzero" / "scenes" / "race.asm"
 ROM = F / "build" / "microzero.sfc"
-ROM_PIN = "9ca5e47f5134d534c607fcb302c79b4f"
+ROM_PIN = "087152c836dbb6cb1adbafc6d6fdfb3b"
 
 # (symbol, the exact binding line in race.asm, the words the .error must carry)
 BINDINGS = [
