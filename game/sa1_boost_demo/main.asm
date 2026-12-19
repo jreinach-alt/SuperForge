@@ -6,8 +6,9 @@
 ;                 its state in I-RAM + BW-RAM; linked against sa1_512k.cfg
 ;   SF_BOOST = 0  a plain LoROM cart; the update runs on the S-CPU, its state
 ;                 in DP + WRAM; linked against lorom_512k.cfg. The frame loop
-;                 runs from the FastROM mirror ($80+), so the plain figure is
-;                 the S-CPU at its best (3.58 MHz fetches), not at 2.68
+;                 runs from the FastROM mirror ($80+), so the plain build
+;                 fetches at 3.58 MHz, not 2.68. It is the same game code
+;                 and the generic multiply, with no hand specialisation
 ; Nothing below the includes differs between the two except through boost.asm.
 .p816
 .smart

@@ -403,7 +403,9 @@ boost_nmi_commit:
 ; A = floor(v * k / 256), the same bits on both builds. Boosted, it is the
 ; SA-1's maths unit (sa1x_mul_q8, sa1_boost.asm); plain, the PPU's signed
 ; 16x8 multiplier ($211B/$211C -> $2134-$2136), which Mode 1 leaves free and
-; which answers at once: the S-CPU's fastest multiply for this shape.
+; which answers at once: the S-CPU's fastest general multiply for this shape.
+; (Generic: a caller whose k is a constant could do better with shifts, so a
+; plain build's speed is this engine routine's, not a hand-tuned S-CPU's.)
 .if SF_BOOST
 bst_mul_q8 = sa1x_mul_q8
 .else

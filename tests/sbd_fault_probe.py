@@ -3,8 +3,9 @@
 while it runs so the SA-1 fails, and report what the game did about it. A
 helper for `tests/test_sa1_boost_demo.py::test_a_failed_update_is_never_published`.
 
-Two faults, each patched into PRG ROM (the emulator's copy) after the game
-has published a few hundred updates, so a stale publish would show:
+Four faults, each patched into PRG ROM (the emulator's copy). The first two
+are patched after the game has published a few hundred updates, so a stale
+publish would show:
 
   refuse  boost_frame's `jsr sa1_call` is re-pointed at sa1_call's REFUSAL
           tail (lda #SA1_DF_BUSY / tsb / inc / sec / rts — what sa1_call
@@ -12,6 +13,13 @@ has published a few hundred updates, so a stale publish would show:
   hang    the game update's first instruction becomes `bra *` ($80 $FE):
           the next update the SA-1 starts never finishes, so boost_frame's
           frame bound (BST_TIMEOUT) has to fire.
+
+The other two are patched BEFORE the first frame, so boost never gets going:
+
+  boot    the SA-1 reset handler becomes `bra *`: the SA-1 never signs in,
+          sa1_boot times out, boost_init stops boost (BST_STOP_BOOT).
+  init    the scene's `init` (the update's one-time setup job on the SA-1)
+          becomes `bra *`: sa1_wait times out in boost_run (BST_STOP_RUN).
 
     SF_REGION=ntsc python3 tests/sbd_fault_probe.py '<json spec>'
 
@@ -25,6 +33,11 @@ Spec keys: rom, lbl, map, fault, warm (frames before the patch), after
   stop, skip   boost's WRAM record (BST_STOP, BST_SKIP)
   diag         the sa1 diagnostic record (12 bytes, hex)
   row4, row5   the HUD's diagnostic rows, read back from the BG3 tilemap
+  front        the published-image selector (BST_FRONT): 0 = never published
+  parked       every one of the 128 OAM entries is off-screen (Y = $F0):
+               nothing was drawn, let alone published
+  frames       the S-CPU's frame counter (ES_SM_FRAME) at mid-run and at the
+               end: the main loop must keep running after boost stops
 """
 from __future__ import annotations
 
@@ -85,6 +98,11 @@ def main() -> int:
     elif spec["fault"] == "hang":
         at = rom_off(label("update"))
         patch = bytes([0x80, 0xFE])         # bra * (the SA-1 spins forever)
+    elif spec["fault"] in ("boot", "init"):
+        # the SA-1's reset handler, or the scene's one-time init job
+        at = rom_off(label({"boot": "sa1_reset_handler",
+                            "init": "init"}[spec["fault"]]))
+        patch = bytes([0x80, 0xFE])         # bra *
     else:
         raise SystemExit(f"unknown fault {spec['fault']!r}")
 
@@ -97,18 +115,29 @@ def main() -> int:
     def oam():
         return bytes(m.read_bytes(MT.SnesSpriteRam, 0, 544))
 
-    m.advance(spec.get("warm", 300))
+    early = spec["fault"] in ("boot", "init")     # patched before frame 1
+    if early:
+        m.write_bytes(MT.SnesPrgRom, at, patch)
+        assert bytes(m.read_bytes(MT.SnesPrgRom, at, 2)) == patch
+    if not early:
+        m.advance(spec.get("warm", 300))
     before = dict(stop=wword(ctl + 14), skip=wword(ctl + 12),
                   upd=int.from_bytes(m.read_bytes(
                       MT_IRAM, page + sym["US_UPD"]["start"], 2), "little"))
-    m.write_bytes(MT.SnesPrgRom, at, patch)
-    assert bytes(m.read_bytes(MT.SnesPrgRom, at, 2)) == patch
+    if not early:
+        m.write_bytes(MT.SnesPrgRom, at, patch)
+        assert bytes(m.read_bytes(MT.SnesPrgRom, at, 2)) == patch
     last, changes = oam(), 0
-    for _ in range(spec.get("after", 150)):
+    frames = []
+    after = spec.get("after", 150)
+    for i in range(after):
         m.advance(1)
         o = oam()
         changes += o != last
         last = o
+        if i == after // 2:
+            frames.append(wword(sym["ES_SM_FRAME"]["start"]))
+    frames.append(wword(sym["ES_SM_FRAME"]["start"]))
 
     def pword(name):
         return int.from_bytes(m.read_bytes(
@@ -123,8 +152,11 @@ def main() -> int:
     st = dict(px=block("US_PX"), py=block("US_PY"),
               vx=[R.s16(v) for v in block("US_VX")],
               vy=[R.s16(v) for v in block("US_VY")])
-    image = R.oam_image(st, n) + bytes([0, 0xF0, 0, 0]) * (SBD_MAX - n) \
-        + bytes(32)
+    # (an early fault leaves the update state unwritten: there is no image
+    # to compare with, and `parked` is the check instead)
+    image = None if early else (
+        R.oam_image(st, n) + bytes([0, 0xF0, 0, 0]) * (SBD_MAX - n)
+        + bytes(32))
 
     tmap = sym["ES_V_TEXT_MAP"]["start"]
 
@@ -137,7 +169,8 @@ def main() -> int:
                upd_after=pword("US_UPD"), oam_changes=changes,
                oam_is_state=last == image,
                stop=wword(ctl + 14), skip=wword(ctl + 12),
-               busy=wword(ctl + 2),
+               busy=wword(ctl + 2), front=wword(ctl), frames=frames,
+               parked=all(last[4 * i + 1] == 0xF0 for i in range(SBD_MAX)),
                diag=m.read_bytes(MT.SnesWorkRam, sym["ES_SA1_DIAG"]["start"],
                                  12).hex(),
                row4=hud_row(4), row5=hud_row(5))

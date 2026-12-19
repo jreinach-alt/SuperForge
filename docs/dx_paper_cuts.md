@@ -2333,3 +2333,27 @@ sites; the probe asserts the shipped bytes before patching.
 **`.lbl` has no equates — clunky, LOW.** `boost_game_update = play::update`
 does not appear in ld65's `-Ln` output; scoped labels appear by their bare
 name (`.update`). The probe asserts each name is unique before using it.
+
+### SA-1 Boost lane, round 2 (wording + boot/init fault tests)
+
+**A "baseline" label is a claim — clunky, MEDIUM.** The plain build was
+described in six places (docs, capability envelope, an ASM comment, a test
+docstring) as "the S-CPU at its best" / "not handicapped". It was the engine's
+generic multiply with constant k left unreduced; an audit estimated a
+hand-tuned version could halve the plain time. When a comparison's baseline is
+"the same source on the other CPU", say that, and say what a specialist would
+do differently; grep for "best", "fastest", "baseline" before shipping a ratio.
+
+**Early-fault patches need a different probe shape — easy, LOW.** A patch
+applied before frame 1 (SA-1 reset handler, scene init) has no healthy history,
+so the "OAM equals the BW-RAM state" and "OAM changes <= 2" checks do not
+apply (the boot clear itself changes OAM, and the state arrays are
+unwritten). Assert instead: every OAM entry parked, `BST_FRONT` still 0, the
+frame counter advancing, the HUD rows. `Machine.advance(0)` raises.
+
+**Latch sharing is not in the register footprint model — surprise, LOW.**
+`_register_conflicts` fires on port equality, so BG1HOFS/VOFS ($210D/E) and
+M7A-M7D ($211B-E), which share one write-twice latch (`M7_old`), do not
+conflict. Enforcing the plain build's condition needs either a latch group in
+`REGISTER_FOOTPRINT` or boost claiming the scroll registers (which would
+refuse benign scene-enter writes); left as documented v2 work.

@@ -87,13 +87,22 @@ Its output is a whole 544-byte OAM image in the block. `bst_mul_q8` is a
 multiply, `floor(v * k / 256)`, with identical bits on both CPUs: boosted, the
 SA-1's maths unit; plain, the PPU's signed 16×8 multiplier (`$211B`/`$211C` →
 `$2134-6`), which BG modes 0-6 leave free and which answers at once — the
-S-CPU's fastest multiply for this shape, so the plain baseline is not
-handicapped. Its k operand is signed 8-bit, so for k ≥ 128 the routine adds v
-back. Both paths, and `tools/sbd_reference.py`, agree with `floor(v*k/256)`
+S-CPU's fastest *general* multiply for this shape. It is still the engine's
+generic multiply: the plain build is the same game code, with no hand
+specialisation (see §5, "What the plain build is"). Its k operand is signed
+8-bit, so for k ≥ 128 the routine adds v back. Both paths, and `tools/sbd_reference.py`, agree with `floor(v*k/256)`
 on all 16,777,216 (v, k) pairs (checked by a numpy model of each path). On
 the emulator the two builds' states match the reference at the snapshots of
-§6. The plain path's one condition: no NMI may write M7A-M7Y or BG1HOFS/VOFS
-(they share the PPU's write-twice latch).
+§6. The plain path's one condition: nothing that can interrupt the update (an
+NMI, HDMA or an IRQ) may write M7A-M7D or BG1HOFS/VOFS (`$210D`/`$210E`,
+`$211B`-`$211E`). `$211B`/`$211C` take their two bytes through a write-twice
+latch that those registers share, so a write between the two halves of the
+multiplier's operand silently replaces its low byte and corrupts the plain
+build's maths. A game that scrolls BG1 from its NMI or from HDMA would be
+fine on the SA-1 cart and wrong on the plain one. **This is documented, not
+enforced:** the `boost` feature claims only M7A and M7B, and the allocator
+does not today refuse a feature that claims BG1HOFS/VOFS or M7C/M7D alongside
+it (v2, §8).
 
 ## 4. The split tick
 
@@ -171,7 +180,8 @@ limit).
 | NTSC | **0.27×** (27 vs 101 sparks per stretch) | 26 / 105 at 60 fps | 4.0× | 12.0 / 29.9 fps |
 | PAL | **0.26×** (32 vs 121) | 32 / 125 at 50 fps | 3.9× | 12.6 / 25.2 fps |
 
-- **Update time** is the figure to compare with other engines. Both builds
+- **Update time** is the figure to compare with other engines, for this
+  workload (see "What the plain build is" below). Both builds
   start an update right after the NMI and are read at the same park
   scanline; the sparks each has finished by then (the update loop's own
   index, read off I-RAM or WRAM, the same count every update) are the sparks
@@ -193,6 +203,21 @@ limit).
 - Before the plain baseline used the PPU multiplier (it made two 8×8 products on the
   S-CPU's unsigned unit), plain held 16 / 19 sparks and the counts read 6.5×;
   that compared against a slower S-CPU than necessary.
+
+**What the plain build is, and what the ratio means.** The plain build runs
+the same game code on the S-CPU (FastROM, 3.58 MHz fetches), calling the
+engine's generic `bst_mul_q8` through the PPU's multiplier. It has no hand
+specialisation. Both multiplies in the update loop have a constant k (`SBD_K`
+= 8 and `SBD_DAMP` = 240), and a programmer writing the S-CPU version by hand
+would replace them with shifts and one subtract (16 of these multiplies run
+per spark per update). That variant was not built; the audit's rough
+estimate is that it could roughly halve the plain update time. So the
+**0.267× (NTSC) / 0.264× (PAL) update-time ratio is what this demo's code
+measures, not the best an S-CPU could do**: a hand-tuned S-CPU build could be
+roughly twice as fast, which would put the ratio nearer 0.5×. The same holds
+for the count ratio and the 128-object figures. The comparison is "the same
+source on each CPU", which is what Boost offers a game author; it is not a
+claim about the SA-1 against an optimised S-CPU.
 
 ## 6. Tests
 
@@ -219,6 +244,12 @@ limit).
   the spark state in BW-RAM (the last update that finished, nothing stale),
   nothing must publish after the in-flight update, and the HUD rows read back
   from VRAM must show `SKIP 0001` and the `STOP` / `FLAG` / `REF` codes;
+- **failure before the first publish** (same probe, both regions): the SA-1's
+  reset handler, or the scene's `init` (the update's one-time setup job), is
+  patched to `bra *` before frame 1. Boost must stop with `STOP 0001` /
+  `0002`, count one skip, leave every OAM entry parked and the front image
+  unflipped, keep the S-CPU's frame counter running, and the HUD rows read
+  back from VRAM must show the cause;
 - **HUD**: on healthy runs the diagnostic rows read back from VRAM are all
   zero, `WAIT` equal to the sa1 record;
 - the SA-1's boot record; the allocator's two placements and its three
@@ -241,9 +272,21 @@ limit).
   idle stub keeping the S-CPU off the cart bus; and the SA-1's speed against
   the emulator's conflict model. The ratio on a console will differ from §5
   by however the board differs from the emulator.
+- **Plain ROM, PPU multiplier.** The plain build's multiply reads `$2134-6`
+  straight after writing `$211B`/`$211C`, relying on the multiplier having
+  no read delay (fullsnes and the emulator agree; the emulator computes the
+  product at read time, so it cannot show a delay). Check the plain ROM's
+  HUD on the console: a hardware difference would show as the sparks
+  wandering off the reference, not as a freeze. The boosted build does not
+  use it.
 
 ## 8. Not done (v2+)
 
+- Enforce the plain build's latch condition (§3): have `boost` also claim
+  BG1HOFS/BG1VOFS and M7C/M7D, or have the allocator warn when a composed
+  feature claims them.
+- A strength-reduced S-CPU version of the demo, to measure the plain
+  baseline's best case (§5).
 - An SA-1 → S-CPU completion IRQ. The S-CPU polls the mailbox once a frame,
   so a publish can wait up to a frame after the SA-1 finishes.
 - Other output kinds: scroll values, tilemap rows and palette writes built

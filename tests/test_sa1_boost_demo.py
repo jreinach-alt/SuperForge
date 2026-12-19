@@ -70,7 +70,8 @@ def _probe(build: str, region: str) -> dict:
 @pytest.fixture(scope="module")
 def runs():
     out = {(b, r): _probe(b, r) for r in REGIONS for b in BUILDS}
-    print("\nsa1_boost_demo — Boost against the plain cart")
+    print("\nsa1_boost_demo — Boost against the plain cart (same game code, "
+          "generic multiply; not a hand-tuned S-CPU)")
     for r in REGIONS:
         p, b = out[("plain", r)], out[("boost", r)]
         pm = p["rate"]["max"]["per_frame"]
@@ -180,7 +181,9 @@ def test_boost_update_time_and_counts_against_plain(runs, region):
     update right after the NMI and are read at the same park scanline, so
     the sparks each has finished by then (the update loop's own index, read
     off I-RAM / WRAM) compare the time per spark. Plain multiplies on the
-    PPU's free signed multiplier (its fastest), Boost on the SA-1's."""
+    PPU's signed multiplier through the generic bst_mul_q8, Boost on the
+    SA-1's. The plain build is the same game code, not hand-specialised (a
+    constant-k version could be ~2x faster), so the ratio is this demo's."""
     p = runs[("plain", region)]
     b = runs[("boost", region)]
     pp, bp = p["progress"], b["progress"]
@@ -217,14 +220,14 @@ def test_hud_shows_a_clean_diagnostic_record(runs, region):
 
 # --- failure: a refused or timed-out update is never published ---------------
 
-def _fault(fault: str, region: str) -> dict:
+def _fault(fault: str, region: str, warm: int = 300, after: int = 150) -> dict:
     for f in ("build/sa1_boost_demo.sfc", "build/sa1_boost_demo.lbl"):
         if not (SUPERFORGE / f).exists():
             pytest.fail(f"{f} is not built — run `make sa1_boost_demo`")
     SHOTS.mkdir(parents=True, exist_ok=True)
     spec = dict(rom="build/sa1_boost_demo.sfc", lbl="build/sa1_boost_demo.lbl",
-                map="build/sbd/symbol_map.json", fault=fault, warm=300,
-                after=150,
+                map="build/sbd/symbol_map.json", fault=fault, warm=warm,
+                after=after,
                 shot=str(SHOTS / f"sa1_boost_demo_fault_{fault}_{region}.png"))
     r = subprocess.run(
         [sys.executable, str(FAULT_PROBE), json.dumps(spec)],
@@ -265,6 +268,34 @@ def test_a_failed_update_is_never_published(fault, region):
         assert o["busy"] == 0, o              # BUSY only after a C-clear call
     assert o["row4"][2:7] == "FLAG " and int(o["row4"][7:11], 16) == flag, o
     assert int(o["row4"][28:32], 16) == ref, o
+    assert o["row5"][2:22] == f"SKIP 0001  STOP {stop:04X}", o
+
+
+# fault -> (BST_STOP, sa1 FLAG, WAIT as the HUD shows it) for the faults that
+# stop boost before it ever publishes: patched before the first frame
+EARLY_FAULTS = {"boot": (0x0001, 0x0001, 0x0000),    # sa1_boot timed out
+                "init": (0x0002, 0x0002, 0xFFFF)}    # sa1_wait timed out
+
+
+@pytest.mark.parametrize("region", REGIONS)
+@pytest.mark.parametrize("fault", sorted(EARLY_FAULTS))
+def test_a_boost_that_never_starts_publishes_nothing(fault, region):
+    """F1 a/b: the SA-1's reset handler (boot) or the update's one-time init
+    job (init) is patched to `bra *` before the first frame. boost_init /
+    boost_run must pass the sa1 carry up: boost stops with its cause, counts
+    one skip, publishes nothing (every OAM entry still parked, the front
+    image never flipped), the S-CPU main loop keeps running, and the HUD
+    rows read back from VRAM name the cause."""
+    o = _fault(fault, region, warm=0, after=240)
+    stop, flag, wait = EARLY_FAULTS[fault]
+    d = bytes.fromhex(o["diag"])
+    dflag, dref = (int.from_bytes(d[i:i + 2], "little") for i in (0, 10))
+    assert (o["stop"], o["skip"], o["busy"], o["front"]) == (stop, 1, 0, 0), o
+    assert o["parked"], o                     # nothing drawn, nothing shown
+    # (OAM's first frames legitimately change: the boot clear parks it)
+    assert (dflag, dref) == (flag, 0), o
+    assert o["frames"][1] - o["frames"][0] >= 100, o   # main loop still runs
+    assert o["row4"][2:] == f"FLAG {flag:04X}  WAIT {wait:04X}  REF 0000", o
     assert o["row5"][2:22] == f"SKIP 0001  STOP {stop:04X}", o
 
 
