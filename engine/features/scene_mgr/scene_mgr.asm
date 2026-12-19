@@ -455,6 +455,13 @@ sm_frame_sync:
     .a16
     rts
 
+.ifdef ES_SM_HDMA_REARM_BYTES
+; the re-arm span's first channel (the allocator's: channel 0 .. the last
+; HDMA channel) and its place in the register file and in the shadow
+SM_REARM_REGS = $4300 + ES_H_SM_REARM_CH * 16
+SM_REARM_OFS  = ES_H_SM_REARM_CH * 16
+.endif
+
 ; --- sm_nmi_core: the NMI handler body (game ROM: NMI: jmp sm_nmi_core) -----
 ; WIDTH-RISK: interrupt entry — full push, explicit widths, full restore.
 sm_nmi_core:
@@ -472,13 +479,41 @@ sm_nmi_core:
     pha
     plb                         ; DB = 0 for I/O
     lda z:ES_SM_NMI             ; armed this frame?
+.ifdef ES_SM_HDMA_REARM_BYTES
+    bne :+                      ; the unrolled re-arm is out of beq's reach
+    jmp @skip
+:
+.else
     beq @skip
+.endif
     lda z:ES_SM_NMI+1
     sta a:$2100                 ; commit INIDISP shadow (fade / forced blank)
     jsr sm_nmi_hook             ; game VBlank work (A8/I16, DB=0)
     .a8
     ; re-arm the HDMA channel registers from the shadow (a GP-DMA above may
     ; have time-shared a channel's regs; HDMA re-inits from these at line 0)
+.ifdef ES_SM_HDMA_REARM_BYTES
+    ; EVERY vblank GP-DMA of this composition owns a channel no HDMA uses
+    ; (`own_channel`), so nothing time-shares an HDMA channel's registers:
+    ; the copy only carries the shadow (what features changed) to the HDMA
+    ; channels, and only bytes 0..7 of each (DMAP, BBAD, A1T, A1B, DAS,
+    ; DASB). Bytes 8..10 (A2A, NLTR) are HDMA's own working registers,
+    ; reloaded from these at line 0 (fullsnes "HDMA ... init"). Unrolled
+    ; word copies: ~84 master clocks a word against ~54 a byte for the MVN,
+    ; ~2,100 master clocks (1.6 lines) less before line 0 on a 4-channel
+    ; scene (docs/gsu.md §8.3).
+    .assert ES_SM_HDMA_REARM_BYTES > 0 && ES_SM_HDMA_REARM_BYTES <= ES_SM_HDMA_SIZE && (ES_SM_HDMA_REARM_BYTES .mod 16) = 0, error, "re-arm span outside the HDMA shadow"
+    rep #$20
+    .a16
+    .repeat ES_SM_HDMA_REARM_BYTES / 16, SMC
+        .repeat 4, SMW
+            lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + SMW * 2
+            sta a:SM_REARM_REGS + SMC * 16 + SMW * 2
+        .endrepeat
+    .endrepeat
+    sep #$20
+    .a8
+.else
     rep #$30
     .a16
     .i16
@@ -490,6 +525,7 @@ sm_nmi_core:
     plb
     sep #$20
     .a8
+.endif
     lda z:ES_SM_NMI+2
     sta a:$420C                 ; HDMAEN from shadow
     stz z:ES_SM_NMI             ; frame consumed

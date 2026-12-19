@@ -738,6 +738,11 @@ class HdmaClaim:
     # indirect only: the pointers are what let a band carry the owner's
     # live shadow instead of a copy that goes stale.
     gate_of: str = ""
+    own_channel: bool = False  # vblank only: never time-share a channel an
+                               # ACTIVE claim (HDMA) uses in this scene, so
+                               # the GP-DMA clobbers no HDMA register and the
+                               # NMI core's re-arm can stop at the last HDMA
+                               # channel (ES_SM_HDMA_REARM_BYTES)
 
     @property
     def bbad(self) -> int:
@@ -1656,7 +1661,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         _table(t, w, {"registers": list},
                {"name": str, "channels": int, "band": (str, list), "phase": str,
                 "channel": int, "mode": int, "indirect": bool, "source": str,
-                "gate_of": str})
+                "gate_of": str,
+                "own_channel": bool})
         regs = _parse_registers(t, w)
         _reject_non_b_bus(regs, w)
         mode = _parse_mode(t, w, regs)
@@ -1687,13 +1693,18 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         if chan is not None and not (0 <= chan < substrate.channel_count):
             raise SchemaError(f"{w}: pinned channel {chan} out of range "
                               f"0..{substrate.channel_count - 1}")
+        own = bool(t.get("own_channel", False))
+        if own and phase != "vblank":
+            raise SchemaError(f"{w}: own_channel is a vblank-phase GP-DMA's "
+                              f"request (keep off the HDMA channels); phase "
+                              f"'{phase}' owns its channel anyway")
         hdma.append(HdmaClaim(
             name=t.get("name", f"{name}_hdma{i if i else ''}"),
             channels=t.get("channels", 1), registers=regs,
             band=_parse_band(t.get("band", "scene"), substrate.visible_lines, w),
             phase=phase, channel=chan, mode=mode,
             indirect=bool(t.get("indirect", False)), source=source,
-            gate_of=gate_of))
+            gate_of=gate_of, own_channel=own))
 
     dma_init = []
     for i, t in enumerate(_as_list_of_tables(claims.get("dma_init", []), where)):

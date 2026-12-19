@@ -872,3 +872,57 @@ def test_cli_collision_exits_nonzero(tmp_path):
     assert "ALLOCATION FAILED" in r.stderr and "VRAM overlap" in r.stderr
     assert not (tmp_path / "out" / "engine_state_s.inc").exists()
     assert not (tmp_path / "out" / "engine_state_globals.inc").exists()
+
+
+# -- own_channel: a vblank GP-DMA that never time-shares an HDMA channel ----
+
+def _own_case(tmp_path, own_b=True):
+    act = feature(tmp_path, "act",
+                  '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+                  '[[claims.hdma]]\nregisters = ["BG1VOFS"]\nband = [0, 224]\n')
+    a = feature(tmp_path, "upa",
+                '[[claims.hdma]]\nregisters = ["VMDATAL"]\nband = [0, 224]\n'
+                'phase = "vblank"\nown_channel = true\n')
+    b = feature(tmp_path, "upb",
+                '[[claims.hdma]]\nregisters = ["OAMDATA"]\nband = [0, 224]\n'
+                f'phase = "vblank"\nown_channel = {str(own_b).lower()}\n')
+    man = manifest(tmp_path,
+                   '[[scene]]\nid = "s"\nfeatures = ["act", "upa", "upb"]\n')
+    return allocate(SUB, {"act": act, "upa": a, "upb": b}, NO_STATE, man)
+
+
+def test_own_channel_claims_avoid_every_hdma_channel(tmp_path):
+    """gsu_v2 rem1 F2: an own_channel GP-DMA lands above the active (HDMA)
+    channels, so the NMI core's re-arm need only restore channels 0..top
+    and ES_SM_HDMA_REARM_BYTES names exactly that span."""
+    from allocate import verify
+    alloc = _own_case(tmp_path)
+    chans = alloc.scenes["s"].channels
+    active = {c.channel for c in chans if c.phase == "active"}
+    owned = {c.channel for c in chans if c.phase == "vblank"}
+    assert len(active) == 2 and len(owned) == 2
+    assert not active & owned
+    assert min(owned) > max(active)
+    verify(alloc)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert f"ES_SM_HDMA_REARM_BYTES = {16 * (max(active) + 1)}" in ginc
+    assert "ES_H_SM_REARM_CH = 0" in ginc
+
+
+def test_rearm_span_needs_every_vblank_claim_owned(tmp_path):
+    """One vblank claim without own_channel may time-share an HDMA channel:
+    the core keeps the whole-block re-arm (no symbol emitted), so every ROM
+    that does not opt in builds byte-identical."""
+    alloc = _own_case(tmp_path, own_b=False)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert "ES_SM_HDMA_REARM_BYTES" not in ginc
+
+
+def test_own_channel_is_vblank_only(tmp_path):
+    from schemas import SchemaError
+    with pytest.raises(SchemaError, match="own_channel"):
+        feature(tmp_path, "bad",
+                '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+                'own_channel = true\n')

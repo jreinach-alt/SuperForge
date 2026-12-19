@@ -93,6 +93,7 @@ class ChannelAssign:
     dmap: int = 0       # transfer mode + indirect flag
     source: str = ""    # A-bus port source class ("" = memory) — docs/104
     gate_of: str = ""   # the consenting owner's reg claim — docs/105
+    own: bool = False   # an own_channel claim (never on an HDMA channel)
 
 
 @dataclass
@@ -2187,9 +2188,12 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
     `reserved` carries global-scope assignments into every scene.
     """
     # register-level conflicts first — a channel shuffle cannot fix these
+    # own_channel claims go LAST: they must see every active claim's channel
+    # before they pick one (the rest keep their historical order, so no
+    # existing composition's channel numbers move)
     flat: list[tuple[HdmaClaim, str]] = sorted(
-        claims, key=lambda t: (t[0].channel is None, -(t[0].band[1] - t[0].band[0]),
-                               t[0].name))
+        claims, key=lambda t: (t[0].own_channel, t[0].channel is None,
+                               -(t[0].band[1] - t[0].band[0]), t[0].name))
     everything = [(c, who) for c, who in flat]
     for i, (a, wa) in enumerate(everything):
         for b, wb in everything[i + 1:]:
@@ -2231,7 +2235,9 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
     for r in reserved:
         occupancy[r.channel].append((r.band, r.phase, r.name))
 
-    def channel_free(ch: int, band, phase) -> bool:
+    def channel_free(ch: int, band, phase, own: bool = False) -> bool:
+        if own and any(p == "active" for _, p, _ in occupancy[ch]):
+            return False                # an HDMA channel: own_channel refuses
         return all(not (_phases_collide(p, phase)
                         and (p == phase and _overlaps(band, b)
                              or p != phase))
@@ -2243,7 +2249,8 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
         got: list[int] = []
         if c.channel is not None:
             for ch in range(c.channel, c.channel + need):
-                if ch >= sub.channel_count or not channel_free(ch, c.band, c.phase):
+                if ch >= sub.channel_count or not channel_free(
+                        ch, c.band, c.phase, c.own_channel):
                     holders = [n for b, p, n in occupancy.get(ch, [])
                                if _phases_collide(p, c.phase)
                                and (p != c.phase or _overlaps(c.band, b))]
@@ -2257,7 +2264,7 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             for ch in range(sub.channel_count):
                 if len(got) == need:
                     break
-                if channel_free(ch, c.band, c.phase):
+                if channel_free(ch, c.band, c.phase, c.own_channel):
                     got.append(ch)
             if len(got) < need:
                 usage = "; ".join(
@@ -2272,7 +2279,7 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             occupancy[ch].append((c.band, c.phase, c.name))
             out.append(ChannelAssign(c.name, ch, c.registers, c.band, c.phase,
                                      scope, who, c.bbad, c.dmap, c.source,
-                                     c.gate_of))
+                                     c.gate_of, c.own_channel))
     return out
 
 
@@ -2906,6 +2913,34 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
     return lines
 
 
+def _rearm_lines(alloc) -> list[str]:
+    """`ES_SM_HDMA_REARM_BYTES`: how much of the HDMA register shadow the NMI
+    core must copy back each frame — channels 0 .. the last ACTIVE (HDMA)
+    channel of any scene, 16 bytes each.
+
+    The core re-arms the whole 128-byte block by default, because a vblank
+    GP-DMA may have time-shared ANY channel's registers. A composition whose
+    every vblank claim says `own_channel` keeps its GP-DMAs off the HDMA
+    channels, so nothing above the last HDMA channel needs restoring: the
+    symbol is emitted only then (scene_mgr falls back to the whole block
+    without it), so every other ROM is byte-identical.
+    """
+    chans = [*alloc.global_channels,
+             *(c for sm in alloc.scenes.values() for c in sm.channels)]
+    vblank = [c for c in chans if c.phase == "vblank"]
+    if not vblank or not all(c.own for c in vblank):
+        return []
+    top = max((c.channel for c in chans if c.phase == "active"), default=-1)
+    owned = sorted({c.channel for c in vblank})
+    return ["; ---- the NMI core's HDMA re-arm (every vblank GP-DMA owns its "
+            "channel) ----",
+            "ES_H_SM_REARM_CH = 0    ; the span's first channel",
+            f"ES_SM_HDMA_REARM_BYTES = {16 * (top + 1)}"
+            f"    ; channels 0-{top} (HDMA); vblank GP-DMA on "
+            f"{', '.join(f'ch{c}' for c in owned)}",
+            ""]
+
+
 def _channel_lines(chans, dma_inits=(), msu1_data_port: int = 0x2001) -> list[str]:
     """Channel number AND the register encoding, both from the declaration.
 
@@ -3210,6 +3245,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
     if alloc.global_channels or alloc.global_dma_inits:
         glines += _channel_lines(alloc.global_channels, alloc.global_dma_inits,
                              alloc.substrate.msu1_data_port)
+    glines += _rearm_lines(alloc)
     glines += _edge_lines(alloc.edge_styles)
     glines += _init_contract_lines(alloc.globals_init_zero, alloc.globals_map,
                                    "once at boot")
