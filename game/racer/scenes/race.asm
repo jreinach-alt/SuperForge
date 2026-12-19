@@ -296,6 +296,19 @@ tick:
 @racing:
     .a16
     .i16
+    ; ---- the day-night clock FIRST, while VBlank is still running ---------
+    ; tod_tick retargets rc_grad's three header tables (rcg_set_key, whose
+    ; contract is "VBlank or forced blank"), and HDMA reads span 1's pointer
+    ; at line 0's init and span 2's at line 127. At the END of the tick, after
+    ; the streamer and the kart, it landed wherever the frame's work put it:
+    ; at racing speed, just before line 0 on one build and just after it on
+    ; another (engine re-arm audit-1 F10 — the re-arm rule's shorter NMI moved
+    ; it ~3 lines, and a keyframe step reached the screen one frame earlier),
+    ; and a write between line 0 and line 127 shows one frame with span 1 on
+    ; the old keyframe and span 2 on the new. Here it runs a few hundred mc
+    ; after the NMI returns — inside VBlank by ~25 lines on every frame — so a
+    ; step always lands whole, on the frame after the tick that made it.
+    jsr tod_tick
     jsr rc_steer
     jsr rc_throttle
     jsr rc_offroad              ; the map is collision ground truth
@@ -321,8 +334,6 @@ tick:
     and #255
     tax                         ; X = lean index
     jsr kart_draw
-    ; ---- effects ----------------------------------------------------------
-    jsr tod_tick
     rts
 
 ; --- rc_start_cue: the pause toggle, as a sound ----------------------------
