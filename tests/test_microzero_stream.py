@@ -167,17 +167,23 @@ def test_stage_cost_measured_beats_the_reference_bar(booted):
         assert busy < idle, "no work signature vs idle"
 
 
+# The race scene's VBlank line: data + arm cost + scene_mgr's own NMI time
+# (core + HDMA re-arm, charged by the allocator) / budget (transfers).
+VBLANK_LINE = (r"VBLANK-DMA (\d+) \+ (\d+) arm \+ (\d+) scene_mgr/5952 B/frame "
+               r"\((\d+) transfers\)")
+
+
 def test_report_carries_the_vblank_budget(booted):
     """The F9 model in the live map: the race scene's VBlank sum includes
     the stream's 16 transfers x 128 B and stays inside the measured 5952-B
     budget (the newest slice's test asserts the exact composition line)."""
     report = (SUPERFORGE / "build" / "mz" / "allocation_report.txt").read_text()
-    m = re.search(r"VBLANK-DMA (\d+) \+ (\d+) arm/5952 B/frame "
-                  r"\((\d+) transfers\)", report)
+    m = re.search(VBLANK_LINE, report)
     assert m, "race VBlank budget line missing"
-    data_b, arm_b, transfers = map(int, m.groups())
+    data_b, arm_b, sm_b, transfers = map(int, m.groups())
     assert data_b >= 2048 and transfers >= 16, (data_b, transfers)
-    assert data_b + arm_b <= 5952
+    # scene_mgr's own NMI time is charged too (core + HDMA re-arm, measured)
+    assert sm_b > 0 and data_b + arm_b + sm_b <= 5952
     _, _, world, _ = booted
     assert len(world) == 512 * 512
 
@@ -255,22 +261,20 @@ def test_second_vblank_vmdatal_consumer_composes(tmp_path, repo_tree_read_lock):
         f"two vblank VMDATAL claims landed on one channel: {vmdatal}")
     assert all("vblank" in ln for ln in vmdatal)
 
-    m = re.search(r"VBLANK-DMA (\d+) \+ (\d+) arm/5952 B/frame "
-                  r"\((\d+) transfers\)", race)
+    m = re.search(VBLANK_LINE, race)
     assert m, "race VBlank budget line missing"
-    data_b, arm_b, transfers = map(int, m.groups())
+    data_b, arm_b, sm_b, transfers = map(int, m.groups())
     # charged relative to the REAL declaration this runs against, so the
     # assertion stays about hud_upload rather than about whatever else is in the
     # scene: read the baseline run's report and require exactly the delta.
-    base = re.search(r"VBLANK-DMA (\d+) \+ (\d+) arm/5952 B/frame "
-                     r"\((\d+) transfers\)",
+    base = re.search(VBLANK_LINE,
                      (out_base / "allocation_report.txt")
                      .read_text().split("scene 'race'")[1])
     assert base, "baseline race VBlank budget line missing"
-    base_b, _, base_x = map(int, base.groups())
+    base_b, _, _, base_x = map(int, base.groups())
     assert data_b == base_b + 64, "the new consumer's bytes were not charged"
     assert transfers == base_x + 1, "the new consumer's transfer was not charged"
-    assert data_b + arm_b <= 5952
+    assert data_b + arm_b + sm_b <= 5952
 
     # the emitted map must give each claim its OWN channel symbol — ASM binds
     # channels through these, never by number (this is the step the allocator

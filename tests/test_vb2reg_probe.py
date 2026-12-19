@@ -85,8 +85,9 @@ def booted(tmp_path_factory):
 
 def test_allocator_accepts_and_gives_each_claim_its_own_channel(booted):
     """The relaxation's positive at the map level: two VMDATAL VBlank claims
-    allocate, on DISTINCT channels, with the active COLDATA claim pinned to
-    channel 0 sharing vba's channel across phases (the time-share case)."""
+    allocate, on DISTINCT channels, with the active COLDATA claim and vba
+    both pinned to channel 0 (the time-share case: the allocator only
+    time-shares unpinned claims when the pool is full)."""
     _, _, chans = booted
     assert chans["vba"] != chans["vbb"], chans
     assert chans["vbc"] == 0 and chans["vba"] == 0, (
@@ -152,8 +153,11 @@ def test_pinning_both_vblank_claims_to_one_channel_refuses(tmp_path):
     shutil.copytree(GAME, bad)
     for feat, name in (("vb_a", "vba"), ("vb_b", "vbb")):
         f = bad / feat / "feature.toml"
-        src = f.read_text().replace(
-            'phase = "vblank"', 'phase = "vblank"\nchannel = 1')
+        src = f.read_text()
+        if feat == "vb_a":                # drop vba's own pin to channel 0
+            assert src.count("channel = 0\n") == 1, src
+            src = src.replace("channel = 0\n", "")
+        src = src.replace('phase = "vblank"', 'phase = "vblank"\nchannel = 1')
         f.write_text(src)
     r = subprocess.run(
         [sys.executable, str(SUPERFORGE / "allocator" / "allocate.py"),

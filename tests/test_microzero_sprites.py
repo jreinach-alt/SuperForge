@@ -144,10 +144,13 @@ def test_vblank_budget_and_channels(in_race):
     VBlank composition is written down, so a claim appearing or resizing without
     anyone noticing shows up here. Updating it is the price of that, and the
     arithmetic must be stated when it moves — 2592 + 224 (vwf's 14-tile window)
-    = 2816 data, 17 + 1 = 18 transfers, 17 x 128 = 2176 arm.
+    = 2816 data, 17 + 1 = 18 transfers, 17 x 128 = 2176 arm; and scene_mgr's
+    own NMI time, 360 B: core 398 + re-arm (92 + 22 words x 84 + 6 bytes x 70)
+    = 2,758 mc, + 3 scanlines' 40-mc refresh = 2,878 mc / 8, rounded up.
     """
     report = (SUPERFORGE / "build" / "mz" / "allocation_report.txt").read_text()
-    assert "VBLANK-DMA 2816 + 2176 arm/5952 B/frame (18 transfers)" in report
+    assert ("VBLANK-DMA 2816 + 2176 arm + 360 scene_mgr/5952 B/frame "
+            "(18 transfers)") in report
     assert "oamq" in report and "OAMDATA" in report
 
 

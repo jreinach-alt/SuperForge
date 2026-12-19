@@ -423,12 +423,15 @@ def test_hud_text_stays_untinted(race_shot, declared_sky):
 
 
 def test_channels_and_blob_in_the_map(booted):
-    """The composition is declared reality: 7 active channels in the report
-    (the shipping composition), three distinct COLDATA plane channels, and the
+    """The composition is declared reality: 7 active channels in the race
+    scene's report (the shipping composition; the eighth carries a VBlank
+    transfer), three distinct COLDATA plane channels, and the
     grad_tabs ROM claim sized to the generated blob."""
     _, jmap = booted
     report = (SUPERFORGE / "build" / "mz" / "allocation_report.txt").read_text()
-    assert "CHANNELS (7/8 used)" in report
+    race = report.split("scene 'race'")[1].split("scene '")[0]
+    active = re.findall(r"(?m)^\s+ch\d \S+\s+.*\bactive$", race)
+    assert len(active) == 7, active
     chans = dict(re.findall(r"ch(\d)\s+col([rgb])\s+COLDATA_", report))
     assert sorted(chans.values()) == ["b", "g", "r"], report
     assert len(set(chans.keys())) == 3

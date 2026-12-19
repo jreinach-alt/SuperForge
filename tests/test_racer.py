@@ -207,16 +207,19 @@ def _cg_word(m, idx):
 # channel — or that makes the pool bind — shows up here with the count in the
 # message.
 
-def test_the_scene_arms_seven_active_hdma_channels_and_leaves_one_spare():
+def test_the_scene_arms_seven_active_hdma_channels_and_fits_nine_claims_in_eight():
     chans = MAP["scenes"]["race"]["channels"]
     active = sorted(c["ch"] for c in chans if c["phase"] == "active")
     vblank = sorted(c["ch"] for c in chans if c["phase"] == "vblank")
     assert len(active) == 7, f"expected 7 active-display channels, got {active}"
     assert len(set(active)) == 7, f"two active claims share a channel: {active}"
     used = set(active) | set(vblank)
-    assert len(used) == 7, f"expected 7 of 8 channel numbers used, got {sorted(used)}"
-    # The spare is the one that hand count said would not exist.
-    assert set(range(8)) - used, "the pool is full — the ledger moved"
+    # Nine claims on eight channel numbers: the one the hand count said would
+    # not exist is there, and the allocator spends it keeping one VBlank
+    # transfer off the HDMA channels (time-sharing is its fallback, not its
+    # first choice — docs/01 "The per-frame re-arm").
+    assert len(active) + len(vblank) == 9, (active, vblank)
+    assert len(used) == 8, f"expected all 8 channel numbers used, got {sorted(used)}"
 
 
 def test_every_claimed_effect_owns_the_registers_its_ledger_row_names():
@@ -227,23 +230,25 @@ def test_every_claimed_effect_owns_the_registers_its_ledger_row_names():
         assert _chan(name)["registers"] == regs, name
 
 
-def test_the_two_vblank_claims_time_share_active_channel_numbers():
+def test_a_vblank_claim_time_shares_an_active_channel_number_only_when_it_must():
     """The measurement a hand count cannot make.
 
     Reserving CH0/CH1 outright for VBlank bulk DMA is where "6 of 6
-    allocatable" comes from. The allocator OVERLAPS them by PHASE instead, and
-    this is the assertion of that difference: both VBlank claims land on
-    channel numbers an active-display claim also holds.
+    allocatable" comes from. The allocator OVERLAPS them by PHASE instead:
+    with seven active claims and two VBlank claims, one VBlank claim takes
+    the channel number nobody else needs and the other lands on a channel
+    number an active-display claim also holds — exactly as many overlaps as
+    the pool forces (9 claims - 8 channels = 1), never more.
     """
     active = {c["ch"] for c in MAP["scenes"]["race"]["channels"]
               if c["phase"] == "active"}
     vblank = [c for c in MAP["scenes"]["race"]["channels"]
               if c["phase"] == "vblank"]
     assert len(vblank) == 2, [c["name"] for c in vblank]
-    for c in vblank:
-        assert c["ch"] in active, (
-            f"{c['name']} sits on ch{c['ch']}, which no active claim "
-            "holds — the phase overlap is gone")
+    shared = [c["name"] for c in vblank if c["ch"] in active]
+    assert len(shared) == 1, (
+        f"VBlank claims on active channel numbers: {shared} (expected one: "
+        f"the pool has room for exactly one of the two)")
 
 
 # =============================================================================

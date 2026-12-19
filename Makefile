@@ -4046,6 +4046,7 @@ determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
 	split_h_persp_demo shp-autodemo racer mode7_chamber railshooter rs-probe \
+	platformer_stream \
 	m7_oshoot rpg boss boss_saucer meteor_event mode7_flight seam_irq_trial \
 	sit-origin sit-mistime \
 	split_h_irq_grad_demo shg-nograd shg-origin

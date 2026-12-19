@@ -21,6 +21,10 @@ registers = ["VMDATAL", "VMDATAH"]
 mode = 1
 band = "scene"
 phase = "vblank"
+# PINNED to vbc's channel: the probe's subject is a VBlank GP-DMA that
+# time-shares a LIVE HDMA channel. The allocator no longer time-shares while
+# a channel is free (time-sharing is its fallback), so the case is declared.
+channel = 0
 
 [claims.dma]
 vblank_bytes_per_frame = 512
