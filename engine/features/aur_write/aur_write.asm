@@ -11,7 +11,7 @@
 ; The stream is [count][ (tile u16, 32 B) x count ] per frame, in order, and
 ; the cursor only ever moves forward.
 
-AUR_W_REGS = $4300 + ES_D_AUR_WRITE_UP_CH * 16
+AUR_W_REGS = $4300 + ES_H_AUR_WRITE_UP_CH * 16
 
 ; --- aur_write_init --------------------------------------------------------
 ; CONTRACT aur_write_init
@@ -56,7 +56,7 @@ aur_write_restart:
 ;   exit:     A16 I16
 ;   in:       X = source address, Y = byte count, A = source BANK
 ;   out:      the transfer has run
-;   clobbers: A, X, Y, N, Z, DMA channel ES_D_AUR_WRITE_UP_CH
+;   clobbers: A, X, Y, N, Z, DMA channel ES_H_AUR_WRITE_UP_CH
 ;   assumes:  VMAIN and VMADD already set, and inside VBlank
 ;   tail:     rts
 aur_w_dma:
@@ -68,11 +68,11 @@ aur_w_dma:
     sep #$20
     .a8
     sta a:AUR_W_REGS + 4            ; A1B
-    lda #ES_D_AUR_WRITE_UP_DMAP
+    lda #ES_H_AUR_WRITE_UP_DMAP
     sta a:AUR_W_REGS + 0
-    lda #ES_D_AUR_WRITE_UP_BBAD
+    lda #ES_H_AUR_WRITE_UP_BBAD
     sta a:AUR_W_REGS + 1
-    lda #(1 << ES_D_AUR_WRITE_UP_CH)
+    lda #(1 << ES_H_AUR_WRITE_UP_CH)
     sta a:$420B
     rep #$20
     .a16
@@ -87,7 +87,7 @@ aur_w_dma:
 ;             or, on a reset frame, the pen's whole tile run restored to the
 ;             ground under the word and the cursor rewound
 ;   clobbers: A, X, Y, N, Z, C, VMAIN, VMADD, DMA channel
-;             ES_D_AUR_WRITE_UP_CH
+;             ES_H_AUR_WRITE_UP_CH
 ;   assumes:  called from the NMI hook, inside VBlank
 ;   tail:     rts
 aur_write_nmi:

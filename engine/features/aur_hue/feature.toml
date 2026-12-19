@@ -101,11 +101,20 @@ bytes = 8                # NMI-local scratch: the tile offset inside a chunk,
 name = "aur_hold"
 bytes = 2                # nonzero while B holds the cycle still
 
-[[claims.dma_init]]
+# A VBLANK claim, not dma_init (engine re-arm audit-1 F5): the channel is
+# fired every frame from the NMI hook (aur_hue_nmi -> aur_hue_xfer),
+# never at enter. Declared as dma_init (forced-blank phase, pinned ch2) the
+# allocator could not see it as a per-frame GP-DMA: its time-share logic
+# and the "dma_init composes with everything" contract would have let an
+# HDMA claim take the same channel. Every fire programs DMAP/BBAD/A1T/
+# A1B/DAS itself.
+[[claims.hdma]]
 name = "aur_hue_up"
-channel = 2
 registers = ["VMDATAL", "VMDATAH"]
 mode = 1
+band = "scene"
+phase = "vblank"
+channels = 1
 
 [claims.dma]
 vblank_bytes_per_frame = 768    # AUR_RATE_PEAK tiles, doubled: a PAL frame

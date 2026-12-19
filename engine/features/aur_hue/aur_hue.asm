@@ -33,7 +33,7 @@
 ; cannot see a boundary standing still. At a coarser phase step none of this
 ; holds, and burst-and-hold would be the right shape instead.
 
-AUR_HUE_REGS = $4300 + ES_D_AUR_HUE_UP_CH * 16
+AUR_HUE_REGS = $4300 + ES_H_AUR_HUE_UP_CH * 16
 AUR_HUE_SPAN = AUR_HUE_PHASES * AUR_HUE_TILES   ; the source's wrap, in tiles
 
 ; The blob is bank_tiled at the LoROM window, so reaching a tile is a chunk
@@ -69,7 +69,7 @@ aur_hue_addr:
 ;             ES_AUR_TMP+4 = how many TILES to move
 ;   out:      the transfer has run; VMADD is left where the port advanced it,
 ;             which is what lets a split slice continue without a second VMADD
-;   clobbers: A, X, Y, N, Z, C, DMA channel ES_D_AUR_HUE_UP_CH
+;   clobbers: A, X, Y, N, Z, C, DMA channel ES_H_AUR_HUE_UP_CH
 ;   assumes:  VMAIN and VMADD already set, and inside VBlank. DAS is re-armed
 ;             HERE, per transfer, because the channel consumes it
 ;   tail:     rts
@@ -94,11 +94,11 @@ aur_hue_xfer:
     .a8
     lda a:aur_hue_bank, x
     sta a:AUR_HUE_REGS + 4          ; A1B, the chunk's own bank
-    lda #ES_D_AUR_HUE_UP_DMAP
+    lda #ES_H_AUR_HUE_UP_DMAP
     sta a:AUR_HUE_REGS + 0          ; DMAP: A->B, 2 regs write-once
-    lda #ES_D_AUR_HUE_UP_BBAD
+    lda #ES_H_AUR_HUE_UP_BBAD
     sta a:AUR_HUE_REGS + 1          ; BBAD: VMDATAL
-    lda #(1 << ES_D_AUR_HUE_UP_CH)
+    lda #(1 << ES_H_AUR_HUE_UP_CH)
     sta a:$420B
     rep #$20
     .a16
@@ -206,7 +206,7 @@ aur_hue_tick:
 ;             that would cross the end of a phase is CLAMPED and the remainder
 ;             left in ES_AUR_PEND for the next frame, so the wrap costs one
 ;             frame of slightly fewer tiles rather than a second destination
-;   clobbers: A, X, Y, N, Z, C, VMAIN, VMADD, DMA channel ES_D_AUR_HUE_UP_CH
+;   clobbers: A, X, Y, N, Z, C, VMAIN, VMADD, DMA channel ES_H_AUR_HUE_UP_CH
 ;   assumes:  called from the NMI hook, inside VBlank
 ;   tail:     rts
 aur_hue_nmi:

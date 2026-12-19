@@ -34,11 +34,20 @@ bytes = 2                # after Start: how many of the pen's tiles are still
                          # also reads better than a blink, because the word
                          # un-writes
 
-[[claims.dma_init]]
+# A VBLANK claim, not dma_init (engine re-arm audit-1 F5): the channel is
+# fired every frame from the NMI hook (aur_write_nmi -> aur_w_dma),
+# never at enter. Declared as dma_init (forced-blank phase, pinned ch3) the
+# allocator could not see it as a per-frame GP-DMA: its time-share logic
+# and the "dma_init composes with everything" contract would have let an
+# HDMA claim take the same channel. Every fire programs DMAP/BBAD/A1T/
+# A1B/DAS itself.
+[[claims.hdma]]
 name = "aur_write_up"
-channel = 3
 registers = ["VMDATAL", "VMDATAH"]
 mode = 1
+band = "scene"
+phase = "vblank"
+channels = 1
 
 [claims.dma]
 vblank_bytes_per_frame = 512    # AUR_INK_SLICE tiles, which is the erase
