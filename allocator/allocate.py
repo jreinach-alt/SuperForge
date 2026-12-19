@@ -2179,7 +2179,8 @@ def place_rom(claims, scope, windows: list[FreeList], sub: Substrate,
 
 def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                     sub: Substrate,
-                    reserved: list[ChannelAssign]) -> list[ChannelAssign]:
+                    reserved: list[ChannelAssign],
+                    own_floor: int = 0) -> list[ChannelAssign]:
     """Assign HDMA/DMA channel claims to the 8 shared channels.
 
     Conflict model (the axis split-mode died on):
@@ -2241,6 +2242,8 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
         occupancy[r.channel].append((r.band, r.phase, r.name))
 
     def channel_free(ch: int, band, phase, own: bool = False) -> bool:
+        if own and ch < own_floor:
+            return False                # inside the GLOBAL re-arm span
         if own and any(p == "active" for _, p, _ in occupancy[ch]):
             return False                # an HDMA channel: own_channel refuses
         return all(not (_phases_collide(p, phase)
@@ -2286,6 +2289,47 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                                      scope, who, c.bbad, c.dmap, c.source,
                                      c.gate_of, c.own_channel))
     return out
+
+
+def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
+    """own_channel vs the GLOBAL re-arm span (gsu_v2 audit-2 N1).
+
+    The NMI core re-arms channels 0..top every frame, top being the last
+    ACTIVE (HDMA) channel of ANY scene (`_rearm_lines`). assign_channels
+    keeps an own_channel claim off its own scene's HDMA channels only, so a
+    second scene with more HDMA channels, or an HDMA claim pinned above a
+    gap, could leave it inside the span, where the re-arm zeroes its
+    registers each NMI. Such a scene is re-placed with its own_channel
+    claims floored above the span (active claims sort first and ignore the
+    floor, so no HDMA channel moves and the span does not change); what
+    still lands inside (a pinned or global own_channel claim, or no channel
+    left above) is refused.
+    """
+    chans = [*global_channels, *(c for sm in scenes.values()
+                                 for c in sm.channels)]
+    top = max((c.channel for c in chans if c.phase == "active"), default=-1)
+    for sid, sm in scenes.items():
+        if any(c.own and c.channel <= top for c in sm.channels):
+            try:
+                sm.channels = assign_channels(scene_hdma[sid], sid, sub,
+                                              global_channels,
+                                              own_floor=top + 1)
+            except AllocationError as e:
+                raise AllocationError(
+                    f"scene '{sid}': an own_channel claim must sit above the "
+                    f"NMI re-arm span (channels 0-{top}, the last HDMA "
+                    f"channel of any scene) and cannot: {e}") from e
+    for scope, cs in [("global", global_channels),
+                      *((f"scene '{sid}'", sm.channels)
+                        for sid, sm in scenes.items())]:
+        for c in cs:
+            if c.own and c.channel <= top:
+                raise AllocationError(
+                    f"{scope}: {c.name} ({c.consumer}) is own_channel on "
+                    f"ch{c.channel}, inside the NMI re-arm span (channels "
+                    f"0-{top}, the last HDMA channel of any scene): the "
+                    f"re-arm would zero its registers every frame. Pin it "
+                    f"above ch{top} or leave the pin off")
 
 
 # --------------------------------------------------------------------------
@@ -2413,6 +2457,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # -- 3. per scene ------------------------------------------------------
     import copy
     scenes: dict[str, SceneMap] = {}
+    scene_hdma: dict[str, list[tuple[HdmaClaim, str]]] = {}
     for sc in manifest.scenes:
         sm = SceneMap(scene=sc.id)
         dp_fl = copy.deepcopy(dp_g)
@@ -2542,6 +2587,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
             [(p.name, p.size) for p in [*globals_map, *sm.placements]
              if p.cls == "wram"])
         sm.channels = assign_channels(hdma_claims, sc.id, sub, global_channels)
+        scene_hdma[sc.id] = hdma_claims
 
         # C4 register ownership over the global+scene UNION (F2): scene_mgr
         # owns INIDISP/NMITIMEN globally, so a scene-scoped second writer has
@@ -2600,6 +2646,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
             _fail_over_budget("vblank-dma", sc.id, contributors,
                               sub.vblank_budget, "B/frame")
         scenes[sc.id] = sm
+
+    _own_above_rearm(sub, global_channels, scenes, scene_hdma)
 
     # -- 4. per edge -------------------------------------------------------
     edge_reloads: list[tuple[str, str, int, int | None]] = []

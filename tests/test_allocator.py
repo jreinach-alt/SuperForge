@@ -920,6 +920,86 @@ def test_rearm_span_needs_every_vblank_claim_owned(tmp_path):
     assert "ES_SM_HDMA_REARM_BYTES" not in ginc
 
 
+def _own_span_check(alloc, tmp_path):
+    """Every own_channel claim of every scope sits above the emitted span."""
+    chans = [*alloc.global_channels,
+             *(c for sm in alloc.scenes.values() for c in sm.channels)]
+    top = max(c.channel for c in chans if c.phase == "active")
+    owned = [c for c in chans if c.own]
+    assert owned and all(c.channel > top for c in owned), \
+        [(c.name, c.channel) for c in chans]
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert f"ES_SM_HDMA_REARM_BYTES = {16 * (top + 1)}" in ginc
+    return top, owned
+
+
+_UPA = ('[[claims.hdma]]\nregisters = ["VMDATAL", "VMDATAH"]\nmode = 1\n'
+        'band = [0, 224]\nphase = "vblank"\nown_channel = true\n')
+
+
+def test_own_channel_clears_another_scenes_hdma_span(tmp_path):
+    """gsu_v2 audit-2 N1(a): the re-arm span is the last HDMA channel of ANY
+    scene. A scene with 2 HDMA channels would put its own_channel GP-DMA on
+    ch2; a second scene's 5 HDMA channels make the span 0-4, which would
+    zero that channel's registers every NMI. It goes above the span."""
+    act = feature(tmp_path, "act",
+                  '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+                  '[[claims.hdma]]\nregisters = ["BG1VOFS"]\nband = [0, 224]\n')
+    big = feature(tmp_path, "big", "".join(
+        f'[[claims.hdma]]\nregisters = ["{r}"]\nband = [0, 224]\n'
+        for r in ("BG1HOFS", "BG1VOFS", "BG2HOFS", "BG2VOFS", "BG3HOFS")))
+    upa = feature(tmp_path, "upa", _UPA)
+    man = manifest(tmp_path,
+                   '[[scene]]\nid = "s1"\nfeatures = ["act", "upa"]\n'
+                   '[[scene]]\nid = "s2"\nfeatures = ["big"]\n')
+    alloc = allocate(SUB, {"act": act, "big": big, "upa": upa}, NO_STATE, man)
+    top, owned = _own_span_check(alloc, tmp_path)
+    assert top == 4 and [c.channel for c in owned] == [5]
+    # the floor moves only the own_channel claim: s1's HDMA stays on 0-1
+    assert sorted(c.channel for c in alloc.scenes["s1"].channels
+                  if c.phase == "active") == [0, 1]
+
+
+def test_own_channel_clears_a_pinned_hdma_channel(tmp_path):
+    """gsu_v2 audit-2 N1(b): an HDMA claim pinned to ch5 above a gap makes
+    the span 0-5; the own_channel GP-DMA must not take the gap's ch2."""
+    act = feature(tmp_path, "act",
+                  '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+                  '[[claims.hdma]]\nregisters = ["BG1VOFS"]\nband = [0, 224]\n'
+                  '[[claims.hdma]]\nregisters = ["BG2HOFS"]\nband = [0, 224]\n'
+                  'channel = 5\n')
+    upa = feature(tmp_path, "upa", _UPA)
+    man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ["act", "upa"]\n')
+    alloc = allocate(SUB, {"act": act, "upa": upa}, NO_STATE, man)
+    top, owned = _own_span_check(alloc, tmp_path)
+    assert top == 5 and [c.channel for c in owned] == [6]
+
+
+def test_own_channel_pinned_inside_the_span_is_refused(tmp_path):
+    """An own_channel claim pinned inside the span cannot be moved: refuse,
+    naming the span, rather than build a ROM whose re-arm zeroes it."""
+    act = feature(tmp_path, "act",
+                  '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+                  '[[claims.hdma]]\nregisters = ["BG1VOFS"]\nband = [0, 224]\n'
+                  'channel = 4\n')
+    upa = feature(tmp_path, "upa", _UPA + "channel = 2\n")
+    man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ["act", "upa"]\n')
+    with pytest.raises(AllocationError, match=r"re-arm span \(channels 0-4"):
+        allocate(SUB, {"act": act, "upa": upa}, NO_STATE, man)
+
+
+def test_own_channel_with_no_room_above_the_span_is_refused(tmp_path):
+    """HDMA pinned on ch7 leaves no channel above the span: refuse."""
+    act = feature(tmp_path, "act",
+                  '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+                  'channel = 7\n')
+    upa = feature(tmp_path, "upa", _UPA)
+    man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ["act", "upa"]\n')
+    with pytest.raises(AllocationError, match="above the NMI re-arm span"):
+        allocate(SUB, {"act": act, "upa": upa}, NO_STATE, man)
+
+
 def test_own_channel_is_vblank_only(tmp_path):
     from schemas import SchemaError
     with pytest.raises(SchemaError, match="own_channel"):

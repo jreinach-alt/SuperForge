@@ -80,6 +80,16 @@
 ; a lag frame — re-seeks to the frame due, so a lost window costs a skipped
 ; frame, not a permanent A/V offset. A re-seek with the clock running starts
 ; the stream on the VBlank that puts the target frame up exactly on time.
+;
+; AND TWO RULES FOR WHAT THE SCREEN SHOWS WHILE IT RECOVERS (remediation 2,
+; docs/105 §4-§5). FAIL CLOSED: from the first shared-region write until a
+; good flip the picture is hidden (TM = 0), so a failure after the shared
+; pair began shows black, never the old picture with the next frame's tiles
+; or colours in it. THE LATE GUARD: before each top-band step the V counter
+; is checked against the last line that step can start on and still end by
+; the picture's first line; a step that is too late is skipped (counted,
+; re-seeked), never run into a drawn line, where the PPU would drop its
+; writes with DAS still 0.
 
 FV2_W_TILES    = 28
 FV2_H_TILES    = 18
@@ -248,6 +258,17 @@ FV2_CTL_BYTES  = 22
 FV2_BQ_REGS = $4300 + ES_H_FV2_BQ_CH * 16
 FV2_BC_REGS = $4300 + ES_H_FV2_BC_CH * 16
 FV2_VQ_REGS = $4300 + ES_H_FV2_VQ_CH * 16
+; fv2_vq is own_channel (feature.toml): with every vblank claim owned, the NMI
+; core re-arms only channels 0..top from its shadow (ES_SM_HDMA_REARM_BYTES),
+; which is what lets W3 start on line 1 (docs/105 §4). The channel must sit
+; above that span (the allocator places it there or refuses: gsu_v2 audit-2
+; N1); every transfer below still writes DMAP/BBAD/A1T/A1B/DAS, so a re-arm
+; that did reach it would cost nothing but time.
+.ifdef ES_SM_HDMA_REARM_BYTES
+.assert ES_H_FV2_VQ_CH * 16 >= ES_H_SM_REARM_CH * 16 + ES_SM_HDMA_REARM_BYTES, error, "msu1_fmv2: fv2_vq's channel is inside scene_mgr's NMI re-arm span"
+.else
+.warning "msu1_fmv2: another vblank claim is not own_channel, so scene_mgr re-arms all 128 B each NMI: W3 enters on line 2 and the top band's guard may skip flips (docs/105 sec. 4)"
+.endif
 
 ; ---- per-buffer tables (index = buffer: 0 = A, 2 = B) -----------------------
 fv2_sc_tab:   .word ES_V_FV2_MAP_A_SC_BASE, ES_V_FV2_MAP_B_SC_BASE
