@@ -459,8 +459,22 @@ def test_channels_reusable_across_disjoint_bands_and_phases(tmp_path):
     alloc = allocate(SUB, {k: feats[k] for k in ("top", "bottom", "vb")},
                      NO_STATE, man)
     chans = {c.name: c.channel for c in alloc.scenes["s"].channels}
-    assert chans["top_hdma"] == chans["bottom_hdma"] == 0  # disjoint bands share ch0
-    assert chans["vb_hdma"] == 0                           # phase-disjoint shares too
+    assert chans["top_hdma"] == chans["bottom_hdma"]       # disjoint bands share
+    # phase-disjoint claims MAY share, but only when the pool has nothing
+    # else: a time-shared HDMA channel is torn if the NMI ever ends past line
+    # 0 (the GP-DMA's registers are what line 0's init reads), so a free
+    # channel is taken first (scene_mgr's re-arm rule, engine HDMA re-arm)
+    assert chans["vb_hdma"] != chans["top_hdma"]
+    # ...and with every channel held by a whole-frame HDMA claim, the vblank
+    # GP-DMA still fits by time-sharing one
+    full = {n: feats[n] for n in names}
+    full["vb"] = feats["vb"]
+    man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ['
+                   + ", ".join(f'"{n}"' for n in full) + ']\n')
+    alloc = allocate(SUB, full, NO_STATE, man)
+    chans = {c.name: c.channel for c in alloc.scenes["s"].channels}
+    assert sorted(chans[f"{n}_hdma"] for n in names) == list(range(8))
+    assert chans["vb_hdma"] == 0                           # the fallback
 
 
 def test_mode7_displaces_obj_chr(tmp_path):
@@ -910,14 +924,16 @@ def test_own_channel_claims_avoid_every_hdma_channel(tmp_path):
     assert "ES_H_SM_REARM_CH = 0" in ginc
 
 
-def test_rearm_span_needs_every_vblank_claim_owned(tmp_path):
-    """One vblank claim without own_channel may time-share an HDMA channel:
-    the core keeps the whole-block re-arm (no symbol emitted), so every ROM
-    that does not opt in builds byte-identical."""
+def test_rearm_span_is_emitted_for_every_composition(tmp_path):
+    """There is one re-arm rule for every composition (no whole-block
+    fallback): a vblank claim without own_channel still gets the span, and the
+    allocator keeps it off the HDMA channels while the pool has room."""
     alloc = _own_case(tmp_path, own_b=False)
     emit(alloc, tmp_path / "out")
     ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
-    assert "ES_SM_HDMA_REARM_BYTES" not in ginc
+    assert "ES_SM_HDMA_REARM_BYTES" in ginc
+    assert "ES_SM_REARM_MASK" in ginc and "ES_SM_REARM_DAS_MASK" in ginc
+    assert "TIME-SHARED" not in ginc
 
 
 def _own_span_check(alloc, tmp_path):

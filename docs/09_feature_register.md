@@ -1161,7 +1161,8 @@ other scenes.
 | the mechanism | the class | exclusivity |
 |---|---|---|
 | HDMA drives a port **every scanline of a band** | `claims.hdma`, `phase = "active"` | **exclusive** on `(port, mask, band)` |
-| a GP-DMA fires from the **NMI hook** each frame | `claims.hdma`, `phase = "vblank"` + `[claims.dma]` byte/transfer budget | **shared** — serialised queue entries; the NMI core re-arms `$43xx` from the shadow afterwards |
+| a GP-DMA fires from the **NMI hook** each frame | `claims.hdma`, `phase = "vblank"` + `[claims.dma]` byte/transfer budget | **shared** — serialised queue entries; kept off every HDMA channel while one is free (time-sharing an HDMA channel is the fallback when the pool is full); where it does share one, scene_mgr's re-arm restores that channel's configuration after the hook |
+| a GP-DMA fires from a **mid-frame IRQ** off registers armed once a frame (a seam pair: DAS + A1T consumed by every fire) | `claims.hdma`, `phase = "active"` (direct) + `prearmed_gpdma = true` | **exclusive** like any active claim; never in HDMAEN. scene_mgr re-arms its DMAP/BBAD/A1T/A1B/DAS every NMI, and the allocator refuses the channel being INDIRECT HDMA in any other scene (whose DAS the re-arm must not touch) |
 | a **one-shot enter-time upload** under forced blank | `claims.dma_init`, `phase = "forced_blank"` | **no exclusivity** — `scene_mgr`'s enter clears HDMAEN and zeroes NMITIMEN, so it cannot race an active or vblank claim even on a shared channel number |
 | a memory region | `vram` / `dp` / `wram` / `cgram` / `oam` / `rom` | packed and proven disjoint |
 | **a register the CPU writes directly**, configuring a layer or mode another feature could want | `claims.reg` | **exclusive for the whole SCENE, phase-blind** — see §2.1. Also refuses against an `hdma`/`dma_init` claim on the same port, since the transfer destroys the value the write establishes |

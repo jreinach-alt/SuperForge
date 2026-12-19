@@ -108,6 +108,14 @@ class Substrate:
                                         # mapper variant agrees on $70:0000-$7FFF)
     rom_code_windows: int = 1           # windows reserved for linker CODE/RODATA
     vblank_arm_cost_bytes: int | None = None # None until measured (the multi-queue probe)
+    # scene_mgr's own NMI time (measured.vblank sm_*): the core before the
+    # hook, and the re-arm block's fixed / per-word / per-byte cost, plus the
+    # DRAM refresh once a scanline. 0 = not measured (nothing charged).
+    sm_core_mc: int = 0
+    sm_rearm_fixed_mc: int = 0
+    sm_rearm_word_mc: int = 0
+    sm_rearm_byte_mc: int = 0
+    refresh_mc_per_line: int = 0
     # The MSU-1 cartridge port window (docs/104). CART I/O, not silicon: the
     # ports exist only on a cart that carries the chip. The window is literal
     # in EVERY map's io_allowed (each rail lints every feature file against
@@ -192,6 +200,9 @@ def load_substrate(path: str | Path) -> Substrate:
                 d.get("measured", {}).get("vblank", {})
                  .get("arm_cost_bytes", "MEASURE"),
                 f"{path}: measured.vblank.arm_cost_bytes"),
+            **{k: d.get("measured", {}).get("vblank", {}).get(k, 0)
+               for k in ("sm_core_mc", "sm_rearm_fixed_mc", "sm_rearm_word_mc",
+                         "sm_rearm_byte_mc", "refresh_mc_per_line")},
         )
     except KeyError as e:
         raise SchemaError(f"{path}: missing substrate key {e}") from None
@@ -748,6 +759,17 @@ class HdmaClaim:
                                # the GP-DMA clobbers no HDMA register and the
                                # NMI core's re-arm can stop at the last HDMA
                                # channel (ES_SM_HDMA_REARM_BYTES)
+    # prearmed_gpdma: an ACTIVE-phase claim whose channel is NOT run by HDMA
+    # but pre-armed in the sm_hdma register shadow as a GP-DMA (A1T -> a
+    # staged block, DAS = its byte count) and fired by an MDMAEN write during
+    # the picture (a seam IRQ: sit_cam, shg_cam). Each fire leaves DAS at 0;
+    # scene_mgr's per-frame re-arm writes DAS back from the shadow, which it
+    # does on every channel EXCEPT an indirect HDMA channel (whose DAS is
+    # HDMA's live data address). Declaring it is what lets the allocator
+    # refuse a channel number that is indirect HDMA in one scene and a
+    # pre-armed GP-DMA in another: the re-arm is one code path for every
+    # scene and cannot both write and spare that channel's DAS.
+    prearmed_gpdma: bool = False
 
     @property
     def bbad(self) -> int:
@@ -1669,7 +1691,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                {"name": str, "channels": int, "band": (str, list), "phase": str,
                 "channel": int, "mode": int, "indirect": bool, "source": str,
                 "gate_of": str,
-                "own_channel": bool})
+                "own_channel": bool, "prearmed_gpdma": bool})
         regs = _parse_registers(t, w)
         _reject_non_b_bus(regs, w)
         mode = _parse_mode(t, w, regs)
@@ -1705,13 +1727,22 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             raise SchemaError(f"{w}: own_channel is a vblank-phase GP-DMA's "
                               f"request (keep off the HDMA channels); phase "
                               f"'{phase}' owns its channel anyway")
+        prearmed = bool(t.get("prearmed_gpdma", False))
+        if prearmed and (phase != "active" or t.get("indirect", False)):
+            raise SchemaError(
+                f"{w}: prearmed_gpdma needs phase = \"active\" and a direct "
+                f"transfer. It declares a GP-DMA pre-armed from the register "
+                f"shadow (DAS = its byte count) and fired by MDMAEN during the "
+                f"picture (a seam IRQ), never enabled in HDMAEN: the band is "
+                f"where its values own the ports, and GP-DMA has no indirect "
+                f"mode")
         hdma.append(HdmaClaim(
             name=t.get("name", f"{name}_hdma{i if i else ''}"),
             channels=t.get("channels", 1), registers=regs,
             band=_parse_band(t.get("band", "scene"), substrate.visible_lines, w),
             phase=phase, channel=chan, mode=mode,
             indirect=bool(t.get("indirect", False)), source=source,
-            gate_of=gate_of, own_channel=own))
+            gate_of=gate_of, own_channel=own, prearmed_gpdma=prearmed))
 
     dma_init = []
     for i, t in enumerate(_as_list_of_tables(claims.get("dma_init", []), where)):

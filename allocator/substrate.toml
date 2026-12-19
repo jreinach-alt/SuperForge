@@ -172,6 +172,26 @@ usable_bytes_per_frame = 5952   # largest fully-delivered NMI GP-DMA, 64-B steps
 # measured by the probe's K-transfer command; the allocator budgets
 #   sum(bytes) + arm_cost_bytes * (transfers - 1) <= usable_bytes_per_frame.
 arm_cost_bytes = 128 # MEASURED (multi-queue probe)
+# scene_mgr's OWN NMI time, charged to every composition that carries it
+# (the 5,952 B above is one GP-DMA from NMI entry, so it never saw it). Two
+# parts, both MEASURED with master-clock breakpoints on built rails
+# (tools/sm_nmi_cost.py; tests/test_hdma_rearm.py re-measures them):
+#   sm_core_mc        sm_nmi_core entry -> the game hook's entry (pushes,
+#                     the armed test, the INIDISP commit): 398 mc on every rail
+#   the re-arm block  after the hook -> the HDMAEN write: a fixed part (the
+#                     rep/sep pair, the HDMAEN load and store) + one word copy
+#                     (lda f: + sta a:, A16) per word + one byte copy per
+#                     byte, as the allocator's masks shape it. Measured:
+#                     4 words, 0 bytes = 434 mc (mill); 22 words, 6 bytes =
+#                     2,446 mc (microzero, racer) -> 84 / 70 / 92 mc, plus
+#                     the 40-mc DRAM refresh once per scanline it spans.
+# Only time BEFORE the HDMAEN write is charged: what follows it (the frame
+# counter, RDNMI, the pulls) may run past line 0 harmlessly.
+sm_core_mc = 398            # MEASURED
+sm_rearm_fixed_mc = 92      # MEASURED
+sm_rearm_word_mc = 84       # MEASURED
+sm_rearm_byte_mc = 70       # MEASURED
+refresh_mc_per_line = 40    # the DRAM refresh stall, once per scanline
 completion_v = 261              # last VBlank line — an honest ceiling
 completion_h_dots = 248
 old_engine_start_pin = 5500     # the shipped constant was 92% of measured

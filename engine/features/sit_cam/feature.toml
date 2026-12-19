@@ -112,6 +112,7 @@ mode = 3
 band = [112, 224]
 phase = "active"
 channels = 1
+prearmed_gpdma = true          # fired by MDMAEN from the seam IRQ; the NMI re-arm restores DAS
 
 [[claims.hdma]]
 name = "sithv"
@@ -120,6 +121,7 @@ mode = 3
 band = [112, 224]
 phase = "active"
 channels = 1
+prearmed_gpdma = true          # fired by MDMAEN from the seam IRQ; the NMI re-arm restores DAS
 
 # --- band 1's origin: the seed case -----------------------------------------
 # BG1HOFS/BG1VOFS are physically M7HOFS/M7VOFS — one port, one name. The

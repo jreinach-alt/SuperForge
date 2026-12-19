@@ -117,10 +117,10 @@ SM_INIDISP_PAIR = ES_SM_GATE_PAIR
 SF_SM_CUT = 0
 .endif
 
-; --- sm_hdma_shadow_clear: unprogram every channel in the register shadow ----
-; sm_nmi_core MVNs this whole 128-byte block to $4300 on every armed frame, so
-; a slot NOBODY programmed still reaches the real register file. Two ways a
-; slot ends up unprogrammed, and both are hostile:
+; --- sm_hdma_shadow_clear: unprogram every channel, shadow AND registers ----
+; sm_nmi_core re-arms, every armed frame, the configuration of each channel
+; that carries an active claim in some scene, from this block to $4300 (see
+; the rule there). Two ways a slot ends up unprogrammed, and both are hostile:
 ;
 ;  * At power-on it holds random DRAM garbage (CLAUDE.md rule 5 — RAM is not
 ;  zero at boot on real hardware). An arbitrary DMAP/BBAD/A1T is HDMA
@@ -129,32 +129,43 @@ SF_SM_CUT = 0
 ;  later scene that arms a channel number the old scene used inherits that
 ;  scene's registers for it.
 ;
+; The REGISTERS are cleared too, all eight channels, bytes 0-15: the
+; per-frame re-arm no longer copies the whole block (it never touches a
+; channel no active claim uses, and never A2A/NLTR), so this is the one place
+; a channel nothing claims is put back to zero — at power-on ($FF on the
+; emulator, anything on hardware) and after a scene whose GP-DMAs programmed
+; it. Writing working state here is safe: HDMAEN is 0 on both call sites
+; (boot, and the forced-blank switch after `stz $420C`), and line 0's init
+; reloads A2A/NLTR before any channel runs again. The register file then
+; agrees with the declarations, which tests/test_decl_impl_channels.py reads.
+;
 ; Either way the only thing standing between the stale slot and the PPU is one
 ; HDMAEN bit. Clearing the block at boot AND at every transition makes a stray
 ; arm inert instead of catastrophic. It is defence in depth, not the detector:
 ; tests/test_decl_impl_channels.py asserts the enablement invariant directly.
 ;
-; Cost: 64 iterations of a straight-line 16-bit store loop, once per scene
-; change, inside the forced-blank switch with NMI masked. MEASURED on the
-; emulator over ALL 64 stores, not extrapolated — 6,334 mc for the block =
-; 1.80% of one NTSC frame. Per-iteration is modally 98.0 mc (59 of 63 gaps),
-; plus four gaps of exactly 138 mc: 138-98 = 40 = the DRAM-refresh stall, once
-; per scanline, and the loop spans 4.64 scanlines. This is why an earlier
-; 7-iteration window read 6,272 mc / 1.755% — a window shorter than a scanline
-; cannot see the refresh term. Deliberately NOT converted to "CPU cycles": the
-; loop runs at 8 mc/fetch from bank $00, not the 6 mc FastROM rate, which is
-; also why per-iteration is 98 and not the 78 a datasheet count predicts. The
+; Cost: 64 iterations of a straight-line loop (one long shadow store, one
+; register store), once per scene change, inside the forced-blank switch with
+; NMI masked. MEASURED on the emulator: 7 iterations = 1,020 mc (~146 mc an
+; iteration with the 40-mc DRAM refresh share), so ~9,300 mc for the block =
+; 2.6% of one NTSC frame (the shadow-only loop was 6,334 mc / 1.80%: 98 mc an
+; iteration, + 40 mc where a scanline's refresh lands). Deliberately NOT
+; converted to "CPU cycles": the loop runs at 8 mc/fetch from bank $00. The
 ; frame it lands on is a forced-blank switch frame with no other work, and
 ; `make measure` confirms the steady-state per-frame pins are untouched. See
 ; tests/test_scene_mgr_shadow.py::test_measured_cost_of_the_transition_clear.
-; WIDTH-RISK: entry AND exit A16/I16, DB=0 (the MVN destination bank is $00,
-; the block itself lives in $7E and is reached long). Clobbers A and X.
+; WIDTH-RISK: entry AND exit A16/I16, DB=0 (the block lives in $7E and is
+; reached long). Clobbers A and X.
+SM_DMA_FILE = $4300 + ES_H_SM_REARM_CH * 16  ; the channel register file
 sm_hdma_shadow_clear:
     .a16
     .i16
+    .assert ES_SM_HDMA_SIZE = 128, error, "the clear covers all 8 channels"
     lda #0
     ldx #(ES_SM_HDMA_SIZE - 2)
 :   sta f:ES_SM_HDMA_LONG, x
+    sta a:SM_DMA_FILE, x        ; and the registers themselves (DB=0)
+    ; CHANNEL-LINT: ok — zero UNPROGRAMS every channel (no claim's encoding: HDMAEN is 0 here)
     dex
     dex
     bpl :-
@@ -407,7 +418,7 @@ sm_tick:
     ; The hook is the game's own commit and it is idempotent, so running it
     ; once more here is the whole repair. HDMA is deliberately NOT re-armed:
     ; `@switch` cleared HDMAEN and the register-file shadow, and the real $4300
-    ; file is not refreshed until the next NMI's MVN — so enabling a channel
+    ; file is not refreshed until the next NMI's re-arm — so enabling a channel
     ; here would point it at the OUTGOING scene's registers. One frame with
     ; HDMA off is what the switch has always cost.
     jsr sm_nmi_hook             ; A8/I16, DB=0 — the contract we are already in
@@ -466,12 +477,11 @@ sm_frame_sync:
     .a16
     rts
 
-.ifdef ES_SM_HDMA_REARM_BYTES
-; the re-arm span's first channel (the allocator's: channel 0 .. the last
-; HDMA channel) and its place in the register file and in the shadow
+
+; the re-arm span's first channel (the allocator's: always channel 0) and its
+; place in the register file and in the shadow
 SM_REARM_REGS = $4300 + ES_H_SM_REARM_CH * 16
 SM_REARM_OFS  = ES_H_SM_REARM_CH * 16
-.endif
 
 ; --- sm_nmi_core: the NMI handler body (game ROM: NMI: jmp sm_nmi_core) -----
 ; WIDTH-RISK: interrupt entry — full push, explicit widths, full restore.
@@ -490,13 +500,9 @@ sm_nmi_core:
     pha
     plb                         ; DB = 0 for I/O
     lda z:ES_SM_NMI             ; armed this frame?
-.ifdef ES_SM_HDMA_REARM_BYTES
     bne :+                      ; the unrolled re-arm is out of beq's reach
     jmp @skip
 :
-.else
-    beq @skip
-.endif
     lda z:ES_SM_NMI+1
     sta a:$2100                 ; commit INIDISP shadow (fade / forced blank)
 .ifdef ES_SM_GATE_PAIR
@@ -505,79 +511,89 @@ sm_nmi_core:
 .endif
     jsr sm_nmi_hook             ; game VBlank work (A8/I16, DB=0)
     .a8
-    ; re-arm the HDMA channel registers from the shadow (a GP-DMA above may
-    ; have time-shared a channel's regs; HDMA re-inits from these at line 0)
-.ifdef ES_SM_HDMA_REARM_BYTES
-    ; EVERY vblank GP-DMA of this composition owns a channel no HDMA uses
-    ; (`own_channel`), so nothing time-shares an HDMA channel's registers:
-    ; the copy only carries the shadow (what features changed) to the HDMA
-    ; channels — and ONLY THEIR CONFIGURATION, never HDMA's working state.
+    ; ---- the per-frame HDMA re-arm: the shadow -> $4300 ------------------
+    ; ONE rule for every composition (the whole-block MVN is gone). The
+    ; allocator emits which channels it covers and how (_rearm_lines):
+    ;   ES_SM_REARM_MASK      channels carrying an ACTIVE claim in some scene
+    ;                         (HDMA, or a pre-armed GP-DMA). A channel only
+    ;                         vblank GP-DMAs use programs its own registers
+    ;                         before every fire and is not touched here.
+    ;   ES_SM_REARM_DAS_MASK  of those, the ones whose DAS is written too.
+    ; Per re-armed channel:
+    ;   ALWAYS   DMAP, BBAD, A1T, A1B (bytes 0-4) and DASB (7) — the channel's
+    ;            CONFIGURATION. HDMA never changes it. A vblank GP-DMA that
+    ;            time-shares the channel does (the allocator only lets one when
+    ;            the pool has no other channel), and this is what puts it back
+    ;            before line 0's HDMA init reads it.
+    ;   DAS      (5-6) on every re-armed channel EXCEPT one that is an
+    ;            INDIRECT HDMA channel in some scene. DAS is working state
+    ;            only for an indirect channel (its current data address,
+    ;            loaded from the table at line 0, advanced line by line); a
+    ;            direct HDMA channel never reads it. A PRE-ARMED GP-DMA
+    ;            (`prearmed_gpdma`: the seam pairs of sit_cam/shg_cam, fired
+    ;            by MDMAEN from a mid-frame IRQ, never in HDMAEN) holds its
+    ;            byte count there, which every fire consumes to 0 — this store
+    ;            is what re-arms it each frame. The allocator refuses a channel
+    ;            that is indirect in one scene and pre-armed in another.
+    ;   NEVER    A2A (8-9) and NLTR (10) — pure working state. Line 0's init
+    ;            loads them (A2A from A1T, NLTR from the table), so before
+    ;            line 0 a write is dead and after it the write replaces a
+    ;            running channel's table address or line count (the MVN did,
+    ;            and tore admitted compositions whose NMI overran line 0).
+    ;            A feature must not seed them in the shadow expecting them to
+    ;            reach the channel.
     ;
-    ; A channel's 11 registers are two kinds (fullsnes, "DMA and HDMA
-    ; Channel 0..7 Registers"):
-    ;   configuration  DMAP, BBAD, A1T, A1B (bytes 0-4) and DASB (byte 7):
-    ;                  written by software, read by HDMA at its line-0 init
-    ;                  (A1T) or on every transfer (the rest), never changed
-    ;                  by HDMA itself;
-    ;   working state  DAS (5-6: an indirect channel's CURRENT data address,
-    ;                  "automatically loaded from the Table"), A2A (8-9: the
-    ;                  current table address, reloaded from A1T) and NLTR
-    ;                  (10: the line counter, loaded from the table). HDMA's
-    ;                  line-0 init loads all three, then advances them line
-    ;                  by line; a direct channel never reads DAS at all.
-    ; So BEFORE line 0 a working-state write is dead (init overwrites it),
-    ; and AFTER line 0 it is corruption: it replaces the live pointer, table
-    ; address or line count of a channel that is already running this frame.
-    ; This NMI CAN run past line 0 — a composition's VBlank work is budgeted
-    ; in bytes, not ended by the hardware — and then an indirect channel's
-    ; DAS became the shadow's (zero, for every feature that leaves the
-    ; software-free field alone): an INIDISP gate then read its next bands
-    ; from DP $0000 and lit the display through a forced-blank band, and the
-    ; band's VRAM writes were dropped (docs/105 §4, audit-3 R1). Leaving the
-    ; working state alone is correct at every line this copy can land on:
-    ; before init it loses nothing, after init it leaves running channels
-    ; running. A configuration write after init is a no-op whenever the
-    ; shadow still equals what the registers hold — always, in an
-    ; own_channel composition, except on the one frame a feature changes
-    ; its configuration; that frame's change lands mid-picture if this NMI
-    ; overruns line 0, the same as any late VBlank write.
+    ; WHERE IT LANDS. Normally in VBlank, before line 0: the allocator charges
+    ; this block (and the rest of this NMI's own time) to the VBlank budget,
+    ; `[measured.vblank] sm_*` (tools/sm_nmi_cost.py). If an over-budget
+    ; NMI overruns line 0 anyway: a channel no GP-DMA touched holds what its
+    ; config already was (an equal write is a no-op), so it runs on untorn;
+    ; a time-shared channel ran line 0's init from the GP-DMA's registers and
+    ; shows a bad frame. A channel whose HDMAEN bit is GAINED on an
+    ; overrunning NMI (a scene's first armed frame) starts mid-frame from
+    ; stale A2A/NLTR for that one frame (fullsnes "Starting HDMA midframe");
+    ; from the next frame line 0's init owns it.
     ;
-    ; Unrolled: per channel, three word copies (bytes 0-1, 2-3, 3-4; byte 3
-    ; is written twice with the same value) in A16, then DASB's single byte
-    ; in A8 — never a word store that touches byte 5, 6 or 8.
+    ; Unrolled: A16 word copies, then A8 byte copies; never a store that
+    ; touches byte 8. A DAS channel copies bytes 0-7 as four words; an
+    ; indirect one copies 0-1, 2-3, 3-4 (byte 3 twice, same value) and
+    ; DASB's byte.
     ; >>> sm_rearm_span (tests/test_hdma_rearm.py assembles this block)
+.ifndef ES_SM_HDMA_REARM_BYTES
+    .error "scene_mgr: the allocator emitted no re-arm span (ES_SM_HDMA_REARM_BYTES)"
+.endif
     .assert ES_SM_HDMA_REARM_BYTES >= 0 && ES_SM_HDMA_REARM_BYTES <= ES_SM_HDMA_SIZE && (ES_SM_HDMA_REARM_BYTES .mod 16) = 0, error, "re-arm span outside the HDMA shadow"
+    .assert ES_H_SM_REARM_CH = 0, error, "re-arm span must start at channel 0"
 .if ES_SM_HDMA_REARM_BYTES > 0
     rep #$20
     .a16
+    .assert (ES_SM_REARM_DAS_MASK & ~ES_SM_REARM_MASK) = 0, error, "a DAS re-arm on a channel that is not re-armed"
     .repeat ES_SM_HDMA_REARM_BYTES / 16, SMC
+    .if ((ES_SM_REARM_MASK >> SMC) & 1) = 0
+        ; (channel SMC: GP-DMA only in every scene — not re-armed)
+    .elseif (ES_SM_REARM_DAS_MASK >> SMC) & 1
+        .repeat 4, SMW
+            lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + SMW * 2
+            sta a:SM_REARM_REGS + SMC * 16 + SMW * 2
+        .endrepeat
+    .else
         .repeat 3, SMW
             lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + SMW * 2 - SMW / 2
             sta a:SM_REARM_REGS + SMC * 16 + SMW * 2 - SMW / 2
         .endrepeat
+    .endif
     .endrepeat
     sep #$20
     .a8
     .repeat ES_SM_HDMA_REARM_BYTES / 16, SMC
+    .if ((ES_SM_REARM_MASK >> SMC) & 1) && (((ES_SM_REARM_DAS_MASK >> SMC) & 1) = 0)
         lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + 7
         sta a:SM_REARM_REGS + SMC * 16 + 7
+    .endif
     .endrepeat
 .endif
     ; (a span of 0: no scene has an HDMA channel — nothing to re-arm)
     ; <<< sm_rearm_span
-.else
-    rep #$30
-    .a16
-    .i16
-    phb
-    ldx #ES_SM_HDMA
-    ldy #$4300
-    lda #(ES_SM_HDMA_SIZE - 1)
-    .byte $54, $00, $7E         ; MVN dst=$00, src=$7E (ca65 arg order quirk)
-    plb
-    sep #$20
-    .a8
-.endif
     lda z:ES_SM_NMI+2
     sta a:$420C                 ; HDMAEN from shadow
     stz z:ES_SM_NMI             ; frame consumed

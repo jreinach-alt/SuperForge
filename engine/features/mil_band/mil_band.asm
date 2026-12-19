@@ -138,41 +138,17 @@ mil_band_arm:
     sta f:ES_SM_HDMA_LONG + 3, x    ; A1T high
     lda #ES_MIL_BANDTAB_BANK
     sta f:ES_SM_HDMA_LONG + 4, x    ; A1B: the WRAM bank the claim landed in
-    ; ---- THE SHADOW MUST HOLD A STATE THE CHANNEL CAN RUN FROM, because it
-    ; DOES run from it. The NMI copies this slot to $43x0-$43xA and sets
-    ; HDMAEN in the same VBlank, and what the channel starts the next frame
-    ; with is these bytes -- $4308/9, the current table address, and $430A,
-    ; the line counter -- rather than only what the frame-start init derives
-    ; from the table (SnesDmaController.cpp InitHdmaChannels, at scanline 0,
-    ; reloads the counter from the table's first byte). MEASURED on this rail,
-    ; three seeds, three pictures:
-    ;
-    ;   $430A = 0     "repeat, 127 lines": the counter decrements to $FF, bit
-    ;                 7 is the repeat flag, so the channel transfers on EVERY
-    ;                 line and walks the table pointer through WRAM. 433 reads
-    ;                 of never-written memory on the lobby's first frame
-    ;                 (rule 5's class), from past the table's end.
-    ;   $430A = $7F   "hold 127 lines": no walk and no reads -- and the hold
-    ;                 landed on EVERY frame, not just the arming one, so the
-    ;                 first band's write reached BG3VOFS at line 128 and the
-    ;                 top 128 lines of the picture read whichever row the port
-    ;                 already held. The hall's machines stood still while its
-    ;                 table advanced under them, which is the defect this
-    ;                 comment's first draft shipped.
-    ;   $430A = 1     one line, then the first entry loads from the table:
-    ;                 no walk, no hold, zero uninitialised reads, and every
-    ;                 band from the top of the picture.
-    ;
-    ; Why the $7F hold survived the frame-start init is not established by
-    ; reading the emulator; the RULE this follows is the measurement, and it
-    ; is the honest one either way -- seed the slot to something correct to
-    ; run from rather than to something that merely stays quiet.
-    lda #<ES_MIL_BANDTAB
-    sta f:ES_SM_HDMA_LONG + 8, x    ; A2A = A1T, for the same reason
-    lda #>ES_MIL_BANDTAB
-    sta f:ES_SM_HDMA_LONG + 9, x
-    lda #1
-    sta f:ES_SM_HDMA_LONG + 10, x   ; NLTR: one line, then the first entry
+    ; ---- NO A2A/NLTR SEED. This slot once also seeded $43x8-$43xA (A2A =
+    ; A1T, NLTR = 1), because three measured seeds gave three pictures. The
+    ; cause, found by the engine re-arm sprint: on this rail the channel was
+    ; TIME-SHARED with the VBlank row GP-DMA, and the hall's NMI ends on
+    ; line 6 — so line 0's HDMA init read the GP-DMA's registers, and the
+    ; old whole-block MVN, landing at lines 1-6, rewrote A2A/NLTR from this
+    ; slot and so RESTARTED the channel mid-frame. The seed was the restart
+    ; point. Now the allocator keeps a vblank GP-DMA off an HDMA channel
+    ; while the pool has room, so line 0's init reads this configuration,
+    ; and scene_mgr's re-arm never writes A2A/NLTR (init loads them from the
+    ; table; a late write would only corrupt a running channel).
     ; ---- ...and the enable bit, in the shadow the NMI writes to $420C ----
     lda z:ES_SM_NMI + 2
     ora #(1 << ES_H_MIL_BANDS_ROWSEL_CH)

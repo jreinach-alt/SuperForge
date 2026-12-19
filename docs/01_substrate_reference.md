@@ -133,6 +133,28 @@ file:line.
 - *Allocator resource:* 8 channels; the collision unit is `(register, band,
   frame-phase, channel)`, **reusable across disjoint bands** (NON-REPEAT tables)
   **and disjoint phases** (VBlank GP-DMA vs active HDMA).
+- **The per-frame re-arm — what a channel must get back every NMI, and what
+  it must never be given** (`scene_mgr.asm` sm_nmi_core; the allocator's
+  `_rearm_lines`; `tests/test_hdma_rearm.py`). A channel's registers are
+  CONFIGURATION — DMAP, BBAD, A1T, A1B (`$43x0-4`), DASB (`$43x7`) — and
+  WORKING STATE — DAS (`$43x5-6`), A2A (`$43x8-9`), NLTR (`$43xA`). HDMA init
+  (line 0, only while HDMAEN ≠ 0) copies A1T to A2A, loads NLTR from the
+  table and, for an INDIRECT channel, DAS; a DIRECT channel never reads DAS.
+  A GP-DMA (`$420B`) consumes DAS to 0 and advances A1T. So, for every
+  channel that carries an active claim in some scene, every NMI: the
+  configuration ALWAYS (a vblank GP-DMA that shared the channel overwrote
+  it); DAS too unless the channel is indirect HDMA somewhere (a pre-armed
+  mid-frame GP-DMA — `prearmed_gpdma` — needs its count back; an indirect
+  channel's DAS is HDMA's own working state); A2A and NLTR NEVER (before
+  line 0 init overwrites them, after it they belong to a running channel).
+  Channels only GP-DMA uses are not touched. Time-sharing a channel between
+  a vblank GP-DMA and an HDMA claim is the allocator's fallback, not its
+  first choice: an NMI that ends past line 0 (the mill hall's ends on line
+  6) would start the HDMA from the GP-DMA's registers. scene_mgr's own NMI
+  time (core + this block) is charged to the VBlank budget, measured
+  (`tools/sm_nmi_cost.py`). A channel ENABLED by an NMI that overran line 0
+  starts mid-frame from whatever A2A/NLTR it last held (`fullsnes` "starting
+  HDMA midframe") for that one frame; the next line 0 inits it properly.
 
 ### GP-DMA cost — **8 master cycles / byte, fixed** `fullsnes:747`
 - Cartridge/WRAM bytes transfer at a fixed 8 MC/byte. This is *the* bandwidth

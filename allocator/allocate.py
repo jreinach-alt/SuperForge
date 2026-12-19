@@ -39,7 +39,7 @@ from schemas import (BLEND_REGS, MATH_LAYERS, MODE_BPP, MODE_LAYERS,  # noqa: E4
                      OFFSET_H_VALUE_MASK, OFFSET_LAYER_BITS, OFFSET_MODES,
                      OFFSET_REGS, OFFSET_ROW_VOFS, OFFSET_ROWSEL_MODE,
                      OFFSET_ROWSEL_REG, OFFSET_VALUE_MASK, OFFSET_VSEL_BIT,
-                     NULL_PORTS, REGISTER_FOOTPRINT, TILEMAP_SHAPES,
+                     DMAP_INDIRECT, NULL_PORTS, REGISTER_FOOTPRINT, TILEMAP_SHAPES,
                      VIDEO_REGS,
                      SCREEN_LAYERS, SCREEN_REGS, WINDOW_MODES,
                      BytesClaim, DmaInitClaim,
@@ -94,6 +94,7 @@ class ChannelAssign:
     source: str = ""    # A-bus port source class ("" = memory) — docs/104
     gate_of: str = ""   # the consenting owner's reg claim — docs/105
     own: bool = False   # an own_channel claim (never on an HDMA channel)
+    prearmed: bool = False  # a prearmed_gpdma claim (seam GP-DMA, DAS re-armed)
 
 
 @dataclass
@@ -104,6 +105,7 @@ class SceneMap:
     vblank_bytes: int = 0
     vblank_transfers: int = 0       # queued GP-DMAs/frame, each paying arm cost
     vblank_cpu_mc: int = 0          # declared NMI CPU time besides DMA (mc)
+    vblank_sm_mc: int = 0           # scene_mgr's own NMI time before HDMAEN (mc)
     init_zero: list[str] = field(default_factory=list)   # claim names to zero
     dma_inits: list[tuple] = field(default_factory=list)  # (claim, scope, who)
     regs: list[tuple] = field(default_factory=list)       # (RegClaim, who) — C4
@@ -2178,6 +2180,12 @@ def place_rom(claims, scope, windows: list[FreeList], sub: Substrate,
     return out
 
 
+def _time_shares(occ, phase: str) -> bool:
+    """Would a claim in `phase` time-share a channel with these occupants —
+    an ACTIVE (HDMA) claim and a VBLANK GP-DMA on one channel number?"""
+    return any({p, phase} == {"active", "vblank"} for _, p, _ in occ)
+
+
 def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                     sub: Substrate,
                     reserved: list[ChannelAssign],
@@ -2287,11 +2295,25 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                         f"but {why}")
                 got.append(ch)
         else:
-            for ch in range(sub.channel_count):
+            # Two passes. The first refuses a channel that would be TIME-
+            # SHARED (an active HDMA claim and a vblank GP-DMA on one number):
+            # the GP-DMA rewrites the HDMA channel's configuration every
+            # VBlank and only scene_mgr's re-arm, after the NMI hook, puts it
+            # back — so if that NMI ever ends past line 0 the channel's line-0
+            # init reads the GP-DMA's registers and the frame runs garbage
+            # (measured: the mill hall, whose NMI ends on line 6). Sharing is
+            # the fallback when the pool has no other channel.
+            for strict in (True, False):
+                got = []
+                for ch in range(sub.channel_count):
+                    if len(got) == need:
+                        break
+                    if channel_free(ch, c.band, c.phase, c.own_channel) and (
+                            not strict or not _time_shares(occupancy[ch],
+                                                           c.phase)):
+                        got.append(ch)
                 if len(got) == need:
                     break
-                if channel_free(ch, c.band, c.phase, c.own_channel):
-                    got.append(ch)
             if len(got) < need:
                 usage = "; ".join(
                     f"ch{ch}: {', '.join(n for _, _, n in occ)}"
@@ -2305,7 +2327,8 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             occupancy[ch].append((c.band, c.phase, c.name))
             out.append(ChannelAssign(c.name, ch, c.registers, c.band, c.phase,
                                      scope, who, c.bbad, c.dmap, c.source,
-                                     c.gate_of, c.own_channel))
+                                     c.gate_of, c.own_channel,
+                                     c.prearmed_gpdma))
     return out
 
 
@@ -2348,6 +2371,104 @@ def _vblank_cpu_bytes(sm, sub) -> int:
     0 on CPU time (msu1_fmv2 audit-3 R2 / gsu_v2 audit-3 R4). 0 for every
     feature that declares nothing, so no existing map changes."""
     return -(-sm.vblank_cpu_mc // sub.dma_mc_per_byte)
+
+
+def _rearm_shape(global_channels, scenes) -> tuple[int, list[int], list[int]]:
+    """(top, active, indirect): the re-arm span's last channel (-1 = none),
+    the channels carrying an ACTIVE claim in some scene, and of those the
+    ones an INDIRECT HDMA claim uses in some scene. _rearm_lines emits the
+    masks from this; _sm_nmi_mc prices the block it shapes."""
+    chans = [*global_channels, *(c for sm in scenes.values()
+                                 for c in sm.channels)]
+    top = max((c.channel for c in chans if c.phase == "active"), default=-1)
+    active = sorted({c.channel for c in chans if c.phase == "active"})
+    indirect = sorted({c.channel for c in chans if c.phase == "active"
+                       and c.dmap & DMAP_INDIRECT})
+    return top, active, indirect
+
+
+def _sm_nmi_mc(sub, global_channels, scenes) -> int:
+    """scene_mgr's own NMI time up to its HDMAEN write, in master clocks: the
+    core before the game hook plus the re-arm block as the masks shape it (a
+    DAS channel = 4 word copies; an indirect one = 3 words + DASB's byte),
+    plus the DRAM refresh once per scanline it spans. All terms MEASURED
+    (substrate [measured.vblank] sm_*). The 5,952-B VBlank budget is one
+    GP-DMA timed from NMI entry, so without this the allocator admitted
+    compositions whose re-arm landed after line 0 (msu1_fmv2 audit-4 N3)."""
+    _, active, indirect = _rearm_shape(global_channels, scenes)
+    words = sum(3 if ch in indirect else 4 for ch in active)
+    nbytes = sum(1 for ch in active if ch in indirect)
+    mc = (sub.sm_core_mc + sub.sm_rearm_fixed_mc
+          + words * sub.sm_rearm_word_mc + nbytes * sub.sm_rearm_byte_mc)
+    if sub.refresh_mc_per_line:
+        line = 1364 - sub.refresh_mc_per_line
+        mc += sub.refresh_mc_per_line * -(-mc // line)
+    return mc
+
+
+def _charge_scene_mgr(sub, global_feats, scene_feats, global_channels,
+                      scenes) -> None:
+    """Charge scene_mgr's own NMI time to every scene's VBlank budget, once
+    the channels of EVERY scene are known (the re-arm block is one code path
+    shaped by all of them). Only compositions that carry scene_mgr pay it."""
+    names = {f.name for f in global_feats} | {
+        f.name for fs in scene_feats.values() for f in fs}
+    if "scene_mgr" not in names:
+        return
+    mc = _sm_nmi_mc(sub, global_channels, scenes)
+    sm_b = -(-mc // sub.dma_mc_per_byte)
+    for sid, sm in scenes.items():
+        sm.vblank_sm_mc = mc
+        arm_total = sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0)
+        cpu_total = _vblank_cpu_bytes(sm, sub)
+        if sm.vblank_bytes + arm_total + cpu_total + sm_b > sub.vblank_budget:
+            feats = [*global_feats, *scene_feats[sid]]
+            contributors = [(f.name, f.vblank_bytes_per_frame)
+                            for f in feats if f.vblank_bytes_per_frame]
+            if arm_total:
+                contributors.append(
+                    (f"arm_overhead({sm.vblank_transfers} transfers x "
+                     f"{sub.vblank_arm_cost} B)", arm_total))
+            contributors += [
+                (f"{f.name} NMI CPU ({f.vblank_cpu_mc} mc at "
+                 f"{sub.dma_mc_per_byte} mc/B)",
+                 -(-f.vblank_cpu_mc // sub.dma_mc_per_byte))
+                for f in feats if f.vblank_cpu_mc]
+            contributors.append(
+                (f"scene_mgr NMI core + HDMA re-arm ({mc} mc at "
+                 f"{sub.dma_mc_per_byte} mc/B)", sm_b))
+            _fail_over_budget("vblank-dma", sid, contributors,
+                              sub.vblank_budget, "B/frame")
+
+
+def _prearmed_vs_indirect(global_channels, scenes) -> None:
+    """A pre-armed GP-DMA channel (`prearmed_gpdma`) needs scene_mgr's
+    per-frame re-arm to write its DAS (the byte count each fire consumes); an
+    INDIRECT HDMA channel needs the re-arm to leave its DAS alone (HDMA's live
+    data address once line 0 has passed). The re-arm is one code path for
+    every scene, so one channel number cannot be both, in any two scenes."""
+    chans = [*global_channels, *(c for sm in scenes.values()
+                                 for c in sm.channels)]
+    ind = {}
+    pre = {}
+    for c in chans:
+        if c.phase == "active" and c.dmap & DMAP_INDIRECT:
+            ind.setdefault(c.channel, []).append(c)
+        if c.prearmed:
+            pre.setdefault(c.channel, []).append(c)
+    both = sorted(set(ind) & set(pre))
+    if both:
+        ch = both[0]
+        raise AllocationError(
+            f"ch{ch} is an INDIRECT HDMA channel ("
+            + ", ".join(f"{c.name} ({c.consumer}, {c.scope})" for c in ind[ch])
+            + ") and a pre-armed GP-DMA ("
+            + ", ".join(f"{c.name} ({c.consumer}, {c.scope})" for c in pre[ch])
+            + "). scene_mgr's per-frame re-arm is one code path for every "
+            "scene: it must write a pre-armed channel's DAS (each fire "
+            "consumes the byte count) and must not write an indirect "
+            "channel's (HDMA's live data address after line 0). Pin one of "
+            "them to another channel")
 
 
 def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
@@ -2729,6 +2850,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
 
     _own_above_rearm(sub, global_channels, scenes, scene_hdma)
     _gate_needs_short_rearm(global_channels, scenes)
+    _prearmed_vs_indirect(global_channels, scenes)
+    _charge_scene_mgr(sub, global_feats, scene_feats, global_channels, scenes)
 
     # -- 4. per edge -------------------------------------------------------
     edge_reloads: list[tuple[str, str, int, int | None]] = []
@@ -2861,7 +2984,9 @@ def verify(alloc: Allocation):
                             f"(ch{b.channel}) both drive {shared} in "
                             f"overlapping band {max(a.band[0], b.band[0])}-"
                             f"{min(a.band[1], b.band[1])}")
-        if sm.vblank_bytes + _vblank_cpu_bytes(sm, alloc.substrate) > \
+        if sm.vblank_bytes + _vblank_cpu_bytes(sm, alloc.substrate) + \
+                sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0) + \
+                -(-sm.vblank_sm_mc // sub.dma_mc_per_byte) > \
                 sub.vblank_budget:
             raise AssertionError(f"VERIFY: vblank budget exceeded in '{sid}'")
         # C4 register ownership, re-run over the same global+scene union the
@@ -3064,33 +3189,53 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
 
 
 def _rearm_lines(alloc) -> list[str]:
-    """`ES_SM_HDMA_REARM_BYTES`: how much of the HDMA register shadow the NMI
-    core must copy back each frame — channels 0 .. the last ACTIVE (HDMA)
-    channel of any scene, 16 bytes each.
+    """scene_mgr's per-frame HDMA re-arm (sm_nmi_core), emitted for EVERY
+    composition:
 
-    The core re-arms the whole 128-byte block by default, because a vblank
-    GP-DMA may have time-shared ANY channel's registers. A composition whose
-    every vblank claim says `own_channel` keeps its GP-DMAs off the HDMA
-    channels, so nothing above the last HDMA channel needs restoring: the
-    symbol is emitted only then (scene_mgr falls back to the whole block
-    without it), so every other ROM is byte-identical.
-    """
+      ES_SM_HDMA_REARM_BYTES  the span: channels 0 .. the last ACTIVE claim's
+                              channel of any scene, 16 bytes each (0 = none);
+      ES_SM_REARM_MASK        bit n set: channel n is re-armed — it carries an
+                              ACTIVE claim (HDMA, or a pre-armed GP-DMA) in
+                              some scene. A channel only GP-DMAs ever use
+                              programs its own registers before each fire and
+                              is skipped;
+      ES_SM_REARM_DAS_MASK    bit n set: the re-arm also writes channel n's DAS
+                              (bytes 5-6). Clear for a channel that is an
+                              INDIRECT HDMA channel in some scene.
+
+    The rule (scene_mgr.asm sm_nmi_core; docs/01_substrate_reference.md):
+    every re-armed channel gets its configuration (bytes 0-4, 7); DAS too
+    unless indirect (a direct HDMA channel never reads DAS, and a pre-armed
+    GP-DMA needs its byte count back every frame); A2A/NLTR never."""
     chans = [*alloc.global_channels,
              *(c for sm in alloc.scenes.values() for c in sm.channels)]
-    vblank = [c for c in chans if c.phase == "vblank"]
-    if not vblank or not all(c.own for c in vblank):
-        return []
-    top = max((c.channel for c in chans if c.phase == "active"), default=-1)
-    owned = sorted({c.channel for c in vblank})
-    # top = -1: no scene has an HDMA channel, so the span is EMPTY (0 bytes:
-    # scene_mgr copies nothing), not "channels 0 to -1"
-    span = f"channels 0-{top} (HDMA)" if top >= 0 else "no HDMA channel"
-    return ["; ---- the NMI core's HDMA re-arm (every vblank GP-DMA owns its "
-            "channel) ----",
+    top, active, indirect = _rearm_shape(alloc.global_channels, alloc.scenes)
+    mask = sum(1 << ch for ch in active)
+    das = sum(1 << ch for ch in active if ch not in indirect)
+    prearmed = sorted({c.channel for c in chans if c.prearmed})
+    shared = sorted({c.channel
+                     for cs in [[*alloc.global_channels, *sm.channels]
+                                for sm in alloc.scenes.values()]
+                     or [list(alloc.global_channels)]
+                     for c in cs if c.phase == "active"
+                     and any(o.channel == c.channel and o.phase == "vblank"
+                             for o in cs)})
+    span = f"channels 0-{top}" if top >= 0 else "no HDMA channel"
+
+    def names(chs):
+        return ", ".join(f"ch{c}" for c in chs) or "none"
+    return ["; ---- the NMI core's HDMA re-arm (scene_mgr sm_nmi_core) ----",
             "ES_H_SM_REARM_CH = 0    ; the span's first channel",
-            f"ES_SM_HDMA_REARM_BYTES = {16 * (top + 1)}"
-            f"    ; {span}; vblank GP-DMA on "
-            f"{', '.join(f'ch{c}' for c in owned)}",
+            f"ES_SM_HDMA_REARM_BYTES = {16 * (top + 1)}    ; {span}",
+            f"ES_SM_REARM_MASK = ${mask:02X}    ; re-armed (an active claim "
+            f"in some scene): {names(active)}",
+            f"ES_SM_REARM_DAS_MASK = ${das:02X}    ; DAS re-armed: "
+            f"{names([c for c in active if c not in indirect])}"
+            + (f"; indirect HDMA, DAS spared: {names(indirect)}"
+               if indirect else "")
+            + (f"; pre-armed GP-DMA: {names(prearmed)}" if prearmed else "")
+            + (f"; TIME-SHARED with a vblank GP-DMA (the pool was full): "
+               f"{names(shared)}" if shared else ""),
             ""]
 
 
@@ -3543,6 +3688,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         rep.append(f"  VBLANK-DMA {sm.vblank_bytes}"
                    f"{f' + {arm_total} arm' if arm_total else ''}"
                    f"{f' + {cpu_b} NMI CPU' if cpu_b else ''}"
+                   f"{f' + {-(-sm.vblank_sm_mc // sub.dma_mc_per_byte)} scene_mgr' if sm.vblank_sm_mc else ''}"
                    f"/{sub.vblank_budget} B/frame"
                    f" ({sm.vblank_transfers} transfers)")
     for src, dst, bytes_, budget in alloc.edge_reloads:

@@ -89,11 +89,15 @@ def probe_channel_is_unclaimed(built):
     (40, 220) band — a SILENT MIS-MEASUREMENT rather than a failure. Assert the
     premise instead of relying on it.
     """
+    # Only an ACTIVE claim's arm code writes the shadow slot; a vblank
+    # GP-DMA (microzero's mzs sits on ch7 since the allocator keeps vblank
+    # transfers off HDMA channels while one is free) and a dma_init upload
+    # program $43x0 directly and never touch ES_SM_HDMA.
     scenes = json.loads(MAP.read_text())["scenes"]
-    claimed = {(sid, c["name"], cls)
+    claimed = {(sid, c["name"], "channels")
                for sid, sc in scenes.items()
-               for cls in ("channels", "dma_init")
-               for c in sc.get(cls, []) if c["ch"] == PROBE_CH}
+               for c in sc.get("channels", [])
+               if c["ch"] == PROBE_CH and c.get("phase") == "active"}
     assert not claimed, (
         f"channel {PROBE_CH} is no longer unclaimed: {sorted(claimed)}. The "
         f"cost probe reads that channel's shadow slot on the premise that "
@@ -183,7 +187,7 @@ def test_the_forced_blank_switch_clears_the_channel_register_shadow(clear_runs):
             f"the shadow clear ran with NMITIMEN=${r['start']['nmitimen']:02X}; "
             f"the switch masks NMI first, so a non-zero value means the clear "
             f"has drifted out of the forced-blank window and sm_nmi_core can "
-            f"MVN a half-cleared block to $4300")
+            f"re-arm from a half-cleared block")
 
 
 def test_measured_cost_of_the_transition_clear(clear_runs):
@@ -191,12 +195,15 @@ def test_measured_cost_of_the_transition_clear(clear_runs):
 
     The master clock advances monotonically at 21.477 MHz, so the delta between
     the loop's 1st and 8th store is exactly 7 iterations of a straight-line
-    body. This test's band is on that PER-ITERATION figure, modally 98 mc.
+    body. This test's band is on that PER-ITERATION figure: 98 mc while the
+    loop cleared only the shadow, ~146 mc (refresh share included) since it
+    also zeroes the channel registers themselves.
 
     The block total it extrapolates below is ~2.6% LOW and knowingly so: a
     7-iteration window is shorter than one scanline, so it cannot see the +40
     mc DRAM-refresh stall the loop takes 4 times across its 4.64 scanlines.
-    Measured over all 64 stores the block is 6,334 mc = 1.80% of a frame (see
+    Measured over all 64 stores the shadow-only block was 6,334 mc = 1.80% of a
+    frame; with the register stores it is ~9,300 mc = 2.6% (see
     `sm_hdma_shadow_clear`'s header block in scene_mgr.asm — cited by ROUTINE,
     not by line: this read `:43-54` until 2026-08-15, when the spec's cut path
     moved the paragraph and those lines became unrelated text. A docstring so
