@@ -204,3 +204,14 @@ name = "m7f_tm_seed"
 registers = ["TM"]
 seed = true
 scene_writes = ["TM"]
+
+# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# The VBlank budget charges declared DMA bytes, each extra transfer's arm
+# cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
+# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
+# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
+# m7f_tod_commit 10,488 + m7f_sky_reanchor 2,812 on mode7_flight (the sky
+# scene) = 13,300 mc, identical at frames 180, 600 and 1,500 and after Start.
+[claims.dma]
+vblank_cpu_mc = 13300

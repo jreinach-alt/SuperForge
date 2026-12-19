@@ -167,3 +167,13 @@ registers = ["BG1SC", "BG2SC", "BG12NBA",
              "W12SEL", "W34SEL", "WBGLOG", "WOBJSEL", "TMW", "TSW",
              "BGMODE", "TM"]
 scene_writes = ["BGMODE", "TM"]
+
+# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# The VBlank budget charges declared DMA bytes, each extra transfer's arm
+# cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
+# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
+# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
+# svd_nmi_commit on split_v_demo: 1,604 mc.
+[claims.dma]
+vblank_cpu_mc = 1604

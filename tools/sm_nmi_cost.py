@@ -112,6 +112,110 @@ def measure(rom: Path, frames: int = 300, samples: int = 8) -> dict:
                 words=s["words"], bytes=s["bytes"])
 
 
+# DMA timing per MDMAEN fire (fullsnes "DMA and HDMA Timing"): 8 mc a byte,
+# plus ~8 mc of overhead for the fire and 8 a channel. Alignment to the next
+# CPU cycle (<= 8 mc) is left in the CPU figure — the conservative side.
+FIRE_MC, CHANNEL_MC, BYTE_MC = 8, 8, 8
+
+
+def _fire_sites(data: bytes) -> list[int]:
+    """Every `sta a:$420B` (8D 0B 42) in the ROM's code banks, as 24-bit
+    LoROM addresses. A match inside data never executes, so it costs one
+    idle breakpoint, not a wrong reading."""
+    out, k = [], data.find(b"\x8d\x0b\x42")
+    while k >= 0:
+        out.append(((k // 0x8000) << 16) | 0x8000 | (k % 0x8000))
+        k = data.find(b"\x8d\x0b\x42", k + 1)
+    return out
+
+
+def hook_cpu(rom: Path, script=(), boot: int = 120, samples: int = 40,
+             ctl=None) -> dict:
+    """The game hook's CPU time BESIDES its DMA, per armed NMI — the number a
+    feature declares as `[claims.dma] vblank_cpu_mc` (engine re-arm audit-1
+    F4: the allocator charges scene_mgr itself and the declared DMA bytes,
+    and nothing else).
+
+    Breakpoints B/C bracket the hook (as `measure`), and every `sta a:$420B`
+    in the ROM is an exec breakpoint: at each fire inside the hook the DAS
+    of every channel in A's mask is read (0 = 65,536) and the transfer's
+    time (FIRE_MC + CHANNEL_MC a channel + BYTE_MC a byte) is subtracted.
+    `script` is [(frames, {button: True})] run first with frame_step (to
+    reach a scene); `ctl` the ES_SM_CTL address, so each sample carries the
+    scene id. Returns per-scene maxima of hook, dma and cpu mc, and the
+    entry->HDMAEN maximum."""
+    sys.path.insert(0, str(ROOT / "vendor"))
+    from mesen_runner import MemoryType as MT, MesenRunner
+    rom = Path(rom).resolve()
+    data = rom.read_bytes()
+    s = shape(data)
+    fires = _fire_sites(data)
+    r = MesenRunner()
+    r.boot_rom(str(rom), frames=boot)
+    runs = []
+    try:
+        r.debug_break()
+        for n, btn in script:
+            r.frame_step(n, **btn)
+        bps = [(MT.SnesMemory, s["core"], "exec"),
+               (MT.SnesMemory, s["hook"], "exec"),
+               (MT.SnesMemory, s["ret"], "exec"),
+               (MT.SnesMemory, 0x420C, "write")]
+        bps += [(MT.SnesMemory, a, "exec") for a in fires]
+        with r.breakpoints(bps):
+            cur = None
+            while len(runs) < samples:
+                if not r.run_to_break(max_frames=30):
+                    break
+                st = r.snes_state_snapshot()
+                pc = st.cpu_pc & 0xFFFF
+                if pc == s["core"]:
+                    cur = {"A": st.master_clock, "dma": 0, "fires": 0}
+                elif cur is None:
+                    continue
+                elif pc == s["hook"] and "B" not in cur:
+                    cur["B"] = st.master_clock
+                elif pc == s["ret"] and "B" in cur and "C" not in cur:
+                    cur["C"] = st.master_clock
+                elif pc not in (s["core"], s["hook"], s["ret"]) and (
+                        "B" in cur and "C" not in cur
+                        and pc in {a & 0xFFFF for a in fires}):
+                    mask = st.cpu_a & 0xFF
+                    chans = [c for c in st.dma.channels
+                             if (mask >> c.ch) & 1]
+                    cur["dma"] += FIRE_MC + sum(
+                        CHANNEL_MC + BYTE_MC * (c.transfer_size or 0x10000)
+                        for c in chans)
+                    cur["fires"] += 1
+                elif "C" in cur and "D" not in cur and pc not in (
+                        {a & 0xFFFF for a in fires}):
+                    cur["D"] = st.master_clock
+                    cur["scene"] = (r.read_bytes(MT.SnesWorkRam, ctl, 1)[0]
+                                    if ctl is not None else None)
+                    runs.append(cur)
+                    cur = None
+    finally:
+        r.stop()
+    if not runs:
+        raise RuntimeError("no complete armed NMI observed")
+    per = {}
+    for c in runs:
+        hook = c["C"] - c["B"]
+        e = per.setdefault(c["scene"], dict(n=0, hook=0, dma=0, cpu=0,
+                                            to_hdmaen=0, fires=0))
+        e["n"] += 1
+        e["hook"] = max(e["hook"], hook)
+        e["dma"] = max(e["dma"], c["dma"])
+        e["cpu"] = max(e["cpu"], hook - c["dma"])
+        e["fires"] = max(e["fires"], c["fires"])
+        e["to_hdmaen"] = max(e["to_hdmaen"], c["D"] - c["A"])
+    return dict(rom=rom.name, per_scene=per)
+
+
 if __name__ == "__main__":
-    for arg in sys.argv[1:]:
-        print(json.dumps(measure(Path(arg))))
+    if sys.argv[1:2] == ["--hook"]:
+        for arg in sys.argv[2:]:
+            print(json.dumps(hook_cpu(Path(arg))))
+    else:
+        for arg in sys.argv[1:]:
+            print(json.dumps(measure(Path(arg))))

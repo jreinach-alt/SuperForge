@@ -224,3 +224,13 @@ name = "sh2_origin_seed"
 registers = ["M7X", "M7Y", "BG1HOFS", "BG1VOFS"]
 seed = true
 scene_writes = ["M7X", "M7Y", "BG1HOFS", "BG1VOFS"]
+
+# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# The VBlank budget charges declared DMA bytes, each extra transfer's arm
+# cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
+# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
+# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
+# sh2_tick on split_h_2p_demo (the split scene): 3,022 mc.
+[claims.dma]
+vblank_cpu_mc = 3022

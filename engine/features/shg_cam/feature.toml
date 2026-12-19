@@ -155,3 +155,14 @@ dma_source = true
 [[claims.wram]]
 name = "shg_cnt"
 bytes = 12
+
+# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# The VBlank budget charges declared DMA bytes, each extra transfer's arm
+# cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
+# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
+# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
+# cam_vblank (subject build) on split_h_irq_grad_demo: 1,558 mc — the whole
+# hook. The control builds run cam_stamp_otbl instead, which is shorter.
+[claims.dma]
+vblank_cpu_mc = 1558

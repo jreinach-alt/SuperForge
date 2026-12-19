@@ -339,3 +339,14 @@ registers = ["M7X", "M7Y", "BG1HOFS", "BG1VOFS"]
 # 2.5% (153,408 -> 149,608 mc). The CHANGE GATE, three DP words and a
 # countdown, measured two orders of magnitude. Ask "can this frame be skipped"
 # before "can this loop be tightened".
+
+# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# The VBlank budget charges declared DMA bytes, each extra transfer's arm
+# cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
+# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
+# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
+# m7f_nmi_commit on mode7_flight (the sky scene): 1,450 mc every frame,
+# identical at frames 180, 600 and 1,500 and after Start (one code path).
+[claims.dma]
+vblank_cpu_mc = 1450
