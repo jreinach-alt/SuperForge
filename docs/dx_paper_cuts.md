@@ -1996,3 +1996,85 @@ slot"). Trailing the override on the label line satisfies both.
 
 **A 64-frame fixture pack costs 140 s of CPU — clunky, LOW.** The sweep
 uses the 16-frame pack and restarts the film with A near its end instead.
+
+### MSU-1 FMV v2 — audit-4 (2026-12-18; filed by the engine re-arm sprint)
+
+**An engine-wide rule written from one consumer's view broke another —
+surprise, HIGH.** "Configuration only" was derived from the HDMA
+registers' semantics alone, but the same shadow re-arm is also the
+per-frame DAS re-arm for the GP-DMA pairs fired from a seam IRQ
+(shg_cam/sit_cam), documented only as "a convention, not a schema field".
+The allocator could not see that consumer. Fixed by the engine re-arm
+sprint: `prearmed_gpdma` is a declared field.
+
+**"Keep both" in cherry-pick notes hid a semantic change — clunky,
+MEDIUM.** The rem3 notes said "keep both"; the real resolution needed a
+change because an FMV-lane helper (`_phases_collide`) sat inside the shared
+hunk.
+
+**The NMI overrun probe reused unchanged settled a question in minutes —
+easy, MEDIUM.** Across the film, five main rails and a variant ROM. A
+latch-only mode for NMI-end profiling was wanted (the first sample is a
+stale latch; filter it). The re-arm sprint added a late re-arm mode
+(`set_rearm_line`, `set_spin_after_line`).
+
+**Scripts read a tree's symbol map while the delivered ROM sits elsewhere
+— clunky, LOW.** The every-frame and sweep scripts read
+`build/mfd/symbol_map.json`; nothing checks the delivered ROM's md5 against
+the tree's build.
+
+## Engine: the per-frame HDMA re-arm rule (2026-12-18)
+
+**A side effect was carrying two rails and an invariant — surprise,
+HIGH.** The 128-B MVN re-arm did three jobs nobody had written down: it
+restarted the mill hall's band channel mid-frame (its NMI ends on line 6
+and the channel time-shared a row GP-DMA, so line 0's init read the
+GP-DMA's registers; mil_band seeded A2A/NLTR in the shadow so the late MVN
+would restart it — the seed's comment described the symptom, not the
+cause — and the picture shows it: on origin/main the hall's band table
+runs ~7 lines late, 2 visible rows off its authored edges), it zeroed
+unclaimed channels' hardware registers every frame
+(test_decl_impl_channels depended on it), and it re-armed the seam pairs'
+DAS. Each surfaced only as a failing test of a rail the rule was not
+"about". Found by an NMI-end survey of every main ROM (a latch at the end
+of each NMI over 1,500 frames): audit-4 had concluded "no shipped rail is
+near line 0" from a smaller sample. Lesson: before changing what a
+per-frame engine path writes, survey where every rail's NMI ends and what
+each channel is shared with.
+
+**The VBlank budget is only honest for declared NMI CPU — clunky,
+MEDIUM.** scene_mgr's own time is now charged (measured), but most
+features' hooks declare no `vblank_cpu_mc`. At the admitted limit beside
+mode7_chamber (5,592 B) the HDMAEN write lands ~1,100 mc into line 0: its
+820-mc hook is undeclared. Harmless under the new re-arm rule, but the
+budget says "fits" when it does not. The mill hall's hook overruns line 0
+on its own. Measuring every hook (tools/sm_nmi_cost.py reports `hook_max`)
+and declaring it would refuse at least mill; left for the owner.
+
+**A composition variant needed a builder every lane re-wrote — clunky,
+MEDIUM.** msu1_fmv2 audit-4 and gsu_v2 audit-3 each copied and patched a
+rail by hand. tools/rail_variant.py builds a variant from the rail's own
+make recipe into a scratch dir.
+
+**The late-re-arm probe's control had to match the NMI's end, not the
+target line — clunky, LOW.** A control spinning to line L after the NMI
+ends ~2 lines earlier than a re-arm forced onto L (the block runs after
+the spin), which moved a seam IRQ held off past its line by 2 rows. The
+control now spins to the line the late run's NMI actually ended on.
+
+**Gradient "family" picked by name, not by use — easy, LOW.** aurora
+(a gradient rail by name) enables at most one HDMA channel in the probed
+window, so a late re-arm there proves nothing; platformer_stream (HDMAEN
+$0E) does. The fire-site survey (MDMAEN/HDMAEN writes with V and A over
+600 hits per rail) is the cheap way to choose.
+
+**Tests that pin a POLICY's output read as regressions of the rule —
+clunky, LOW.** Changing the allocator's channel preference (keep VBlank
+transfers off HDMA channels while one is free) failed six tests across
+racer, microzero and a probe that asserted the old assignments or that
+time-sharing happens; the full suite found them, the targeted suite did
+not. A probe whose SUBJECT is time-sharing now pins it.
+
+**The pyyaml-dependent batch_union cases fail in this venv — clunky, LOW.**
+Four cases need pyyaml, which the venv lacks; they read as failures, not
+skips, in every full-suite run.
