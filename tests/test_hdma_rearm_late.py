@@ -1,4 +1,4 @@
-"""runtime: ~40 s (about 40 short lockstep emulator runs, one rail family a test).
+"""runtime: ~45 s (about 42 short lockstep emulator runs, one rail family a test).
 
 The HDMA re-arm rule (tests/test_hdma_rearm.py) checked on the SCREEN: the
 compositions it was written for, and the re-arm landing inside the picture.
@@ -30,9 +30,11 @@ recipe, nothing in the tree changed):
     (Whether the admitted load also ENDS before line 0 is a budget question
     this file does not assert: the 5,952-B ceiling is the whole VBlank, and
     a hook's own CPU time is charged only if its feature declares
-    `vblank_cpu_mc` — mode7_chamber's 820-mc hook does not, so at the
-    admitted limit its HDMAEN lands about 1,100 mc into line 0. Harmless
-    under this rule; recorded in docs/dx_paper_cuts.md.)
+    `vblank_cpu_mc`. mode7_chamber's 820-mc hook was undeclared, so at the
+    old admitted limit its HDMAEN landed about 1,100 mc into line 0; m7_barrel
+    now declares it (audit-1 F4), and the search below finds the lower limit.)
+  * the EXPECTED-TEAR control: racer, whose ch0 is time-shared, DOES tear
+    when the re-arm lands late — the probe's sensitivity on this tree.
 """
 from __future__ import annotations
 
@@ -129,6 +131,40 @@ def test_a_late_rearm_changes_no_row(family, tmp_path):
             f"{family}: with the re-arm landing on line {L} (NMI ended "
             f"{ends}, control {cends}) the picture differs from the control "
             f"in {rows} rows (-1 = a different picture size)")
+
+
+# THE EXPECTED-TEAR CONTROL (engine re-arm audit-1 F8). Zero rows on every
+# family above is only evidence if the same probe, on the same tree, CAN see a
+# tear. racer's race scene is the one composition left that time-shares a
+# channel because the pool is full (7 HDMA claims + 2 vblank GP-DMAs, one
+# channel each — the allocator's report says so): OAMQ's GP-DMA rewrites
+# ch0's configuration every VBlank and only the re-arm puts TMI's back. With
+# the re-arm moved onto line L, line 0's init reads the GP-DMA's registers
+# and the frame runs garbage — measured 58 rows at L = 2 and at L = 120
+# (audit-1 §4.1, and this sprint's own table). The bound is well under that,
+# and the composition is read from the build's report so the control cannot
+# silently stop being time-shared.
+TEAR_MIN_ROWS = 20
+
+
+def test_a_late_rearm_on_a_time_shared_channel_does_tear(tmp_path):
+    r = run_make("racer")
+    assert r.returncode == 0, r.stdout + r.stderr
+    rep = (BUILD / "rc" / "allocation_report.txt").read_text()
+    assert "TIME-SHARED ch0: HDMA tmi + vblank GP-DMA oamq" in rep, (
+        "racer no longer time-shares ch0 — pick another expected-tear "
+        "control (a composition whose report prints TIME-SHARED)")
+    rom = BUILD / "racer.sfc"
+    L = 2
+    late, ends = _pictures(rom, tmp_path, "late", setup=lambda p: p.set_rearm_line(L))
+    assert all(e is not None and L <= e < 225 for e in ends), ends
+    ctrl, _ = _pictures(rom, tmp_path, "ctrl",
+                        setup=lambda p: p.set_spin_after_line(max(ends)))
+    rows = _rows(late, ctrl)
+    assert all(n >= TEAR_MIN_ROWS for n in rows), (
+        f"racer: a re-arm landing on line {L} changed only {rows} rows of the "
+        f"picture on a TIME-SHARED channel — the probe has lost the "
+        f"sensitivity the zero-row families above rely on")
 
 
 # ---------------------------------------------------------------------------
