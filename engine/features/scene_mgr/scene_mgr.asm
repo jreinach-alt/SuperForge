@@ -615,7 +615,18 @@ sm_nmi_core:
 .endif
     ; ---- an UNARMED NMI (a lag frame): the pre-armed GP-DMA channels ------
     ; The main thread did not arm this frame, so neither the hook nor the
-    ; re-arm runs and the picture repeats. But a PRE-ARMED channel's IRQ
+    ; re-arm runs. On most rails the picture simply repeats (the PPU
+    ; registers and HDMA tables keep last frame's values) -- NOT on the seam
+    ; rails (shg_cam / sit_cam): their hook re-writes band 1's origin
+    ; (M7X/M7Y/HOFS/VOFS) in VBlank every armed frame, because the seam fire
+    ; overwrote them mid-frame, so on a lag frame band 1 is drawn with band
+    ; 2's origin for that ONE frame (~113 rows flash; measured, engine re-arm
+    ; audit-2 R1) and is right again from the next armed frame. Accepted:
+    ; neither rail lags in normal running. A lag-safe fix would be a
+    ; band-1 restore hook called from here, or delivering band 1's origin by
+    ; a line-0 HDMA pair instead of VBlank register writes.
+    ;
+    ; What a lag frame MUST still do: a PRE-ARMED channel's IRQ
     ; (shg_cam / sit_cam's seam fire) fires MDMAEN every frame regardless,
     ; and the last fire consumed its DAS to 0 = 65,536 B: unrestored, the
     ; next fire runs two 64 KB GP-DMAs into the seam registers through

@@ -2125,3 +2125,56 @@ its row staging moved out of the NMI. Left for the owner.
 LOW (audit-1 F10).** racer's day-night step ran last in the tick and landed
 just before or just after line 0 depending on the build, so a keyframe step
 reached the screen one frame apart on two trees. It now runs first.
+
+## Engine HDMA re-arm audit-2 (2026-12-19)
+
+**Hook CPU was measured without input — clunky, MEDIUM (audit-2 F4).**
+`sm_nmi_cost.py --hook` and the per-callee split sampled idle frames, so
+m7_barrel's `mb_point` branch (runs only on frames the bow changes) was never
+timed: it declared 820 mc for a hook that costs 1,376. `--hook` now holds 14
+pad patterns (idle for 480 NMIs; each d-pad direction, A/B/X/Y/L/R, Start and
+two combinations for 120 each; both pads) and reports `per_pad`. Re-measured
+with input, only m7_barrel's cost moved; the other rails are one code path.
+But the whole-hook figure is ~700 mc above the old per-callee numbers on
+every rail that fires the OAM DMA in the hook (the hook's own glue and DMA
+arm code, outside any callee), so five declarations rose; they are now the
+tool's whole-hook max + 2% rounded up to 10 mc. `tests/test_sm_nmi_cost_input.py`
+pins the one input-sensitive rail.
+
+**MesenRunner breakpoints sometimes stop at a non-breakpoint PC — surprise,
+LOW.** 2 of 4 long runs on mill logged one stop at $81B6 (NMI entry) with
+ch0 DAS reading 0, which looks like a 64 KB GP-DMA until the PC is checked
+against the breakpoint list. Scripts and tests drop hits whose PC is not a
+requested address (`tests/test_mill_nmi_end.py` does).
+
+**Per-pid Mesen homes leaked on abnormal exit — clunky, LOW.** A core dump
+or `timeout` kill skips atexit. `mesen_runner` now sweeps
+`/tmp/mesen_home_<pid>` of dead pids at startup (digits-only names, real
+directories owned by the caller, pid proven gone by `kill(pid, 0)`);
+`tests/test_mesen_home_sweep.py`.
+
+**`test_c2_slice_c` fails at collection in a fresh worktree — clunky, LOW,
+left as designed.** It is conftest's stale-map guard (`module_map_refusal`),
+which refuses at COLLECTION, before the module is imported, naming
+`make toy microzero room`. A module that built its own ROMs could not get past
+that guard, and the guard is the point (it replaced a `KeyError` five frames
+deep). The message is already the fix; a fresh tree runs it once.
+
+**Idle picture comparisons are vacuous on input-driven rails — easy, LOW.**
+mode7_explore showed 3 distinct frames in 600 idle frames, so "identical
+pictures" there proves little; drive input or use the gif scenario. The same
+blind spot as the hook-cost one above, on the picture side.
+
+**A known undeclared NMI overrun now has a test and a note — easy, MEDIUM
+(mill, pre-existing).** The hall's NMI ends on picture line 1 and its row
+staging cannot be declared (the allocator would refuse the rail).
+`tests/test_mill_nmi_end.py` pins the NMI end (<= line 1) and the last GP-DMA
+end (>= 1 line before line 0: measured 1.4, the audit asked 2, the rail has
+1.4); the note lives in `mil_opt/feature.toml`. The cure is the planned
+refactor (row walker into the tick, double-buffered stage), not a wider pin.
+
+**A lag frame on the seam rails shows band 1 with band 2's origin — surprise,
+LOW (audit-2 R1).** `scene_mgr`'s unarmed-path comment said the picture
+"repeats"; on shg_cam / sit_cam rails band 1 flashes for one frame because the
+hook re-writes band 1's origin every armed VBlank. The comment now says so;
+no behaviour change.

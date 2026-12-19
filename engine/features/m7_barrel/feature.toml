@@ -167,14 +167,20 @@ registers = ["M7X", "M7Y", "BG1HOFS", "BG1VOFS"]
 name = "mb_offdiag"
 registers = ["M7B", "M7C"]
 
-# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# ---- NMI CPU time (engine re-arm audit-1 F4, audit-2 F4) -------------------
 # The VBlank budget charges declared DMA bytes, each extra transfer's arm
 # cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
-# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
-# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
-# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
-# mb_commit_origin 560 + mb_tick 260 on mode7_chamber = 820 mc (audit-1's
-# figure too). At the admitted VBlank maximum the undeclared 820 mc put
-# HDMAEN ~1,100 mc into line 0 (tests/test_hdma_rearm_late.py's docstring).
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook`: the
+# WHOLE hook (entry to return) minus each DMA fire's time (every `sta a:$420B`
+# is a breakpoint), max over 2,040 armed NMIs per rail under 14 pad patterns
+# (idle for 480; each d-pad direction, A/B/X/Y/L/R, Start and two
+# combinations for 120 each; both pads) -- audit-2 F4: the first pass ran
+# without input and missed m7_barrel's bow branch. Declared = the measured
+# max + 2%, rounded up to 10 mc.
+# mode7_chamber: 820 mc with the bow at rest (mb_commit_origin 560 + mb_tick
+# 260), 1,376 mc on frames the bow changes (d-pad up/down: `mb_point` runs,
+# mb_tick 774 + the same 560 + 42 of hook glue). Idle is NOT the worst case.
+# At the admitted VBlank maximum the undeclared time puts HDMAEN past line 0
+# (tests/test_hdma_rearm_late.py's docstring).
 [claims.dma]
-vblank_cpu_mc = 820
+vblank_cpu_mc = 1410

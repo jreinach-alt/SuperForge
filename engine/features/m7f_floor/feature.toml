@@ -205,13 +205,21 @@ registers = ["TM"]
 seed = true
 scene_writes = ["TM"]
 
-# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# ---- NMI CPU time (engine re-arm audit-1 F4, audit-2 F4) -------------------
 # The VBlank budget charges declared DMA bytes, each extra transfer's arm
 # cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
-# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
-# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
-# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
-# m7f_tod_commit 10,488 + m7f_sky_reanchor 2,812 on mode7_flight (the sky
-# scene) = 13,300 mc, identical at frames 180, 600 and 1,500 and after Start.
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook`: the
+# WHOLE hook (entry to return) minus each DMA fire's time (every `sta a:$420B`
+# is a breakpoint), max over 2,040 armed NMIs per rail under 14 pad patterns
+# (idle for 480; each d-pad direction, A/B/X/Y/L/R, Start and two
+# combinations for 120 each; both pads) -- audit-2 F4: the first pass ran
+# without input and missed m7_barrel's bow branch. Declared = the measured
+# max + 2%, rounded up to 10 mc.
+# mode7_flight: the whole hook is 15,400 mc (input-independent), of which
+# m7f_cam declares 1,450 (m7f_nmi_commit, measured per callee); this feature
+# declares the rest: 15,400 + 2% = 15,710, less 1,450 = 14,260 mc. That is
+# m7f_tod_commit 10,488 + m7f_sky_reanchor ~2,800 + the hook's own glue and
+# OAM-DMA arm code (~700 mc, which the per-callee split of the first pass left
+# out); identical at frames 180, 600 and 1,500 and after Start.
 [claims.dma]
-vblank_cpu_mc = 13300
+vblank_cpu_mc = 14260

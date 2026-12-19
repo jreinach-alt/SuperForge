@@ -59,6 +59,20 @@ channels = 1
 # transfer to two consecutive table rows -- and this is a per-feature number,
 # so it is the worst room's. The lobby, whose picture above the channel does
 # not move, stages the surface alone and moves 64.
+# KNOWN UNDECLARED NMI OVERRUN (engine re-arm audit-2, MEDIUM, pre-existing).
+# This rail declares no `vblank_cpu_mc`: the hall's NMI hook (the row walker
+# `mil_row_source` + `mil_stage_row_into` + `mil_band_hall`) is ~46,700 mc of
+# CPU, which with the 672 B of DMA, the 128 B re-arm and scene_mgr's own time
+# is ~6,750 B against the 5,952 B budget -- the allocator would refuse the
+# rail, so the figure is left out rather than the budget lied to. The hall's
+# NMI ends on picture line 1 of the next frame (line 6 on origin/main), past
+# line 0. It is safe today because the scene_mgr re-arm is late-proof and the
+# channels it re-arms are constant here (0 rows torn at every landing line,
+# tests/test_hdma_rearm_late.py); tests/test_mill_nmi_end.py PINS the NMI end
+# (<= line 1) and the last GP-DMA end (>= 1 line before line 0) so growth fails
+# a test. THE FIX, before anyone adds VBlank work here: move the row walker
+# out of the NMI into the tick -- stage the hall/lobby rows there into a
+# DOUBLE-BUFFERED stage, leaving the NMI the one 128 B DMA.
 [claims.dma]
 vblank_bytes_per_frame = 128
 vblank_transfers_per_frame = 1

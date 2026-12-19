@@ -340,13 +340,19 @@ registers = ["M7X", "M7Y", "BG1HOFS", "BG1VOFS"]
 # countdown, measured two orders of magnitude. Ask "can this frame be skipped"
 # before "can this loop be tightened".
 
-# ---- NMI CPU time (engine re-arm audit-1 F4) ------------------------------
+# ---- NMI CPU time (engine re-arm audit-1 F4, audit-2 F4) -------------------
 # The VBlank budget charges declared DMA bytes, each extra transfer's arm
 # cost and scene_mgr's own NMI time; a hook's CPU time is charged only if the
-# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook` (every
-# `sta a:$420B` is a breakpoint, so a fire's DMA time is subtracted) and a
-# per-callee split of sm_nmi_hook on the built rail, max over 40 armed NMIs;
-# m7f_nmi_commit on mode7_flight (the sky scene): 1,450 mc every frame,
-# identical at frames 180, 600 and 1,500 and after Start (one code path).
+# feature declares it here. MEASURED with `tools/sm_nmi_cost.py --hook`: the
+# WHOLE hook (entry to return) minus each DMA fire's time (every `sta a:$420B`
+# is a breakpoint), max over 2,040 armed NMIs per rail under 14 pad patterns
+# (idle for 480; each d-pad direction, A/B/X/Y/L/R, Start and two
+# combinations for 120 each; both pads) -- audit-2 F4: the first pass ran
+# without input and missed m7_barrel's bow branch. Declared = the measured
+# max + 2%, rounded up to 10 mc.
+# m7f_nmi_commit on mode7_flight (the sky scene): 1,450 mc every frame, with
+# and without input (one code path). UNCHANGED at 1,450: the rail's total is
+# carried by m7f_floor's declaration (see there), which is what the tool can
+# measure -- it brackets the whole hook, not one callee.
 [claims.dma]
 vblank_cpu_mc = 1450

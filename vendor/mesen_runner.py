@@ -1016,9 +1016,57 @@ def _detect_home_dir() -> str:
         return override
     base = (tempfile.gettempdir() if platform.system() == "Windows"
             else "/tmp")
+    _sweep_stale_homes(base)
     home = os.path.join(base, f"mesen_home_{os.getpid()}")
     atexit.register(shutil.rmtree, home, True)
     return home
+
+
+def _sweep_stale_homes(base: str) -> list:
+    """Remove ``<base>/mesen_home_<pid>`` directories whose pid is dead.
+
+    A per-process home is removed by ``atexit``, which a core dump or a
+    ``timeout`` kill skips (engine re-arm audit-2: two 8 KB leaks in one
+    audit), and nothing else ever swept them. Only directories this function
+    could have made are touched: the name must be exactly ``mesen_home_`` plus
+    decimal digits (so the shared ``mesen_home``, conftest's xdist
+    ``mesen_home_gwN`` and any ``SF_MESEN_HOME`` override are never matched),
+    it must be a real directory (not a link) owned by this user, and its pid
+    must be provably gone (``kill(pid, 0)`` raising ``ProcessLookupError``). A
+    pid that is alive, or whose liveness cannot be told (``PermissionError`` =
+    another user's live process), keeps its home; so does our own. A reused
+    pid keeps a leaked home until that process dies too, which only costs 8 KB.
+    Best-effort: nothing here may stop a run from starting. Returns the paths
+    removed. POSIX only (Windows has no ``kill(pid, 0)``)."""
+    removed = []
+    if platform.system() == "Windows":
+        return removed
+    try:
+        names = os.listdir(base)
+        uid = os.getuid()
+    except OSError:
+        return removed
+    for name in names:
+        tail = name[len("mesen_home_"):]
+        if not (name.startswith("mesen_home_") and tail.isascii()
+                and tail.isdigit()):
+            continue
+        pid, path = int(tail), os.path.join(base, name)
+        if pid <= 1 or pid == os.getpid():
+            continue
+        try:
+            if (os.path.islink(path) or not os.path.isdir(path)
+                    or os.stat(path).st_uid != uid):
+                continue
+            os.kill(pid, 0)
+            continue                      # alive
+        except ProcessLookupError:
+            pass                          # dead: sweep below
+        except OSError:
+            continue                      # PermissionError etc.: not ours to say
+        shutil.rmtree(path, True)
+        removed.append(path)
+    return removed
 
 
 _DEFAULT_CORE_PATH = _detect_core_path()
