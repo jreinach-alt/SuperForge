@@ -265,20 +265,16 @@ FV2_CTL_BYTES  = 22
 FV2_BQ_REGS = $4300 + ES_H_FV2_BQ_CH * 16
 FV2_BC_REGS = $4300 + ES_H_FV2_BC_CH * 16
 FV2_VQ_REGS = $4300 + ES_H_FV2_VQ_CH * 16
-; fv2_vq is own_channel (feature.toml): with every vblank claim owned, the NMI
-; core re-arms only channels 0..top from its shadow (ES_SM_HDMA_REARM_BYTES),
-; which is what lets W3 start on line 1 (docs/105 §4). The channel must sit
-; above that span (the allocator places it there or refuses: gsu_v2 audit-2
-; N1); every transfer below still writes DMAP/BBAD/A1T/A1B/DAS, so a re-arm
-; that did reach it would cost nothing but time.
-.ifdef ES_SM_HDMA_REARM_BYTES
-.assert ES_H_FV2_VQ_CH * 16 >= ES_H_SM_REARM_CH * 16 + ES_SM_HDMA_REARM_BYTES, error, "msu1_fmv2: fv2_vq's channel is inside scene_mgr's NMI re-arm span"
-.else
-; the allocator refuses an INIDISP gate beside a vblank claim that is not
-; own_channel (_gate_needs_short_rearm, audit-3 R3): with the whole-block
-; re-arm the film stays black. Reaching this is a build-system bug.
-.error "msu1_fmv2: no short HDMA re-arm (a vblank claim is not own_channel): the allocator should have refused this composition (docs/105 sec. 4)"
-.endif
+; fv2_vq is own_channel (feature.toml): every transfer below programs its
+; DMAP/BBAD/A1T/A1B/DAS itself before the fire. scene_mgr's NMI re-arm writes
+; only the channels in ES_SM_REARM_MASK — those carrying an ACTIVE (HDMA or
+; pre-armed) claim in some scene — so what must hold is that the MASK leaves
+; this channel alone (the allocator keeps an own_channel claim off every HDMA
+; channel and above the re-arm span; this is the build-time check of the
+; result). A re-arm that did reach it would cost nothing but time, since each
+; fire re-programs the channel, but it would mean the claim's own_channel
+; contract had been broken somewhere upstream.
+.assert ((ES_SM_REARM_MASK >> ES_H_FV2_VQ_CH) & 1) = 0, error, "msu1_fmv2: fv2_vq's channel is in scene_mgr's NMI re-arm mask"
 
 ; ---- per-buffer tables (index = buffer: 0 = A, 2 = B) -----------------------
 fv2_sc_tab:   .word ES_V_FV2_MAP_A_SC_BASE, ES_V_FV2_MAP_B_SC_BASE
