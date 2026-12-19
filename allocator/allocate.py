@@ -149,6 +149,11 @@ class Allocation:
     # instead of reading as clean.
     blend_edge_warnings: list[str] = field(default_factory=list)
     blend_edges_checked: int = 0
+    # Why a channel still carries an ACTIVE claim and a VBLANK GP-DMA in one
+    # scene after _avoid_time_shares (empty when none does): emitted beside
+    # ES_SM_REARM_MASK and printed in the report, so "the pool was full" is
+    # said only when it is true (engine re-arm audit-1 F2).
+    share_why: str = ""
 
 
 # --------------------------------------------------------------------------
@@ -2189,7 +2194,8 @@ def _time_shares(occ, phase: str) -> bool:
 def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                     sub: Substrate,
                     reserved: list[ChannelAssign],
-                    own_floor: int = 0) -> list[ChannelAssign]:
+                    own_floor: int = 0,
+                    vblank_high: bool = False) -> list[ChannelAssign]:
     """Assign HDMA/DMA channel claims to the 8 shared channels.
 
     Conflict model (the axis split-mode died on):
@@ -2201,6 +2207,9 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
         VBlank-phase claims are serialised queue entries, not concurrent
         owners, so they may share a register — see _register_exclusive.
     `reserved` carries global-scope assignments into every scene.
+    `vblank_high` searches an unpinned VBLANK claim's channel from the top of
+    the pool down (HDMA claims still fill from the bottom), so GP-DMA and
+    HDMA meet only when the pool really is full — _avoid_time_shares' retry.
     """
     # register-level conflicts first — a channel shuffle cannot fix these
     # own_channel claims go LAST: they must see every active claim's channel
@@ -2303,9 +2312,12 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             # init reads the GP-DMA's registers and the frame runs garbage
             # (measured: the mill hall, whose NMI ends on line 6). Sharing is
             # the fallback when the pool has no other channel.
+            order = (range(sub.channel_count - 1, -1, -1)
+                     if vblank_high and c.phase == "vblank"
+                     else range(sub.channel_count))
             for strict in (True, False):
                 got = []
-                for ch in range(sub.channel_count):
+                for ch in order:
                     if len(got) == need:
                         break
                     if channel_free(ch, c.band, c.phase, c.own_channel) and (
@@ -2323,6 +2335,7 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                     f"({who}) needs {need} channel(s) in band {c.band[0]}-"
                     f"{c.band[1]} phase '{c.phase}' but the pool of "
                     f"{sub.channel_count} is exhausted ({usage})")
+        got.sort()
         for ch in got:
             occupancy[ch].append((c.band, c.phase, c.name))
             out.append(ChannelAssign(c.name, ch, c.registers, c.band, c.phase,
@@ -2330,6 +2343,82 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                                      c.gate_of, c.own_channel,
                                      c.prearmed_gpdma))
     return out
+
+
+def _scene_shares(global_channels, scenes) -> dict[str, list[int]]:
+    """Per scene, the channels that carry an ACTIVE (HDMA) claim and a VBLANK
+    GP-DMA claim at once — TIME-SHARED: the GP-DMA rewrites the HDMA
+    channel's configuration every VBlank and only scene_mgr's re-arm puts it
+    back before line 0."""
+    out = {}
+    for sid, sm in scenes.items():
+        cs = [*global_channels, *sm.channels]
+        sh = sorted({c.channel for c in cs if c.phase == "active"
+                     and any(o.channel == c.channel and o.phase == "vblank"
+                             for o in cs)})
+        if sh:
+            out[sid] = sh
+    return out
+
+
+def _avoid_time_shares(sub, ghdma, global_channels, scenes, scene_hdma):
+    """Re-place a composition that time-shares a channel, if another
+    placement shares fewer (engine re-arm audit-1 F2).
+
+    Global claims are placed before any scene's, lowest channel first, so a
+    global vblank GP-DMA (OAMQ) takes ch0 — and then a scene's HDMA claim
+    PINNED to ch0 (split_h_2p_demo's sh2_cam) or a scene with seven HDMA
+    claims (microzero, racer) lands on it, while a channel that a GP-DMA
+    could have had stays free or goes to another GP-DMA. The retry places
+    every unpinned vblank claim from the TOP of the pool down (HDMA claims
+    still fill from the bottom), so the two meet only when one scene's HDMA
+    claims plus one GP-DMA channel exceed the pool. It is adopted only when
+    it shares strictly fewer (scene, channel) pairs; every composition that
+    already places without a share keeps its historical channel numbers.
+
+    Returns (global_channels, share_why): the reason printed for whatever is
+    still shared ("" when nothing is)."""
+    shares = _scene_shares(global_channels, scenes)
+    if shares:
+        try:
+            g2 = assign_channels(ghdma, GLOBAL, sub, [], vblank_high=True)
+            s2 = {sid: assign_channels(scene_hdma[sid], sid, sub, g2,
+                                       vblank_high=True)
+                  for sid in scenes}
+        except AllocationError:
+            g2 = None
+        if g2 is not None:
+            trial = {sid: SceneMap(scene=sid, channels=s2[sid])
+                     for sid in scenes}
+            new = _scene_shares(g2, trial)
+            if (sum(map(len, new.values()))
+                    < sum(map(len, shares.values()))):
+                global_channels = g2
+                for sid, sm in scenes.items():
+                    sm.channels = s2[sid]
+                shares = new
+    why = []
+    for sid, chs in sorted(shares.items()):
+        cs = [*global_channels, *scenes[sid].channels]
+        hdma = len({c.channel for c in cs if c.phase == "active"})
+        # vblank claims are exclusive per channel among themselves
+        # (_phases_collide: same phase, overlapping bands), so each needs its
+        # own channel number unless it rides an HDMA one
+        gp = len([c for c in cs if c.phase == "vblank"])
+        pinned = sorted({c.name for c, _ in scene_hdma[sid]
+                         if c.channel is not None and c.phase == "active"
+                         and set(range(c.channel, c.channel + c.channels))
+                         & set(chs)})
+        if hdma + gp - len(chs) >= sub.channel_count:
+            why.append(f"scene '{sid}': the pool is full — {hdma} HDMA "
+                       f"channels + {gp} vblank GP-DMA claims, one channel "
+                       f"each, in {sub.channel_count}")
+        else:
+            why.append(f"scene '{sid}': {hdma} HDMA channels + {gp} vblank "
+                       f"GP-DMA claims fit {sub.channel_count} with fewer "
+                       f"shares, but no placement found it"
+                       + (f" (pinned: {', '.join(pinned)})" if pinned else ""))
+    return global_channels, "; ".join(why)
 
 
 def _gate_needs_short_rearm(global_channels, scenes) -> None:
@@ -2848,6 +2937,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                               sub.vblank_budget, "B/frame")
         scenes[sc.id] = sm
 
+    global_channels, share_why = _avoid_time_shares(
+        sub, ghdma, global_channels, scenes, scene_hdma)
     _own_above_rearm(sub, global_channels, scenes, scene_hdma)
     _gate_needs_short_rearm(global_channels, scenes)
     _prearmed_vs_indirect(global_channels, scenes)
@@ -2888,7 +2979,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        msu1_owner=msu1_owner,
                        edge_styles=edge_styles,
                        blend_edge_warnings=blend_warns,
-                       blend_edges_checked=blend_edges)
+                       blend_edges_checked=blend_edges,
+                       share_why=share_why)
     verify(alloc)
     return alloc
 
@@ -3202,6 +3294,15 @@ def _rearm_lines(alloc) -> list[str]:
       ES_SM_REARM_DAS_MASK    bit n set: the re-arm also writes channel n's DAS
                               (bytes 5-6). Clear for a channel that is an
                               INDIRECT HDMA channel in some scene.
+      ES_SM_PREARM_MASK       bit n set: channel n is a PRE-ARMED GP-DMA
+                              (`prearmed_gpdma`) in some scene. sm_nmi_core's
+                              UNARMED path (a lag frame: the main thread did
+                              not arm the NMI) re-arms exactly these, from the
+                              same shadow: their mid-frame IRQ fires MDMAEN
+                              every frame whether or not the NMI was armed,
+                              and a fire with the DAS the last fire consumed
+                              (0 = 65,536 B) runs two 64 KB GP-DMAs through
+                              active display (engine re-arm audit-1 N1).
 
     The rule (scene_mgr.asm sm_nmi_core; docs/01_substrate_reference.md):
     every re-armed channel gets its configuration (bytes 0-4, 7); DAS too
@@ -3234,8 +3335,11 @@ def _rearm_lines(alloc) -> list[str]:
             + (f"; indirect HDMA, DAS spared: {names(indirect)}"
                if indirect else "")
             + (f"; pre-armed GP-DMA: {names(prearmed)}" if prearmed else "")
-            + (f"; TIME-SHARED with a vblank GP-DMA (the pool was full): "
+            + (f"; TIME-SHARED with a vblank GP-DMA ({alloc.share_why}): "
                f"{names(shared)}" if shared else ""),
+            f"ES_SM_PREARM_MASK = ${sum(1 << ch for ch in prearmed):02X}"
+            f"    ; pre-armed GP-DMA channels, re-armed on an UNARMED NMI "
+            f"too: {names(prearmed)}",
             ""]
 
 
@@ -3691,6 +3795,17 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                    f"{f' + {-(-sm.vblank_sm_mc // sub.dma_mc_per_byte)} scene_mgr' if sm.vblank_sm_mc else ''}"
                    f"/{sub.vblank_budget} B/frame"
                    f" ({sm.vblank_transfers} transfers)")
+        for ch in _scene_shares(alloc.global_channels,
+                                {sm.scene: sm}).get(sm.scene, []):
+            on = [c for c in [*alloc.global_channels, *sm.channels]
+                  if c.channel == ch]
+            rep.append(
+                f"  TIME-SHARED ch{ch}: HDMA "
+                f"{', '.join(c.name for c in on if c.phase == 'active')} + "
+                f"vblank GP-DMA "
+                f"{', '.join(c.name for c in on if c.phase == 'vblank')} — "
+                f"the re-arm must land before line 0 every frame "
+                f"({alloc.share_why})")
     for src, dst, bytes_, budget in alloc.edge_reloads:
         b = f" (budget {budget})" if budget else ""
         rep.append(f"\ntransition {src}->{dst}: reload {bytes_} B{b}")

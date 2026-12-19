@@ -501,7 +501,7 @@ sm_nmi_core:
     plb                         ; DB = 0 for I/O
     lda z:ES_SM_NMI             ; armed this frame?
     bne :+                      ; the unrolled re-arm is out of beq's reach
-    jmp @skip
+    jmp @unarmed
 :
     lda z:ES_SM_NMI+1
     sta a:$2100                 ; commit INIDISP shadow (fade / forced blank)
@@ -597,6 +597,43 @@ sm_nmi_core:
     lda z:ES_SM_NMI+2
     sta a:$420C                 ; HDMAEN from shadow
     stz z:ES_SM_NMI             ; frame consumed
+.ifndef ES_SM_PREARM_MASK
+    .error "scene_mgr: the allocator emitted no ES_SM_PREARM_MASK"
+.endif
+.if ES_SM_PREARM_MASK <> 0
+    bra @skip
+.endif
+    ; ---- an UNARMED NMI (a lag frame): the pre-armed GP-DMA channels ------
+    ; The main thread did not arm this frame, so neither the hook nor the
+    ; re-arm runs and the picture repeats. But a PRE-ARMED channel's IRQ
+    ; (shg_cam / sit_cam's seam fire) fires MDMAEN every frame regardless,
+    ; and the last fire consumed its DAS to 0 = 65,536 B: unrestored, the
+    ; next fire runs two 64 KB GP-DMAs into the seam registers through
+    ; active display and stalls the CPU ~3 frames (engine re-arm audit-1 N1,
+    ; measured on split_h_irq_grad_demo; pre-existing on origin/main). So
+    ; these channels, and only these, get the same four-word copy here
+    ; (configuration + DAS, never A2A/NLTR) from the same shadow. The seam
+    ; features stage those slots once, at scene enter, and never change
+    ; them per frame, so the copy cannot catch a half-written slot. Lag
+    ; frames only: the armed path branches over it, so the VBlank budget's
+    ; charge (_sm_nmi_mc) is unchanged.
+@unarmed:
+    .a8
+.if ES_SM_PREARM_MASK <> 0
+    .assert (ES_SM_PREARM_MASK & ~ES_SM_REARM_DAS_MASK) = 0, error, "a pre-armed channel whose DAS the re-arm does not write"
+    rep #$20
+    .a16
+    .repeat 8, SMC
+    .if (ES_SM_PREARM_MASK >> SMC) & 1
+        .repeat 4, SMW
+            lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + SMW * 2
+            sta a:SM_REARM_REGS + SMC * 16 + SMW * 2
+        .endrepeat
+    .endif
+    .endrepeat
+    sep #$20
+    .a8
+.endif
 @skip:
     .a8
     rep #$20
