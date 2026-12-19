@@ -157,6 +157,16 @@ SF_SM_CUT = 0
 ; WIDTH-RISK: entry AND exit A16/I16, DB=0 (the block lives in $7E and is
 ; reached long). Clobbers A and X.
 SM_DMA_FILE = $4300 + ES_H_SM_REARM_CH * 16  ; the channel register file
+; CONTRACT sm_hdma_shadow_clear
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      the 128-B channel shadow and $4300-$437F all zero
+;   clobbers: A, X, N, Z
+;   assumes:  HDMAEN is 0 and no GP-DMA is in flight (forced blank with NMI
+;             masked: sm_init, @switch, or a rail's own swap service — rpg,
+;             mode7_explore). Every channel's registers are unprogrammed
+;             after it; the scene's enter/resume re-stages what it uses
+;   tail:     rts
 sm_hdma_shadow_clear:
     .a16
     .i16

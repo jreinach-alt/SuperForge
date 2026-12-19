@@ -313,6 +313,20 @@ rpg_swap_service:
                                     ;   its own transition, so it owes the same
                                     ;   line. The NMI re-applies ES_SM_NMI+2
                                     ;   after the scene has set it.
+    rep #$20
+    .a16
+    jsr sm_hdma_shadow_clear        ; ...and the channel shadow + $4300-$437F
+                                    ;   zeroed, as scene_mgr's own @switch does
+                                    ;   (the transition invariant, engine re-arm
+                                    ;   audit-1 F7): without it the town re-armed
+                                    ;   the overworld's ch1-4 from a stale shadow
+                                    ;   every frame. Harmless only while their
+                                    ;   HDMAEN bits stay off; zero is inert.
+                                    ;   overworld::resume re-stages every slot
+                                    ;   it uses (persp_arm, arm_split), and the
+                                    ;   town's dialog GP-DMA programs its own.
+    sep #$20
+    .a8
     lda z:RPG_PEND
     cmp #SWAP_TO_TOWN
     rep #$20

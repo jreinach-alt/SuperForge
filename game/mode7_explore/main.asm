@@ -289,6 +289,12 @@ mxx_swap_service:
     lda a:$4210                     ; RDNMI: ack any pending edge
     rep #$20
     .a16
+    jsr sm_hdma_shadow_clear        ; channel shadow + $4300-$437F zeroed, as
+                                    ;   scene_mgr's own @switch does (the
+                                    ;   transition invariant, engine re-arm
+                                    ;   audit-1 F7). This rail claims no HDMA
+                                    ;   channel (re-arm mask $00), so it is the
+                                    ;   invariant kept, not a leak closed.
     lda z:US_SWAP_REQ
     cmp #SWAP_TO_TOWN
     bne @to_overworld
