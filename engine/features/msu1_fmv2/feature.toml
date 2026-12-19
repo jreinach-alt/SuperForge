@@ -51,6 +51,12 @@ registers = ["VMDATAL", "VMDATAH"]
 mode = 1
 phase = "vblank"
 source = "msu1_data"
+# OFF the gate's channel (rem-2 N2): an HDMA channel a VBlank GP-DMA time-
+# shares has to be re-armed from scene_mgr's shadow before line 0, and the
+# whole-block re-arm (128 B by MVN, ~4.5 lines) ran AFTER this window and
+# held the top band's IRQ off past line 1. Owning a channel no HDMA uses lets
+# the NMI core re-arm just the gate's 16 B (ES_SM_HDMA_REARM_BYTES).
+own_channel = true
 
 # The VBlank share of the stream: 5,120 B in one transfer. And the BAND
 # share (allocator check_blank_bands, audit-1 F5): at most 5,632 B in the
@@ -148,10 +154,11 @@ bytes = 2                # scratch: the window type being serviced
 # Diagnostics the tests and the status screen read (docs/105 §7, §9): the
 # latest-ending line of each window's DMA, the overrun count, the IRQ count,
 # the flips, entry lines; the short transfers (count, last code, DAS left,
-# frame), sequence-word mismatches, late flips, re-seeks, the last bad word.
+# frame), sequence-word mismatches, late flips, re-seeks, the last bad word;
+# the top-band steps the late-start guard skipped, and the line of the last.
 [[claims.wram]]
 name = "fv2_diag"
-bytes = 32
+bytes = 36
 
 # The play's control block: both of the region's streams (normal + slow:
 # count, offset), the clock (ES_SM_FRAME at frame 0's flip), the phase run

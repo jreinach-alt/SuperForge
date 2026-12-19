@@ -300,3 +300,48 @@ def test_scene_mgr_consents_to_one_inidisp_gate():
     # the erratum-safe shape (audit-1 F1): BBAD $FF, $21FF then $2100
     assert gate.gate_of == "sm_display"
     assert gate.registers == ("BBUS_NULL", "INIDISP")
+
+
+# -- rem-2: the gate's equal pair (F1 residual) and the band rate (N2) --------
+
+def _globals_inc(tmp_path, alloc):
+    out = tmp_path / "out"
+    emit(alloc, out)
+    return out, (out / "engine_state_globals.inc").read_text()
+
+
+def test_an_inidisp_gate_gets_the_owners_equal_pair(tmp_path):
+    """The workaround asks for both bytes of every gate transfer equal, so a
+    composition with an INIDISP gate gets ES_SM_GATE_PAIR — two bytes of DP
+    (bank $00, which DASB $00 reaches) that scene_mgr writes [v, v] at its
+    INIDISP commit — zeroed at boot like the shadow it mirrors."""
+    q = feature(tmp_path, "q", BAND_Q + BUDGET)
+    alloc = compose_kit(tmp_path, [q], ["q"])
+    out, ginc = _globals_inc(tmp_path, alloc)
+    j = json.loads((out / "symbol_map.json").read_text())
+    pair = [p for p in j["globals"] if p["sym"] == "ES_SM_GATE_PAIR"]
+    assert len(pair) == 1 and pair[0]["class"] == "dp" and pair[0]["size"] == 2
+    assert "ES_SM_GATE_PAIR = " in ginc
+    assert ";   ES_SM_GATE_PAIR (+_SIZE)" in ginc        # the init contract
+    sinc = (out / "engine_state_s.inc").read_text()
+    assert "ES_BAND_BYTES_PER_LINE = " \
+        f"{SUB.raw['frame']['ntsc']['band_bytes_per_line']}" in sinc
+
+
+def test_no_gate_no_pair_no_rate(tmp_path):
+    """Every composition without an INIDISP gate keeps its DP layout and its
+    emitted symbols byte-for-byte: no pair, no band rate."""
+    a = feature(tmp_path, "a", active("top", band=(0, 40)) + VBL_Q)
+    alloc = compose(tmp_path, [a], [("s", ["a"])])
+    out, ginc = _globals_inc(tmp_path, alloc)
+    assert "ES_SM_GATE_PAIR" not in ginc
+    assert "ES_BAND_BYTES_PER_LINE" not in (out / "engine_state_s.inc").read_text()
+
+
+def test_the_shipped_film_owns_its_vblank_channel():
+    """rem-2 N2: the film's VBlank transfer keeps off the gate's channel
+    (`own_channel`), so scene_mgr re-arms only the gate's 16 B before line 0
+    instead of the whole 128-B shadow behind the VBlank window."""
+    fv = load_feature(SUPERFORGE / "engine/features/msu1_fmv2/feature.toml", SUB)
+    vq = [h for h in fv.hdma if h.phase == "vblank"]
+    assert vq and all(h.own_channel for h in vq)

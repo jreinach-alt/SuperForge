@@ -97,11 +97,18 @@
 ; template-wide, init.inc), so an indirect HDMA's DASB of $00 reaches it.
 ; An equate only — no byte of any ROM moves.
 SM_INIDISP_SHADOW = ES_SM_NMI + 1
-; ...and the byte pair that ENDS in it, for a gate that writes two bytes a
-; transfer ($21FF, then INIDISP — the S-CPU-A erratum workaround, docs/105
-; §3). Its first byte is nmi_ready, which the $21FF write discards. An
-; equate only.
-SM_INIDISP_PAIR = ES_SM_NMI + 0
+; ...and, for a gate that writes two bytes a transfer ($21FF, then INIDISP —
+; the S-CPU-A erratum workaround, docs/105 §3), a PAIR of bytes BOTH equal to
+; the committed value: the workaround asks for equal bytes because the PPU's
+; early read of an INIDISP write latches the bus's previous byte (the $21FF
+; one) for about a dot. The allocator places ES_SM_GATE_PAIR (2 B of DP,
+; bank $00) only when a composition gates INIDISP; sm_nmi_core writes it
+; [v, v] in the same breath as the commit to $2100, so the gate's picture
+; lines carry exactly what this feature committed and it stays the one
+; writer of brightness. Without a gate: neither equate nor write exists.
+.ifdef ES_SM_GATE_PAIR
+SM_INIDISP_PAIR = ES_SM_GATE_PAIR
+.endif
 
 .ifndef SF_SM_CUT
 ; No edge in this composition declares "cut" — the cut path is not assembled.
@@ -158,7 +165,8 @@ sm_hdma_shadow_clear:
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
 ;   out:      exactly the declared claims zeroed — the scene id, the
-;             phase, the frame counter and the NMI shadow block. Nothing
+;             phase, the frame counter and the NMI shadow block (and the
+;             INIDISP gate's pair, when the allocator placed one). Nothing
 ;             wider: a zero-fill past the claim would hide a missing
 ;             establishment rather than expose it
 ;   clobbers: A, N, Z
@@ -171,6 +179,9 @@ sm_init:
     stz z:ES_SM_CTL
     stz z:ES_SM_CTL+2
     stz z:ES_SM_NMI
+.ifdef ES_SM_GATE_PAIR
+    stz z:ES_SM_GATE_PAIR       ; the gate's pair = the shadow just zeroed
+.endif
     sep #$20
     .a8
     stz z:ES_SM_NMI+2           ; HDMAEN shadow (claim is 3 B)
@@ -488,6 +499,10 @@ sm_nmi_core:
 .endif
     lda z:ES_SM_NMI+1
     sta a:$2100                 ; commit INIDISP shadow (fade / forced blank)
+.ifdef ES_SM_GATE_PAIR
+    sta z:ES_SM_GATE_PAIR       ; the INIDISP gate's picture pair, [v, v]:
+    sta z:ES_SM_GATE_PAIR+1     ;   the committed value, twice (docs/105 §3)
+.endif
     jsr sm_nmi_hook             ; game VBlank work (A8/I16, DB=0)
     .a8
     ; re-arm the HDMA channel registers from the shadow (a GP-DMA above may

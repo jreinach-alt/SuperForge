@@ -238,6 +238,10 @@ def test_the_windows_meet_their_deadlines(pack):
     assert 225 <= end_v < DEADLINE["vblank"], f"VBlank DMA ended line {end_v}"
     assert 0 < end_t < DEADLINE["top"], f"top band DMA ended line {end_t}"
     assert irqs >= 2 * (2 * N_FRAMES), f"{irqs} scanline IRQs"
+    # rem-2 N2: the NMI no longer holds the top band's IRQ off (its HDMA
+    # re-arm is the gate's 16 B, not the 128-B MVN): W3 starts ON line 1
+    assert _u16(m, d + 14) == 1, f"top band IRQ entered line {_u16(m, d + 14)}"
+    assert _u16(m, d + 32) == 0, "the late-start guard skipped a window"
 
 
 def test_a_restarts_mid_stream_at_a_frame_boundary(pack):
@@ -469,6 +473,197 @@ def test_pal_plays_its_own_stream_at_25fps(pack):
     runs = _runs(out["seq"])
     assert [k for k, _ in runs] == list(range(N_FRAMES)), runs
     assert all(n == PARKS_PER_FRAME for _, n in runs[:-1]), runs
+
+
+# =============================================================================
+# rem-2: the gate's equal pairs (F1), fail-closed (N1), the late guard (N2)
+# =============================================================================
+D_GUARD, D_GLINE = 32, 34
+PRG = MemoryType.SnesPrgRom
+
+
+def _gate_entries(m):
+    """The INIDISP gate's table as the HDMA reads it: [(lines, pointer, the
+    two bytes at the pointer)], each pair read from where an indirect
+    channel with DASB $00 fetches it (bank $00: DP/low WRAM, or LoROM)."""
+    raw = m.read_bytes(W, _sym("ES_BB_TABLE"), 13)
+    out = []
+    for e in range(4):
+        n, ptr = raw[3 * e], raw[3 * e + 1] | raw[3 * e + 2] << 8
+        if ptr < 0x2000:
+            two = m.read_bytes(W, ptr, 2)
+        else:
+            assert ptr >= 0x8000, f"entry {e} points at I/O ${ptr:04X}"
+            two = m.read_bytes(PRG, ptr - 0x8000, 2)
+        out.append((n, ptr, two[0], two[1]))
+    return out
+
+
+def test_every_gate_entry_writes_two_equal_bytes(pack):
+    """F1 residual (audit-2 §3.1): the workaround writes $21FF then INIDISP
+    and asks that 'both bytes should be set to the same value to prevent the
+    INIDISP early read bug'. Every entry of the gate's table — the bands AND
+    the picture — must point at two equal bytes, at every park: through the
+    boot fade-in, mid-film, and the fade-out to the status screen. The
+    picture pair is scene_mgr's own (ES_SM_GATE_PAIR), carrying its value."""
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    pair = _sym("ES_SM_GATE_PAIR", None)
+    ch = next(c["ch"] for c in _jmap()["scenes"]["film"]["channels"]
+              if c["name"] == "bb_gate")
+    seen_pic, seen_dim = set(), False
+    fade = _sym("ES_FADE_CTL", None)
+    parks = 0
+    for i in range(2 * N_FRAMES + 60):
+        m.advance(1, pad1={"start": True} if i == 2 * N_FRAMES else None)
+        if m.read_bytes(W, _sym("ES_SM_HDMA", None) + 16 * ch + 7, 1)[0] != 0:
+            continue                    # (the gate is not armed: status)
+        if not (m.read_byte(W, _sym("ES_SM_NMI", None) + 2) >> ch) & 1:
+            continue
+        ents = _gate_entries(m)
+        for n, ptr, b0, b1 in ents:
+            assert b0 == b1, (f"park {i}: entry at ${ptr:04X} writes "
+                              f"${b0:02X} then ${b1:02X}: {ents}")
+        assert [e[1] == pair for e in ents] == [False, True, True, False], ents
+        assert ents[0][2] == ents[3][2] == 0x8F, ents
+        seen_pic.add(ents[1][2])
+        seen_dim |= ents[1][2] < 0x0F and m.read_byte(W, fade + 1) != 0
+        parks += 1
+    assert parks >= 2 * N_FRAMES, f"only {parks} parks with the gate armed"
+    assert 0x0F in seen_pic, f"picture pair never full brightness: {seen_pic}"
+    assert seen_dim, f"the picture pair never followed a fade: {seen_pic}"
+
+
+def _classify(m, recs, tmp_path, tag):
+    """Advance one frame by screenshot; -> ('E' | 'H' | 'M', shown): the
+    completed frame's window is EXACTLY a fixture picture of the shown frame
+    or a neighbour, wholly black (HIDDEN: the fail-closed backdrop), or
+    anything else (MIXED: the corruption). Bands must stay black."""
+    from PIL import Image
+    s = _u16(m, _sym("ES_FV2_SHOWN"))
+    p = tmp_path / f"{tag}.png"
+    m.take_screenshot(str(p))
+    a = np.asarray(Image.open(p).convert("RGB")).astype(int)
+    assert not a[SHOT_TOP:SHOT_TOP + TOP].any(), f"{tag}: top band not black"
+    assert not a[SHOT_TOP + TOP + LINES:SHOT_TOP + 224].any(), \
+        f"{tag}: bottom band not black"
+    win = a[SHOT_TOP + TOP:SHOT_TOP + TOP + LINES, X0:X0 + v8.WIDTH]
+    if not win.any():
+        return "H", s
+    for k in (s - 1, s, s + 1):
+        if 0 <= k < N_FRAMES and (win == v8.fixture_picture(k, N_FRAMES)).all():
+            return "E", s
+    return "M", s
+
+
+def _past_the_fade_in(m):
+    """Run until the boot fade-in has finished and its last level has been
+    drawn: a fade scales the screenshot (and nothing VRAM/CGRAM holds)."""
+    fade = _sym("ES_FADE_CTL", None)
+    for _ in range(120):
+        if _u16(m, _sym("ES_FV2_SHOWN")) != 0xFFFF and \
+                m.read_byte(W, fade + 1) == 0:
+            break
+        m.advance(1)
+    m.advance(2)
+
+
+def _enable_sites(rom: bytes, ch: int) -> list[int]:
+    pat = bytes([0xA9, 1 << ch, 0x8D, 0x0B, 0x42, 0xAC, 0x05 + 16 * ch, 0x43])
+    out, at = [], rom.find(pat)
+    while at >= 0:
+        out.append(at + 1)
+        at = rom.find(pat, at + 1)
+    return out
+
+
+@pytest.mark.parametrize("what,code", [("w3", 3), ("pal", 4)])
+def test_a_shared_failure_hides_the_picture_until_the_next_flip(
+        pack, tmp_path, what, code):
+    """N1 (audit-2 §3.3): a transfer that fails after the shared region was
+    touched — the top band's shared tiles (W3) or the palette — must not
+    leave a picture up whose last rows (or colours) are the next frame's.
+    Forced in the emulator (the DMA's enable patched to 0 for exactly that
+    window, the S-CPU-A signature): every screenshot after it is the exact
+    source picture or wholly black, never a mix, until the stream re-seeks
+    and flips a good frame, which shows again."""
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    _past_the_fade_in(m)
+    chans = {c["name"]: c["ch"] for c in _jmap()["scenes"]["film"]["channels"]}
+    rom = bytes(m.read_bytes(PRG, 0, 0x80000))
+    if what == "w3":
+        sites = _enable_sites(rom, chans["fv2_bq"])
+        assert len(sites) == 1, sites
+    else:
+        # the palette shares its channel with the VBlank transfer (own_channel
+        # puts that off the gate's); fv2_dma_pal is the later of the two
+        sites = _enable_sites(rom, chans["fv2_bc"])
+        assert len(sites) == (2 if chans["fv2_vq"] == chans["fv2_bc"] else 1)
+    site = sites[-1]
+    while _u16(m, _sym("ES_FV2_PHASE")) != 4:     # next: the shared pair
+        m.advance(1)
+    m.write_bytes(PRG, site, b"\x00")
+    got = [_classify(m, vid["ntsc"], tmp_path, "fail")]
+    m.write_bytes(PRG, site, rom[site:site + 1])
+    assert _diag(m, D_FAILS) == 1 and _diag(m, D_FCODE) == code
+    got += [_classify(m, vid["ntsc"], tmp_path, f"after{i}") for i in range(24)]
+    cls = "".join(c for c, _ in got)
+    assert "M" not in cls, f"a mixed picture was shown: {cls} {got}"
+    # (a screenshot is the last COMPLETED frame: shot 0 is the frame before
+    # the failure, shot 1 the one drawn after it)
+    assert cls[1] == "H", f"the failed flip's frame was not hidden: {cls}"
+    assert "E" in cls[2:], f"the picture never came back: {cls}"
+    back = cls.index("E", 2)
+    assert set(cls[back:]) == {"E"}, f"hidden again after recovering: {cls}"
+    assert _diag(m, D_RESYNC) >= 1 and _diag(m, D_GUARD) == 0
+
+
+def _top_irq_site(rom: bytes) -> int:
+    """mfv2_irq's `lda #FV2_V_TOP ; jsr irq_arm_v` (A16: A9 01 00 20), the
+    one right after the bottom branch's long store of its entry line."""
+    pat = bytes([0xA9, 0x01, 0x00, 0x20])
+    hits = [i for i in range(4, len(rom) - 4)
+            if rom[i:i + 4] == pat and rom[i - 4] == 0x8F]
+    assert len(hits) == 1, hits
+    return hits[0] + 1
+
+
+@pytest.mark.parametrize("line,guarded", [(2, False), (5, True)])
+def test_a_late_top_band_is_skipped_not_drawn(pack, tmp_path, line, guarded):
+    """N2 (audit-2 §3.2): the top band's window has a line of real headroom
+    and nothing else can see an overrun (DAS still 0, the PPU just drops the
+    writes). The top IRQ is moved to `line` for the one window that carries
+    the shared tail, the palette and the flip. Line 2 (one line late): no
+    guard, every frame exact. Line 5 (audit-2: picture rows wrong): the
+    guard skips the step — counted, re-seeked — and the screen is the
+    exact picture or black, never a mix."""
+    dirs, vid = pack
+    m = Machine(str(dirs["full"]))
+    _past_the_fade_in(m)
+    rom = bytes(m.read_bytes(PRG, 0, 0x80000))
+    site = _top_irq_site(rom)
+    while _u16(m, _sym("ES_FV2_PHASE")) != 1:     # the next bottom IRQ arms
+        m.advance(1)                              # the top of the flip frame
+    m.write_bytes(PRG, site, bytes([line]))
+    m.advance(1)
+    m.write_bytes(PRG, site, rom[site:site + 1])
+    # (an advance runs VBlank, top band, bottom band: phase 4 is the next
+    # VBlank's, and the patched top band after it carries phase 5)
+    assert _u16(m, _sym("ES_FV2_PHASE")) == 4
+    got = [_classify(m, vid["ntsc"], tmp_path, "late")]
+    assert _diag(m, 14) == line, "the patched IRQ did not fire late"
+    got += [_classify(m, vid["ntsc"], tmp_path, f"late{i}") for i in range(24)]
+    cls = "".join(c for c, _ in got)
+    assert "M" not in cls, f"a mixed picture was shown: {cls} {got}"
+    if guarded:
+        assert _diag(m, D_GUARD) == 1 and _diag(m, D_GLINE) >= line
+        assert _diag(m, D_LATE) >= 1 and _diag(m, D_RESYNC) >= 1
+        assert cls[1] == "H", cls        # (shot 0: the frame before)
+        assert cls[-1] == "E", f"the picture never came back: {cls}"
+    else:
+        assert _diag(m, D_GUARD) == 0 and _diag(m, D_RESYNC) == 0
+        assert set(cls) == {"E"}, cls
 
 
 # =============================================================================

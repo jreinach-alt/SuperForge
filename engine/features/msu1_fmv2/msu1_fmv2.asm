@@ -130,6 +130,39 @@ FV2_V_SPLIT    = 112                           ; an IRQ above it is the top one
 FV2_DL_BOTTOM  = 224                           ; done before the harness park
 FV2_DL_TOP     = FV2_TOP                       ; done before the gate opens
 
+; THE LATE-START GUARD (rem-2 N2, docs/105 §4). The top band's window has
+; about two lines to spare, and nothing in the stream can see a transfer
+; that ran into the picture: the DMA still completes (DAS 0), the PPU just
+; drops the VRAM/CGRAM writes it gets during a drawn line. So before each
+; top-band step — the tile transfer, the palette, the show — the V counter
+; is compared with the first line on which that step can no longer finish
+; by the deadline (counted from ES_BAND_BYTES_PER_LINE, the rate the
+; allocator's band budget uses), and a step that is too late is NOT run: it
+; is counted (GUARD, and LATE: the status screen's OVERRUN) and the stream
+; re-seeks. A deadline line itself is still clean (the picture's first line
+; is fetched on the next one: audit-2's late-IRQ probe).
+FV2_BAND_RATE  = ES_BAND_BYTES_PER_LINE        ; bytes a band line (156)
+.define FV2_LINES_FOR(nbytes) (((nbytes) + FV2_BAND_RATE - 1) / FV2_BAND_RATE)
+.define FV2_VLATE(nbytes) (FV2_DL_TOP + 1 - FV2_LINES_FOR(nbytes))
+FV2_VLATE_PAL  = FV2_VLATE(FV2_PAL_BYTES)      ; the palette DMA's (37)
+FV2_VLATE_SHOW = FV2_DL_TOP + 1                ; the show's: BG1SC/BG12NBA/TM
+.assert FV2_VLATE_SHOW < FV2_V_SPLIT, error, "msu1_fmv2: the guard reads the V counter's low byte only"
+
+; FV2_VLINE: A8 = the V counter's low 8 bits, now. Inline, because the guard
+; runs on the top band's critical path from SlowROM: a subroutine call costs
+; ~0.5 line there, this ~0.1. Every guarded step is in the top band (V < 112),
+; so bit 8 is 0. Reads $213F first: it resets the OPVCT read toggle, so the
+; low byte is the one read (fv2_vcount reads both and resets it too).
+; WIDTH-RISK: A8 in, A8 out; clobbers A only.
+.macro FV2_VLINE
+    .a8
+    lda a:$2137                     ; SLHV: latch H/V
+    lda a:$213F                     ; reset the OPHCT/OPVCT read toggles
+    lda a:$213D                     ; V low 8
+.endmacro
+
+FV2_TM_PICTURE = $01                           ; TM: BG1 alone (the picture)
+
 FV2_ST_OFF     = 0                             ; no valid stream
 FV2_ST_IDLE    = 1                             ; armed, nothing streaming
 FV2_ST_SEEK    = 2                             ; seek issued, DATA BUSY pending
@@ -163,7 +196,10 @@ FV2_D_SEQBAD   = 24                            ; sequence-word mismatches
 FV2_D_LATEFL   = 26                            ; flips off the console's clock
 FV2_D_RESYNC   = 28                            ; re-seeks after a check failed
 FV2_D_SEQGOT   = 30                            ; the last mismatched word read
-FV2_DIAG_BYTES = 32
+FV2_D_GUARD    = 32                            ; top-band steps the late-start
+                                               ;   guard skipped (rem-2 N2)
+FV2_D_GLINE    = 34                            ; ...the V counter of the last
+FV2_DIAG_BYTES = 36
 
 FV2_FC_W1      = 1                             ; failure codes: which transfer
 FV2_FC_W2      = 2
@@ -249,6 +285,13 @@ fv2_ph_len:   .word FV2_WB, FV2_WV, FV2_WT, FV2_WB      ; VRAM bytes
               .word FV2_WV, FV2_WT - FV2_PAL_BYTES
               .word FV2_S0, FV2_S1, FV2_S2, FV2_S3, FV2_S4, FV2_S5, FV2_S6
               .word FV2_WV, FV2_WT - FV2_PAL_BYTES
+; the first V line on which a TOP-band phase can no longer start (the flip
+; phases count the palette's bytes too: it follows in the same window). 0 for
+; the other windows: the guard reads this only for the top band.
+; (read as the low byte of each word: every value is < 112)
+fv2_ph_vlate: .word 0, 0, FV2_VLATE(FV2_WT), 0, 0, FV2_VLATE(FV2_WT)
+              .word 0, 0, FV2_VLATE(FV2_S2), 0, 0, FV2_VLATE(FV2_S5)
+              .word 0, 0, FV2_VLATE(FV2_WT)
 fv2_deadline: .word FV2_DL_BOTTOM, 0, FV2_DL_TOP        ; per window type
 fv2_fcode:    .word FV2_FC_W1, FV2_FC_W2, FV2_FC_W3     ; per window type
 
@@ -351,7 +394,12 @@ fv2_show:
 ; In: A16/I16, A = FV2_FC_*, Y = the DAS it left. Out: A16. Clobbers A.
 ; Counts it, records it (the status screen shows the code), and hands the
 ; stream to the next NMI to re-seek: the data port was not read where the
-; schedule needs it, so reading on would misalign every later window.
+; schedule needs it, so reading on would misalign every later window. What
+; the screen shows meanwhile: an exclusive-phase failure wrote only the
+; HIDDEN buffer, so the picture on screen stays whole and stays up; once the
+; shared pair has begun (the VBlank before the flip), the picture is already
+; HIDDEN (TM = 0, fail-closed — see fv2_window) and only a good flip shows
+; it again (rem-2 N1).
 fv2_fail:
     .a16
     .i16
@@ -395,7 +443,17 @@ fv2_window:
     cmp z:ES_FV2_WIN
     beq :+
     rts                             ; not this window's turn
-:   rep #$20
+:   .a8                             ; A = the window type
+    ; ---- the top band: too late to finish before the picture? (rem-2 N2) ---
+    cmp #2
+    bne @in_time
+    FV2_VLINE
+    cmp f:fv2_ph_vlate, x           ; (the word's low byte)
+    bcc @in_time
+    jmp fv2_guard_fail              ; skipped: nothing written; RESYNC (tail)
+@in_time:
+    .a8
+    rep #$20
     .a16
     ; ---- the destination: region base + this phase's offset -----------------
     lda f:fv2_ph_z, x
@@ -408,6 +466,18 @@ fv2_window:
     plx
     bra @based
 @shared:
+    .a16
+    ; FAIL CLOSED (rem-2 N1): the shared region is drawn by the picture on
+    ; screen too, so from the first shared byte until the flip the screen
+    ; shows the backdrop (TM = 0, CGRAM word 0 = black). The shared pair
+    ; runs in the VBlank and the top band, where no picture line is drawn,
+    ; so a flip on time shows nothing of this; a flip that never comes
+    ; (a short transfer, the late guard, a lost window, a re-seek) leaves
+    ; the screen black instead of a picture with new tiles in its last rows.
+    sep #$20
+    .a8
+    stz a:$212C                     ; TM: nothing (the flip restores BG1)
+    rep #$20
     .a16
     lda #ES_V_FV2_CHR_Z
 @based:
@@ -469,12 +539,20 @@ fv2_window:
     rts
 
 ; --- fv2_flip: the palette, the sequence check, the flip, the clock -----------
-; In: A16/I16 (a tail of fv2_window, in the top band). Out: A8/I16.
+; In: A16/I16 (a tail of fv2_window, in the top band). Out: A8/I16. The
+; picture is hidden on entry (TM = 0 since the shared pair began); only a
+; flip whose palette moved whole, on time, with the right sequence word
+; shows it again.
 fv2_flip:
     .a16
     .i16
     sep #$20
     .a8
+    FV2_VLINE
+    cmp #FV2_VLATE_PAL              ; the palette DMA would reach the picture?
+    bcc :+
+    jmp fv2_guard_fail              ; skipped: CGRAM untouched, still hidden
+:   .a8
     ; ---- the sequence word: palette word 0, read by the CPU off the data
     ; port (the DMA then sends words 1-255, so CGRAM word 0 — the backdrop
     ; and every index-0 pixel — is never anything but black) ----------------
@@ -493,14 +571,33 @@ fv2_flip:
     .a16
     pla                             ; WIDTH-RISK: pulled A16 (the 2 B pushed)
     lda #FV2_FC_PAL
-    jsr fv2_fail                    ; no flip: the old picture stays up
-    sep #$20
+    jsr fv2_fail                    ; no flip; the picture stays hidden (the
+    sep #$20                        ;   shared region and CGRAM are mixed)
     .a8
     rts
 @pal_ok:
     .a8
+    FV2_VLINE
+    cmp #FV2_VLATE_SHOW             ; the show itself past the deadline?
     rep #$20
     .a16
+    bcc :+
+    pla                             ; WIDTH-RISK: pulled A16 (the 2 B pushed)
+    jmp fv2_guard_fail              ; no flip; still hidden (tail)
+:   .a16                            ; (reached by bcc, A16)
+    ; ---- the sequence check, BEFORE the show: a mismatch flips but keeps
+    ; the picture hidden (stale or underrun data from the cart) -------------
+    lda z:ES_FV2_FLAGS
+    and #.loword(~FV2_F_SEQBAD)
+    sta z:ES_FV2_FLAGS
+    lda z:ES_FV2_FRAME
+    and #FV2_SEQ_MASK
+    cmp 1, s
+    beq :+
+    lda z:ES_FV2_FLAGS
+    ora #FV2_F_SEQBAD
+    sta z:ES_FV2_FLAGS
+:   .a16                            ; (reached by beq, A16)
     ; ---- the flip ------------------------------------------------------------
     lda z:ES_FV2_FRONT
     eor #2
@@ -509,28 +606,27 @@ fv2_flip:
     sep #$20
     .a8
     jsr fv2_show                    ; before the picture's first line
+    lda z:ES_FV2_FLAGS
+    and #FV2_F_SEQBAD
+    bne :+
+    lda #FV2_TM_PICTURE
+    sta a:$212C                     ; TM: the picture again (fail-closed end)
+:   .a8                             ; (reached by bne, A8)
     rep #$20
     .a16
     jsr fv2_vcount_a16              ; the top band's deadline is met HERE: the
     jsr fv2_note_end                ;   picture registers are set. What follows
                                     ;   is bookkeeping (CPU only, no PPU/DMA),
                                     ;   free to run into the picture's lines
-    ; ---- the sequence check ----------------------------------------------------
+    ; ---- the sequence mismatch's bookkeeping ---------------------------------
     lda z:ES_FV2_FLAGS
-    and #.loword(~FV2_F_SEQBAD)
-    sta z:ES_FV2_FLAGS
-    lda z:ES_FV2_FRAME
-    and #FV2_SEQ_MASK
-    cmp 1, s
+    and #FV2_F_SEQBAD
     beq @seq_ok
     lda 1, s
     sta f:ES_FV2_DIAG_LONG + FV2_D_SEQGOT
     lda f:ES_FV2_DIAG_LONG + FV2_D_SEQBAD
     inc a
     sta f:ES_FV2_DIAG_LONG + FV2_D_SEQBAD
-    lda z:ES_FV2_FLAGS
-    ora #FV2_F_SEQBAD
-    sta z:ES_FV2_FLAGS
 @seq_ok:
     .a16
     pla                             ; WIDTH-RISK: pulled A16 (the 2 B pushed)
@@ -619,6 +715,30 @@ fv2_vcount_a16:
     sep #$20
     .a8
     jmp fv2_vcount
+
+; --- fv2_guard_fail: a top-band step was too late to start (rem-2 N2) --------
+; In: A8 or A16 (either: it sets its own), I16. Out: A8/I16 — a tail for
+; fv2_window and fv2_flip. Counts it (GUARD, the line it was caught on, and
+; LATE: the status screen's OVERRUN) and hands the stream to the NMI to
+; re-seek; the caller writes nothing more. Clobbers A, X.
+fv2_guard_fail:
+    .i16
+    sep #$20
+    .a8
+    jsr fv2_vcount                  ; A16 = V (just after the check)
+    .a16
+    sta f:ES_FV2_DIAG_LONG + FV2_D_GLINE
+    lda f:ES_FV2_DIAG_LONG + FV2_D_GUARD
+    inc a
+    sta f:ES_FV2_DIAG_LONG + FV2_D_GUARD
+    lda f:ES_FV2_DIAG_LONG + FV2_D_LATE
+    inc a
+    sta f:ES_FV2_DIAG_LONG + FV2_D_LATE
+    lda #FV2_ST_RESYNC
+    sta z:ES_FV2_STATE
+    sep #$20
+    .a8
+    rts
 
 ; --- fv2_note_end: record a window's end line (A16 in), count an overrun -----
 ; In: A16/I16, A = the V counter, ES_FV2_WIN = the window type. Out: A16.
@@ -1098,7 +1218,7 @@ mfv2_arm:
     ; ---- the display shape ---------------------------------------------------
     lda #$03
     sta a:$2105                     ; BGMODE 3: BG1 8bpp
-    lda #$01
+    lda #FV2_TM_PICTURE
     sta a:$212C                     ; TM: BG1 alone
     stz a:$210D                     ; BG1HOFS = 0
     stz a:$210D
@@ -1271,10 +1391,17 @@ mfv2_stop:
 ; CONTRACT mfv2_at_boundary
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
-;   out:      Z set: yes — the stream is not running, or the next window is
-;             the first of a video frame (nothing of the hidden frame is in
-;             the shared region yet)
-;   clobbers: A, N, Z, C
+;   out:      Z set: yes — the stream is not running, or nothing of the
+;             hidden frame is in the SHARED region yet (the next window is
+;             the first of a video frame, or the window that ran last wrote
+;             only the hidden buffer's exclusive region). A restart there
+;             leaves the picture on screen whole: the new stream's first
+;             windows write the hidden buffer only.
+;             (rem-2: "the next window is the first of a video frame" alone
+;             was only ever seen by a main thread the top-band IRQ had held
+;             up until after the flip; with the NMI's tail reclaimed the main
+;             thread resumes before line 1, where phase 0 is never pending.)
+;   clobbers: A, X, N, Z, C
 ;   tail:     rts
 mfv2_at_boundary:
     .a16
@@ -1285,6 +1412,12 @@ mfv2_at_boundary:
     bne @yes
     lda z:ES_FV2_PHASE
     cmp f:ES_FV2_CTL_LONG + FV2_C_PH0
+    beq @at_first                   ; Z set: a video frame's first window
+    asl a
+    tax
+    lda f:fv2_ph_z - 2, x           ; the window that ran last: Z set when it
+@at_first:                          ;   was exclusive
+    .a16
     rts
 @yes:
     .a16

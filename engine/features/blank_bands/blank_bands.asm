@@ -7,8 +7,8 @@
 ; bb_table WRAM claim:
 ;
 ;   [top    ][ptr -> bb_blank            ]   lines 0 .. top-1      forced blank
-;   [n1     ][ptr -> SM_INIDISP_PAIR     ]   the picture, first half
-;   [n2     ][ptr -> SM_INIDISP_PAIR     ]   the picture, second half
+;   [n1     ][ptr -> SM_INIDISP_PAIR     ]   the picture, first half ([v, v])
+;   [n2     ][ptr -> SM_INIDISP_PAIR     ]   the picture, second half ([v, v])
 ;   [127    ][ptr -> bb_blank            ]   the rest of the frame forced blank
 ;   [0]                                      never reached inside a frame
 ;
@@ -24,16 +24,17 @@
 ; are not affected; the shape costs them nothing. msu1_fmv2 still checks
 ; every band transfer's DAS afterwards (belt and braces, docs/105 §9).
 ;
-; THE TWO BYTES. Band entries point at bb_blank: two equal bytes, as the
-; erratum asks. Picture entries point at SM_INIDISP_PAIR = ES_SM_NMI + 0,
-; the byte BEFORE scene_mgr's INIDISP shadow: $21FF takes scene_mgr's
-; nmi_ready flag (0 or 1, discarded), INIDISP takes the shadow. These two
-; are not equal, so the early-read glitch (INIDISP latching the previous
-; bus byte for "about one pixel") can apply on the band -> picture edge at
-; lines 40 and 112. HDMA runs in HBlank (H ~ 1104 master clocks, after the
-; 256 visible dots), so that pixel is not a drawn one; and a copy of the
-; shadow beside an equal byte would be a second brightness holder, which is
-; exactly what the gate exists not to be. Stated, not hidden (docs/105 §9).
+; THE TWO BYTES, EQUAL IN EVERY ENTRY (rem-2, the F1 residual). Band entries
+; point at bb_blank: two equal ROM bytes. Picture entries point at
+; SM_INIDISP_PAIR = ES_SM_GATE_PAIR, two DP bytes scene_mgr writes [v, v] in
+; the same breath as its commit of v to INIDISP (sm_nmi_core; the allocator
+; places the pair only when a composition gates INIDISP). Equal bytes are
+; the workaround's own countermeasure for a second, PPU-side glitch on every
+; console revision: the PPU "erroneously latches the data-bus too early
+; during a write to INIDISP" (undisbeliever's INIDISP page), so the byte the
+; $21FF write left on the bus is what INIDISP holds for about a dot. With
+; [v, v] that byte IS v. (Until rem-2 the pair was (nmi_ready, shadow),
+; which let INIDISP read $00/$01 for that dot at lines 40 and 112.)
 ;
 ; BAND VALUE $8F, not $80 (audit-1 F12). The Errata: brightness change is
 ; "not instant ... on a 1-chip SNES it may be a gradual fade that takes 72
@@ -47,15 +48,15 @@
 ; value for the entry's count — so the gate costs four two-byte transfers a
 ; frame. The picture is two entries because one entry counts at most 127
 ; lines. The data bank (DASB) is $00 for both pointers: bb_blank is a ROM
-; word in bank $00 and the shadow is direct page (DP = $0000 template-wide).
+; word in bank $00 and the pair is direct page (DP = $0000 template-wide).
 ;
-; WHY THE SHADOW AND NOT A COPY. scene_mgr owns brightness (sm_display); the
-; NMI commits its shadow to INIDISP and the fade ramps that shadow. Pointing
-; the picture band at the shadow itself means every shown line carries the
-; owner's live value on the frame it is written — a fade through the gate
-; looks exactly like a fade without it — and this feature never holds a
-; brightness of its own. The allocator admits the claim only because the
-; owner consents to it (feature.toml).
+; WHY THE OWNER'S PAIR AND NOT A COPY OF OUR OWN. scene_mgr owns brightness
+; (sm_display); the NMI commits its shadow to INIDISP and the fade ramps
+; that shadow. The pair is written BY THE OWNER at the commit, so every
+; shown line carries exactly the value committed to INIDISP that VBlank — a
+; fade through the gate looks exactly like a fade without it — and this
+; feature never holds or writes a brightness of its own. The allocator
+; admits the claim only because the owner consents to it (feature.toml).
 
 BB_FORCED_BLANK = $8F                  ; forced blank, brightness 15 (F12)
 BB_ENTRY_MAX    = 127                  ; a non-repeat entry's largest count
@@ -64,8 +65,11 @@ BB_ENTRY_MAX    = 127                  ; a non-repeat entry's largest count
 ; indirect, transfer pattern 1
 .assert ES_H_BB_GATE_BBAD = $FF, error, "blank_bands: the gate must start at $21FF (S-CPU-A erratum)"
 .assert ES_H_BB_GATE_DMAP = $41, error, "blank_bands: the gate must be indirect, transfer pattern 1"
-; the pair the picture entries point at: [nmi_ready][INIDISP shadow]
-.assert SM_INIDISP_PAIR + 1 = SM_INIDISP_SHADOW, error, "blank_bands: the picture pointer must sit one byte before scene_mgr's shadow"
+; the pair the picture entries point at: scene_mgr's [v, v] (the allocator
+; places it whenever a gate like this one is composed)
+.ifndef SM_INIDISP_PAIR
+    .error "blank_bands: no ES_SM_GATE_PAIR - the allocator places it for an INIDISP gate (docs/105 §3)"
+.endif
 
 ; --- bb_arm: build the table and arm the gate channel -----------------------
 ; CONTRACT bb_arm
@@ -75,8 +79,10 @@ BB_ENTRY_MAX    = 127                  ; a non-repeat entry's largest count
 ;             (2..224-top). The bottom band is the rest of the frame
 ;   out:      bb_table built; the gate channel's scene_mgr shadow slot
 ;             programmed (DMAP, BBAD, A1T/A1B, DASB, and A2A/NLTR seeded to
-;             the table's start — the mil_band precedent: the NMI copies the
-;             whole slot to $43x0-$43xA); the channel's HDMAEN shadow bit set
+;             the table's start — the mil_band precedent, harmless when the
+;             NMI core re-arms only bytes 0-7 of each HDMA channel
+;             (ES_SM_HDMA_REARM_BYTES): HDMA's line-0 init reloads A2A and
+;             NLTR itself); the channel's HDMAEN shadow bit set
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  scene enter (forced blank, NMI masked), AFTER scene_mgr's
 ;             transition shadow clear
@@ -124,7 +130,7 @@ bb_arm:
     lda #SM_INIDISP_PAIR
     sta f:ES_BB_TABLE_LONG + 4
     sta f:ES_BB_TABLE_LONG + 7
-    ; ---- the channel's shadow slot (scene_mgr MVNs it to $43x0 each NMI) ----
+    ; ---- the channel's shadow slot (scene_mgr re-arms $43x0 from it, NMI) ----
     sep #$20
     .a8
     ldx #(ES_H_BB_GATE_CH * 16)
@@ -151,6 +157,6 @@ bb_arm:
     .a16
     rts
 
-.assert ^bb_blank = 0, error, "blank_bands: bb_blank must be in bank $00 (DASB is shared with the DP shadow)"
+.assert ^bb_blank = 0, error, "blank_bands: bb_blank must be in bank $00 (DASB is shared with the DP pair)"
 bb_blank:                               ; $21FF's byte, then INIDISP's: EQUAL
     .byte BB_FORCED_BLANK, BB_FORCED_BLANK

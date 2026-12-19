@@ -1659,6 +1659,11 @@ def _xfer_of(assigns) -> list[tuple]:
     return out
 
 
+# The synthesized DP pair an INIDISP gate's picture entries point at (see
+# allocate(), step 2): emitted as ES_SM_GATE_PAIR in the globals inc.
+SM_GATE_PAIR_CLAIM = "sm_gate_pair"
+
+
 def check_blank_bands(hdma: list[tuple], reg: list[tuple], feats,
                       scope: str, sub: Substrate) -> None:
     """docs/105 (audit-1 F4, F5): a `phase = "blank"` transfer is a GP-DMA
@@ -2376,6 +2381,21 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         gvblank += f.vblank_bytes_per_frame
         gxfers += f.vblank_transfers_per_frame
         g_init_zero += list(f.init_zero)
+    # docs/105 §3 (msu1_fmv2 rem-2, the F1 residual): an INIDISP GATE's
+    # picture entries write two bytes a line ($21FF, then INIDISP — the
+    # S-CPU-A workaround) and the workaround asks for BOTH BYTES EQUAL, or the
+    # PPU's early read of INIDISP latches the first one for about a dot. So a
+    # composition that gates INIDISP anywhere gets one program-wide DP pair
+    # the owner (scene_mgr) writes [v, v] at the instant it commits INIDISP;
+    # the gate points its picture entries at it. Synthesized here, not
+    # declared in scene_mgr's feature.toml, so every ROM without a gate keeps
+    # its DP layout byte-for-byte.
+    if any(c.gate_of and "INIDISP" in c.registers
+           for f in [*global_feats, *(f for fs in scene_feats.values()
+                                      for f in fs)]
+           for c in f.hdma):
+        g_dp.append((BytesClaim(SM_GATE_PAIR_CLAIM, 2), "engine:scene_mgr"))
+        g_init_zero.append(SM_GATE_PAIR_CLAIM)     # sm_init zeroes it
     wram_usable = sub.wram_bytes - sub.wram_reserved_low
     globals_map += place_vram(g_vram, sub, GLOBAL, vram_g)
     globals_map += place_bytes("dp", g_dp, GLOBAL, dp_g, sub.dp_bytes)
@@ -3272,6 +3292,13 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         if sm.channels or sm.dma_inits:
             lines += _channel_lines(sm.channels, sm.dma_inits,
                                     alloc.substrate.msu1_data_port)
+        if any(c.phase == "blank" for c in sm.channels):
+            # the rate check_blank_bands budgeted this scene's band windows
+            # at, for a runtime late-start guard to reckon in (docs/105 §4)
+            rate = sub.raw["frame"]["ntsc"]["band_bytes_per_line"]
+            lines += ["; ---- the band rate (substrate frame.ntsc."
+                      "band_bytes_per_line) ----",
+                      f"ES_BAND_BYTES_PER_LINE = {rate}", ""]
         lines += _screen_blend_lines(sid, sm.screen_blend)
         lines += _video_offset_lines(sid, sm.video_offset)
         lines += _init_contract_lines(sm.init_zero, sm.placements,
