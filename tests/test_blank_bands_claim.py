@@ -341,12 +341,13 @@ def test_no_gate_no_pair_no_rate(tmp_path):
 
 
 def test_a_gate_beside_a_shared_vblank_claim_is_refused(tmp_path):
-    """audit-3 R3: a vblank GP-DMA that is not own_channel puts scene_mgr
-    back on the whole-block re-arm, ~4 lines of NMI time ahead of the band
-    windows (the FMV film then stays black with any extra NMI work) and a
-    copy that rewrites the running gate if the NMI overruns line 0. With an
-    INIDISP gate in the composition that is a refusal — in ANY scope: the
-    re-arm is global — naming the claim, not a build warning."""
+    """audit-3 R3: a vblank GP-DMA that is not own_channel may time-share an
+    HDMA channel when the pool is full — the gate's among them — and then an
+    NMI that overruns line 0 starts the gate from the GP-DMA's registers.
+    (It also used to put scene_mgr on the whole-block MVN re-arm; the engine
+    has one re-arm rule now.) With an INIDISP gate in the composition that
+    is a refusal — in ANY scope: channel assignment sees every scene —
+    naming the claim, not a build warning."""
     q = feature(tmp_path, "q", BAND_Q + BUDGET)
     oam = feature(tmp_path, "oam", '[[claims.hdma]]\nname = "oamq"\n'
                   'registers = ["OAMDATA"]\nphase = "vblank"\n')

@@ -188,9 +188,24 @@ gate's live indirect address: the gate wrote INIDISP from the wrong bytes,
 lit a band, the band's VRAM writes were dropped and the picture tore (448-
 576 B of extra NMI work). The re-arm now writes configuration only (bytes
 0-4 and 7 of each channel in the span): before line 0 that is everything
-init needs, after it nothing running is touched. The full MVN copy (128 B,
-used by compositions with no `own_channel` claim) still writes everything;
-no gated composition can reach it (the refusal above).
+init needs, after it nothing running is touched. That rule then broke the
+seam-IRQ pairs (audit-4 N1/N2), whose mid-frame GP-DMA needs DAS back every
+frame, and the full MVN copy that compositions with no `own_channel` claim
+still used rewrote A2A/NLTR mid-frame (audit-4 N3). **The engine now has one
+re-arm rule for every composition** (docs/01 "The per-frame re-arm",
+scene_mgr.asm sm_nmi_core): configuration always, DAS too unless the
+channel is indirect HDMA somewhere (the gate is: its DAS is spared), A2A and
+NLTR never, and only channels with an active claim. The gate refusal above
+stays for a different reason: a non-own vblank claim can still time-share
+an HDMA channel when the pool is full.
+
+**A channel enabled on an overrunning NMI** (audit-4 N6). HDMAEN is written
+at the end of the re-arm. A bit GAINED there on an NMI that ended past line
+0 — a scene's first armed frame — starts that channel mid-frame from
+whatever A2A/NLTR it last held (fullsnes "Starting HDMA midframe"): one
+frame from stale state, then line 0's init owns it. The film only gains its
+bits on a scene's first armed frame; whether that frame can overrun line 0
+is not measured (the sweeps run on a playing film).
 
 **When the VBlank window misses VBlank** (audit-3). Extra NMI work AHEAD of
 the film's hook pushes W2 toward line 0. Line 0's first HBlank opens the
@@ -230,13 +245,16 @@ tears`, 0-1,216 B): up to **576 B** (+ the probe's ~390 mc of setup, 4,996
 mc ≈ 3.7 lines; the NMI then ends on line 1) every frame plays and every
 picture is exact; from **592 B** W2 misses VBlank, every frame fails (FAILS
 on the status screen) and the screen holds the last whole picture or black
-until the work stops — never a torn or mixed picture at any load. An OAM
-DMA of 544 B fits, with ~3 lines of the NMI after W2 to spare (the hook's
-own work and the re-arm). The film declares that measurement to the
-allocator (`vblank_cpu_mc = 1664` in its `[claims.dma]`): the VBlank
-budget charges a feature's NMI CPU time beside its DMA bytes, so the most
-VBlank DMA the allocator admits beside the film (496 B in one more queued
-transfer) fits inside the measured slack. Work AFTER the NMI instead holds
+until the work stops — never a torn or mixed picture at any load. A
+544-B OAM DMA is NOT admitted beside the film (audit-4 N5: this read
+"fits"; with a second transfer's arm cost it is over the budget). The film
+declares the measurement to the allocator (`vblank_cpu_mc` in its
+`[claims.dma]`): the VBlank budget charges a feature's NMI CPU time beside
+its DMA bytes, and scene_mgr's own core + re-arm time separately (107 B for
+this ROM), so the film's figure is the rest of the measured NMI CPU (804 mc)
+plus one scanline of margin — 2,168 mc. The most VBlank DMA the allocator
+admits beside the film is then 326 B in one more queued transfer (3,632 mc
+with its arm cost), a whole line inside the measured 4,996 mc. Work AFTER the NMI instead holds
 the top IRQ off — the late start the guard below catches (the same test's
 tail phase).
 

@@ -140,16 +140,14 @@ bb_arm:
     sta f:ES_SM_HDMA_LONG + 1, x        ; BBAD $FF: $21FF, then INIDISP
     lda #<ES_BB_TABLE
     sta f:ES_SM_HDMA_LONG + 2, x        ; A1T low
-    sta f:ES_SM_HDMA_LONG + 8, x        ; A2A low = A1T (mil_band's seed)
     lda #>ES_BB_TABLE
     sta f:ES_SM_HDMA_LONG + 3, x        ; A1T high
-    sta f:ES_SM_HDMA_LONG + 9, x        ; A2A high
     lda #ES_BB_TABLE_BANK
     sta f:ES_SM_HDMA_LONG + 4, x        ; A1B: the table's WRAM bank
     lda #^bb_blank
     sta f:ES_SM_HDMA_LONG + 7, x        ; DASB: the pointers' data bank
-    lda #1
-    sta f:ES_SM_HDMA_LONG + 10, x       ; NLTR: one line, then entry 0 loads
+    ; (no A2A/NLTR seed: scene_mgr's re-arm never writes $43x8-$43xA —
+    ; line 0's init loads them from the table; see sm_nmi_core)
     lda z:ES_SM_NMI + 2
     ora #(1 << ES_H_BB_GATE_CH)
     sta z:ES_SM_NMI + 2                 ; HDMAEN shadow: the NMI enables it

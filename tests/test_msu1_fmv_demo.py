@@ -34,6 +34,7 @@ import json
 import os
 import shutil
 import subprocess
+import re
 import sys
 from pathlib import Path
 
@@ -751,15 +752,20 @@ def test_extra_nmi_work_across_line_0_never_tears(pack, tmp_path):
     fv = schemas.load_feature(
         SUPERFORGE / "engine/features/msu1_fmv2/feature.toml", sub)
     cpu_b = -(-fv.vblank_cpu_mc // sub.dma_mc_per_byte)
+    # scene_mgr's own NMI time, as the allocator charged it for this ROM
+    rep = (BUILD / "mfd" / "allocation_report.txt").read_text()
+    sm_b = max(int(x) for x in re.findall(r"\+ (\d+) scene_mgr/", rep))
     admit = sub.vblank_budget - fv.vblank_bytes_per_frame - cpu_b \
-        - sub.vblank_arm_cost
+        - sm_b - sub.vblank_arm_cost
     assert admit > 0, "the film alone must fit its budget"
     admit_mc = admit * sub.dma_mc_per_byte + sub.vblank_arm_cost * \
         sub.dma_mc_per_byte
     played_mc = clean * sub.dma_mc_per_byte + 388
-    assert admit_mc <= played_mc + 32 * sub.dma_mc_per_byte, \
-        f"the allocator admits {admit} B more VBlank DMA ({admit_mc} mc) " \
-        f"but the film played only up to {clean} B ({played_mc} mc): {table}"
+    # a whole scanline of margin (audit-4 N4: it was 100 mc)
+    assert admit_mc + 1364 <= played_mc, \
+        f"the allocator admits {admit} B more VBlank DMA ({admit_mc} mc), " \
+        f"less than a line inside the measured clean {clean} B " \
+        f"({played_mc} mc): {table}"
     # and work AFTER the NMI (the probe's tail: a CPU delay once the game's
     # NMI has returned) holds the top band's IRQ off instead — the late
     # start the guard exists for. Never a mixed picture there either.

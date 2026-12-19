@@ -2336,16 +2336,15 @@ def _gate_needs_short_rearm(global_channels, scenes) -> None:
     """docs/105 §4 (msu1_fmv2 audit-3 R3): an INIDISP GATE (blank_bands)
     composed with a vblank GP-DMA claim that is NOT own_channel is refused.
 
-    Such a claim may time-share an HDMA channel, so scene_mgr falls back to
-    re-arming the whole 128-byte register block every NMI (`_rearm_lines`
-    emits nothing). That copy costs ~4 lines of NMI time on top of the
-    composition's VBlank work, and it rewrites HDMA's working state if the
-    NMI runs past line 0 (the short path no longer does). Measured on the
-    FMV film (audit-3): the band windows start too late, the guard skips
-    every flip and the film stays black — fail-closed, but never playing.
-    A gate is the one HDMA consumer whose every line matters (a lost band
-    loses that band's DMA), so the composition must say `own_channel` on
-    every vblank claim instead of shipping that."""
+    Such a claim may time-share an HDMA channel — the allocator's fallback
+    when the pool is full — and the gate's is one: the GP-DMA overwrites the
+    gate's configuration every frame until scene_mgr's re-arm puts it back,
+    so an NMI that runs past line 0 starts the gate from the GP-DMA's
+    registers (a lost band loses that band's DMA). A gate is the one HDMA
+    consumer whose every line matters, so the composition must say
+    `own_channel` on every vblank claim instead. (Until the engine's re-arm
+    rule this refusal also kept gated compositions off the 128-B MVN re-arm,
+    whose ~4 lines of NMI time made the film stay black — audit-3.)"""
     chans = [*global_channels, *(c for sm in scenes.values()
                                  for c in sm.channels)]
     gates = [c for c in chans if c.gate_of and "INIDISP" in c.registers]
@@ -2356,11 +2355,12 @@ def _gate_needs_short_rearm(global_channels, scenes) -> None:
                 f"{c.name} ({c.consumer})" for c in gates})) + ") is composed "
             "with vblank GP-DMA claims that are not own_channel: " + ", ".join(
                 sorted({f"{c.name} ({c.consumer}, scope {c.scope})"
-                        for c in shared})) + ". scene_mgr would re-arm all "
-            "128 B of HDMA registers every NMI, which delays the band windows "
-            "past their start lines (the gated scene shows nothing) and "
-            "rewrites the running gate if the NMI overruns line 0. Declare "
-            "`own_channel = true` on each (docs/105 §4)")
+                        for c in shared})) + ". One may time-share an HDMA "
+            "channel when the pool is full; on the gate's channel its GP-DMA "
+            "overwrites the gate's configuration until the re-arm restores it, "
+            "and an NMI that overruns line 0 starts the gate from the "
+            "GP-DMA's registers. Declare `own_channel = true` on each "
+            "(docs/105 §4)")
 
 
 def _vblank_cpu_bytes(sm, sub) -> int:
