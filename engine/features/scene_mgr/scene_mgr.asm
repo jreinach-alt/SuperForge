@@ -511,23 +511,60 @@ sm_nmi_core:
     ; EVERY vblank GP-DMA of this composition owns a channel no HDMA uses
     ; (`own_channel`), so nothing time-shares an HDMA channel's registers:
     ; the copy only carries the shadow (what features changed) to the HDMA
-    ; channels, and only bytes 0..7 of each (DMAP, BBAD, A1T, A1B, DAS,
-    ; DASB). Bytes 8..10 (A2A, NLTR) are HDMA's own working registers,
-    ; reloaded from these at line 0 (fullsnes "HDMA ... init"). Unrolled
-    ; word copies: ~84 master clocks a word against ~54 a byte for the MVN,
-    ; ~2,100 master clocks (1.6 lines) less before line 0 on a 4-channel
-    ; scene (docs/gsu.md §8.3).
-    .assert ES_SM_HDMA_REARM_BYTES > 0 && ES_SM_HDMA_REARM_BYTES <= ES_SM_HDMA_SIZE && (ES_SM_HDMA_REARM_BYTES .mod 16) = 0, error, "re-arm span outside the HDMA shadow"
+    ; channels — and ONLY THEIR CONFIGURATION, never HDMA's working state.
+    ;
+    ; A channel's 11 registers are two kinds (fullsnes, "DMA and HDMA
+    ; Channel 0..7 Registers"):
+    ;   configuration  DMAP, BBAD, A1T, A1B (bytes 0-4) and DASB (byte 7):
+    ;                  written by software, read by HDMA at its line-0 init
+    ;                  (A1T) or on every transfer (the rest), never changed
+    ;                  by HDMA itself;
+    ;   working state  DAS (5-6: an indirect channel's CURRENT data address,
+    ;                  "automatically loaded from the Table"), A2A (8-9: the
+    ;                  current table address, reloaded from A1T) and NLTR
+    ;                  (10: the line counter, loaded from the table). HDMA's
+    ;                  line-0 init loads all three, then advances them line
+    ;                  by line; a direct channel never reads DAS at all.
+    ; So BEFORE line 0 a working-state write is dead (init overwrites it),
+    ; and AFTER line 0 it is corruption: it replaces the live pointer, table
+    ; address or line count of a channel that is already running this frame.
+    ; This NMI CAN run past line 0 — a composition's VBlank work is budgeted
+    ; in bytes, not ended by the hardware — and then an indirect channel's
+    ; DAS became the shadow's (zero, for every feature that leaves the
+    ; software-free field alone): an INIDISP gate then read its next bands
+    ; from DP $0000 and lit the display through a forced-blank band, and the
+    ; band's VRAM writes were dropped (docs/105 §4, audit-3 R1). Leaving the
+    ; working state alone is correct at every line this copy can land on:
+    ; before init it loses nothing, after init it leaves running channels
+    ; running. A configuration write after init is a no-op whenever the
+    ; shadow still equals what the registers hold — always, in an
+    ; own_channel composition, except on the one frame a feature changes
+    ; its configuration; that frame's change lands mid-picture if this NMI
+    ; overruns line 0, the same as any late VBlank write.
+    ;
+    ; Unrolled: per channel, three word copies (bytes 0-1, 2-3, 3-4; byte 3
+    ; is written twice with the same value) in A16, then DASB's single byte
+    ; in A8 — never a word store that touches byte 5, 6 or 8.
+    ; >>> sm_rearm_span (tests/test_hdma_rearm.py assembles this block)
+    .assert ES_SM_HDMA_REARM_BYTES >= 0 && ES_SM_HDMA_REARM_BYTES <= ES_SM_HDMA_SIZE && (ES_SM_HDMA_REARM_BYTES .mod 16) = 0, error, "re-arm span outside the HDMA shadow"
+.if ES_SM_HDMA_REARM_BYTES > 0
     rep #$20
     .a16
     .repeat ES_SM_HDMA_REARM_BYTES / 16, SMC
-        .repeat 4, SMW
-            lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + SMW * 2
-            sta a:SM_REARM_REGS + SMC * 16 + SMW * 2
+        .repeat 3, SMW
+            lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + SMW * 2 - SMW / 2
+            sta a:SM_REARM_REGS + SMC * 16 + SMW * 2 - SMW / 2
         .endrepeat
     .endrepeat
     sep #$20
     .a8
+    .repeat ES_SM_HDMA_REARM_BYTES / 16, SMC
+        lda f:ES_SM_HDMA_LONG + SM_REARM_OFS + SMC * 16 + 7
+        sta a:SM_REARM_REGS + SMC * 16 + 7
+    .endrepeat
+.endif
+    ; (a span of 0: no scene has an HDMA channel — nothing to re-arm)
+    ; <<< sm_rearm_span
 .else
     rep #$30
     .a16

@@ -2259,14 +2259,31 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             for ch in range(c.channel, c.channel + need):
                 if ch >= sub.channel_count or not channel_free(
                         ch, c.band, c.phase, c.own_channel):
-                    holders = [n for b, p, n in occupancy.get(ch, [])
-                               if _phases_collide(p, c.phase)
-                               and (p != c.phase or _overlaps(c.band, b))]
+                    occ = occupancy.get(ch, [])
+                    hdma = [n for _, p, n in occ if p == "active"]
+                    if ch >= sub.channel_count:
+                        why = (f"the pool has only {sub.channel_count} "
+                               f"channels")
+                    elif c.own_channel and ch < own_floor:
+                        why = (f"ch{ch} is inside the NMI re-arm span "
+                               f"(channels 0-{own_floor - 1})")
+                    elif c.own_channel and hdma:
+                        # an own_channel claim refuses ANY channel an HDMA
+                        # claim uses, whatever its phase: name that holder
+                        # and its phase, not this claim's
+                        why = (f"{' and '.join(hdma)} hold it as an HDMA "
+                               f"channel (phase 'active'), and an own_channel "
+                               f"claim takes no HDMA channel")
+                    else:
+                        holders = [n for b, p, n in occ
+                                   if _phases_collide(p, c.phase)
+                                   and (p != c.phase or _overlaps(c.band, b))]
+                        why = (f"{' and '.join(holders) or 'the pool'} "
+                               f"already holds it in phase '{c.phase}'")
                     raise AllocationError(
                         f"HDMA channel contention in scene '{scope}', band "
                         f"{c.band[0]}-{c.band[1]}: {c.name} ({who}) pinned to ch{ch} "
-                        f"but {' and '.join(holders) or 'the pool'} already holds it "
-                        f"in phase '{c.phase}'")
+                        f"but {why}")
                 got.append(ch)
         else:
             for ch in range(sub.channel_count):
@@ -2315,10 +2332,16 @@ def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
                                               global_channels,
                                               own_floor=top + 1)
             except AllocationError as e:
+                pinned = [c.name for c, _ in scene_hdma[sid]
+                          if c.own_channel and c.channel is not None
+                          and c.channel <= top]
+                hint = (f". {', '.join(pinned)} is pinned inside it: pin it "
+                        f"above ch{top}, or leave the pin off so the "
+                        f"allocator places it there" if pinned else "")
                 raise AllocationError(
                     f"scene '{sid}': an own_channel claim must sit above the "
                     f"NMI re-arm span (channels 0-{top}, the last HDMA "
-                    f"channel of any scene) and cannot: {e}") from e
+                    f"channel of any scene) and cannot: {e}{hint}") from e
     for scope, cs in [("global", global_channels),
                       *((f"scene '{sid}'", sm.channels)
                         for sid, sm in scenes.items())]:
@@ -2328,8 +2351,13 @@ def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
                     f"{scope}: {c.name} ({c.consumer}) is own_channel on "
                     f"ch{c.channel}, inside the NMI re-arm span (channels "
                     f"0-{top}, the last HDMA channel of any scene): the "
-                    f"re-arm would zero its registers every frame. Pin it "
-                    f"above ch{top} or leave the pin off")
+                    f"re-arm would overwrite its registers every frame. "
+                    + (f"Pin it above ch{top} (a global claim is placed "
+                       f"before any scene's HDMA, so the allocator cannot "
+                       f"move it out of the span itself)"
+                       if scope == "global" else
+                       f"Pin it above ch{top}, or leave the pin off so the "
+                       f"allocator places it there"))
 
 
 # --------------------------------------------------------------------------
@@ -3000,11 +3028,14 @@ def _rearm_lines(alloc) -> list[str]:
         return []
     top = max((c.channel for c in chans if c.phase == "active"), default=-1)
     owned = sorted({c.channel for c in vblank})
+    # top = -1: no scene has an HDMA channel, so the span is EMPTY (0 bytes:
+    # scene_mgr copies nothing), not "channels 0 to -1"
+    span = f"channels 0-{top} (HDMA)" if top >= 0 else "no HDMA channel"
     return ["; ---- the NMI core's HDMA re-arm (every vblank GP-DMA owns its "
             "channel) ----",
             "ES_H_SM_REARM_CH = 0    ; the span's first channel",
             f"ES_SM_HDMA_REARM_BYTES = {16 * (top + 1)}"
-            f"    ; channels 0-{top} (HDMA); vblank GP-DMA on "
+            f"    ; {span}; vblank GP-DMA on "
             f"{', '.join(f'ch{c}' for c in owned)}",
             ""]
 
