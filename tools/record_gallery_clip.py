@@ -146,7 +146,8 @@ def densest_window(frames, length):
 
 
 def record_clip(rom, out_path, drive=None, captures=160, window=None,
-                window_start=None, settle_frames=60, hold2=None, runner=None):
+                window_start=None, settle_frames=60, hold2=None, runner=None,
+                raw_dir=None):
     """Record up to `captures` samples (EVERY frames apart) from `rom` into a gif.
 
     `drive(runner, i)` is called once per capture and must advance STEP
@@ -247,6 +248,14 @@ def record_clip(rom, out_path, drive=None, captures=160, window=None,
         print(f"  window: {window} of {captures} captures from {s} "
               f"({'pinned' if window_start is not None else 'densest'})")
 
+    if raw_dir is not None:
+        # The kept captures BEFORE the take-wide quantiser. Compare clips
+        # here, not in the gif: one changed frame changes the 128-colour
+        # palette of every frame (engine re-arm audit-1 paper cut).
+        raw = Path(raw_dir)
+        raw.mkdir(parents=True, exist_ok=True)
+        for i, f in enumerate(frames):
+            f.save(raw / f"{i:04d}.png")
     quantized = quantize_take(frames)
     out_path = Path(out_path)
     # NOTE: PIL merges identical consecutive frames into one stored frame

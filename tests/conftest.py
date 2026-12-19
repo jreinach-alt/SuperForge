@@ -1024,7 +1024,8 @@ def pytest_configure(config):
     """Give each xdist worker its own Mesen home.
 
     `mesen_runner._detect_home_dir` reads `SF_MESEN_HOME` ONCE at import and
-    otherwise uses the shared `/tmp/mesen_home`. The override mechanism
+    otherwise uses a per-process `/tmp/mesen_home_<pid>` (it was one shared
+    `/tmp/mesen_home` when this hook was written). The override mechanism
     already existed; nothing SET it per worker — so `pytest -n 3` would have
     put three concurrent emulators in one home directory, sharing:
 
@@ -1039,8 +1040,7 @@ def pytest_configure(config):
     Set before any test module imports mesen_runner (`pytest_configure` runs
     ahead of collection), and only when the caller has not chosen a home
     themselves. Single-threaded runs are untouched — `PYTEST_XDIST_WORKER` is
-    absent, so the shared default stands and nothing about the default path
-    changes.
+    absent, so the per-process default stands.
     """
     # The schedule file holds ONE run. The controller (`pytest_configure` runs
     # there before any worker is spawned, and is the only configure a serial

@@ -2078,3 +2078,50 @@ not. A probe whose SUBJECT is time-sharing now pins it.
 **The pyyaml-dependent batch_union cases fail in this venv — clunky, LOW.**
 Four cases need pyyaml, which the venv lacks; they read as failures, not
 skips, in every full-suite run.
+
+## Engine HDMA re-arm audit-1 (2026-12-19) — remediation
+
+**A lag frame broke the seam IRQ rails — surprise, MEDIUM (audit-1 N1).**
+The new re-arm rule skipped the whole re-arm on an NMI that found the frame
+unarmed. The two seam rails pre-arm a GP-DMA pair that their line-112 IRQ
+fires every frame, so after one skipped NMI the pair ran with DAS = 0
+(65,536 B): the IRQ's DMA ran to line ~170, the counters stalled for three
+frames, the picture tore. scene_mgr now re-arms the pre-armed channels
+(`ES_SM_PREARM_MASK`, emitted by the allocator) on an unarmed NMI too;
+`tests/test_seam_lag_frame.py` forces the skipped NMI. Lesson: a per-frame
+rule's "nothing to do this frame" branch is a state too, and the rails that
+fire DMA outside VBlank are the ones that notice.
+
+**`make -n gates` is not a dry run — surprise, MEDIUM (audit-1 §7).** The
+gates recipe runs `$(MAKE)`, which -n still executes; the audit's own
+`make -n -B gates` rewrote build/gates_summary.txt in the middle of a real
+gates run. The Makefile now refuses `gates` under -n unless BUILD is set on
+the command line (tools/batch_union.py's sandboxed parse check does that and
+is unaffected).
+
+**Concurrent MesenRunner processes shared one home — clunky, MEDIUM.** Two
+gif recordings without `SF_MESEN_HOME` crashed each other on a shared
+Screenshots/ poll. The harness default is now a per-process
+`/tmp/mesen_home_<pid>`, removed at exit; `SF_MESEN_HOME=/tmp/mesen_home`
+restores the shared one.
+
+**Gif diffs are polluted by the take-wide palette — clunky, LOW.** One
+changed frame changes the 128-colour quantiser's palette for every frame, so
+an unchanged lobby showed as 576 px different. `record_pres_gif.py
+--raw-dir DIR` now writes the kept captures before quantising.
+
+**A write breakpoint on $420B did not fire — surprise, LOW.** Noted in
+`MesenRunner.breakpoints`; break on execution of the `sta $420B` sites
+instead (`tools/sm_nmi_cost.py --hook` does). Not yet explained.
+
+**Declaring hook time found one real overrun — clunky, MEDIUM (audit-1
+F4).** `tools/sm_nmi_cost.py --hook` measures each NMI hook's CPU with DMA
+time subtracted. Six features now declare `vblank_cpu_mc`. mill's hall hook
+(~46,700 mc of CPU, NMI ends on line 1) would take its scene to ~6,750 B of
+5,952, so it is not declared: the allocator would refuse the rail. It needs
+its row staging moved out of the NMI. Left for the owner.
+
+**A tick that writes HDMA table pointers must run inside VBlank — clunky,
+LOW (audit-1 F10).** racer's day-night step ran last in the tick and landed
+just before or just after line 0 depending on the build, so a keyframe step
+reached the screen one frame apart on two trees. It now runs first.

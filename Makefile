@@ -4,6 +4,22 @@
 
 PY      := python3
 BUILD   := build
+
+# `make -n gates` IS NOT A DRY RUN. The gates body is one shell line with
+# $(MAKE) inside it, and GNU make EXECUTES any recipe line naming $(MAKE) even
+# under -n, so `make -n gates` really clears build/gates_summary.txt and runs
+# every gate's sub-make (engine re-arm audit-1 paper cut). Refused unless BUILD
+# is overridden on the command line, which sends everything the recipe does
+# into a throwaway directory: tools/batch_union.py's parse check does exactly
+# that (make -f <copy> -n gates BUILD=<tmp>) and is unaffected.
+ifneq (,$(filter gates,$(MAKECMDGOALS)))
+ifneq (,$(findstring n,$(firstword -$(MAKEFLAGS))))
+ifneq (command line,$(origin BUILD))
+$(error make -n gates is not a dry run: the gates recipe runs $$(MAKE), which -n still executes. Pass BUILD=<scratch dir> to sandbox it, or run the gates for real)
+endif
+endif
+endif
+
 VROM    := vendor/rom
 CA65    := ca65 --cpu 65816
 LD65    := ld65

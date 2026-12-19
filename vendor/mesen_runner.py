@@ -1000,14 +1000,25 @@ def _detect_home_dir() -> str:
     ``/tmp/mesen_home`` cross-contaminated concurrent sessions: a
     ``take_screenshot`` new-file poll returning a sibling's frame, and a stale
     ``Saves/*.srm`` faking a "cold" boot. Set it per-worktree when booting
-    rails concurrently. Unset / empty -> the default paths below are UNCHANGED.
+    rails concurrently.
+
+    Unset / empty -> a PER-PROCESS home, ``<tmp>/mesen_home_<pid>``, removed
+    when the process exits (engine re-arm audit-1 paper cut). The default used
+    to be the one shared ``/tmp/mesen_home``, so two scripts that each forgot
+    the knob — two gif recordings, a probe beside a pytest run — shared a
+    Screenshots/ poll and a battery file. Nothing in the repo relies on a
+    ``.srm`` surviving from one process to the next (every SRAM test states
+    its cart, or crafts the file in-process); a caller that wants the old
+    shared home asks for it: ``SF_MESEN_HOME=/tmp/mesen_home``.
     """
     override = os.environ.get("SF_MESEN_HOME", "").strip()
     if override:
         return override
-    if platform.system() == "Windows":
-        return str(Path(tempfile.gettempdir()) / "mesen_home")
-    return "/tmp/mesen_home"
+    base = (tempfile.gettempdir() if platform.system() == "Windows"
+            else "/tmp")
+    home = os.path.join(base, f"mesen_home_{os.getpid()}")
+    atexit.register(shutil.rmtree, home, True)
+    return home
 
 
 _DEFAULT_CORE_PATH = _detect_core_path()
@@ -2343,6 +2354,12 @@ class MesenRunner:
 
         On exit the emulator is returned to free-running mode, so a test that
         raises mid-block cannot leave a shared runner parked at a break.
+
+        Observed, not yet explained (engine re-arm audit-1 paper cut): a WRITE
+        breakpoint on $420B (MDMAEN) did not fire, while one on $420C (HDMAEN)
+        does. To catch GP-DMA fires, break on EXECUTION of the `sta $420B`
+        instructions instead — tools/sm_nmi_cost.py's `_fire_sites` finds them
+        in the ROM image (every `8D 0B 42`).
         """
         self.set_breakpoints(specs)
         if hasattr(self._lib, "SetEmulationFlag"):

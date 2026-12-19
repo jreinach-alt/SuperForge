@@ -156,7 +156,7 @@ def _remember(rail, rom_name, rom_md5, gif_path, stored):
     return PROVENANCE
 
 
-def record(rail, out_dir, proof_dir):
+def record(rail, out_dir, proof_dir, raw_dir=None):
     mod = importlib.import_module(f"tools.gif_scenarios.{rail}")
     rom = ROOT / "build" / f"{mod.ROM}.sfc"
     if not rom.exists():
@@ -173,6 +173,8 @@ def record(rail, out_dir, proof_dir):
             kw["window_start"] = mod.WINDOW_START
     if getattr(mod, "HOLD2", None):
         kw["hold2"] = mod.HOLD2
+    if raw_dir:
+        kw["raw_dir"] = Path(raw_dir) / rail
     path, n, size = record_clip(str(rom), out, **kw)
     raw, stored, static = _stats(path)
     print(f"  {rail}: rom {rom.name} md5 {rom_md5}")
@@ -248,6 +250,10 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "docs" / "img"))
     ap.add_argument("--proofs", default=None)
+    ap.add_argument("--raw-dir", default=None,
+                    help="also write each kept capture as <dir>/<rail>/NNNN.png "
+                         "before quantising — compare clips there, not in the "
+                         "gif, whose take-wide palette shifts with any frame")
     ap.add_argument("--bless", metavar="REASON",
                     help="re-pin the named rails to today's ROM WITHOUT "
                          "re-recording, storing REASON. Only when the picture "
@@ -262,7 +268,7 @@ def main():
         for r in rails:
             bless(r, a.bless.strip())
         return
-    total = sum(record(r, a.out, a.proofs) for r in rails)
+    total = sum(record(r, a.out, a.proofs, a.raw_dir) for r in rails)
     if len(rails) > 1:
         print(f"\n{len(rails)} GIFs, {total / 1e6:.2f} MB total")
 
