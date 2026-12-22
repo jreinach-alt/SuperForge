@@ -120,6 +120,8 @@ CLAIM_CLASSES = [
     ("iram", "iram"), ("bwram", "bwram"),
     # SuperFX Game Pak RAM (docs/gsu.md) — program-wide, like sram.
     ("gsu_ram", "gsu_ram"),
+    # The MSU-1 chip's program-wide occupant (docs/104).
+    ("msu1", "msu1"),
 ]
 
 BEGIN = "<!-- BEGIN GENERATED: %s -->"
