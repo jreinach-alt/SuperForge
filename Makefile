@@ -47,6 +47,7 @@ LD65    := ld65
 	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
+	last_light last-light-content \
 	gsu_demo gsu_m7_demo gsu_copytest mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
@@ -914,6 +915,46 @@ msu1-fmv-content: $(BUILD)/msu1_fmv_demo.sfc $(BUILD)/msu1_demo.sfc \
 		$(BUILD)/heathaze.sfc $(BUILD)/railshooter.sfc $(BUILD)/aurora.sfc \
 		$(BUILD)/platformer_stream.sfc $(BUILD)/mill.sfc $(BUILD)/lakeside.sfc
 	$(PY) tools/gen_msu1_fmv_content.py --rom $(BUILD)/msu1_fmv_demo.sfc
+
+# ---- last_light: LAST LIGHT, a 70 s film for MSU-1 (docs/106) --------------
+# The player only: msu1_fmv2 in its letterbox, looping. The FILES BESIDE IT
+# (last_light.msu, last_light-1.pcm) are the film. They are large and never
+# committed: `make last-light-content` renders them (hours on a graphics
+# card, days without one; it carries on where it stopped).
+LL       := game/last_light
+LL_MAP   := $(BUILD)/ll
+LL_ASM   := $(LL)/main.asm $(wildcard $(LL)/scenes/*.asm) \
+            $(wildcard engine/features/*/*.asm)
+LL_INC   := -I $(LL_MAP) -I $(VROM) -I $(LL) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/msu1 -I engine/features/msu1_fmv2 \
+		-I engine/features/blank_bands -I engine/features/irq
+
+$(LL_MAP)/engine_state_globals.inc $(LL_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(LL)/game.toml \
+		$(LL)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(LL) --features-dir engine/features \
+		--out $(LL_MAP)
+
+$(BUILD)/last_light.sfc: $(LL_ASM) $(LL)/last_light.inc \
+		$(LL_MAP)/engine_state_globals.inc \
+		$(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(LL_MAP)/symbol_map.json $(LL_ASM)
+	$(CA65) $(LL_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/last_light.o $(LL)/main.asm
+	$(LD65) -C $(VROM)/lorom_512k.cfg -o $@ $(BUILD)/last_light.o
+	$(PY) tools/fix_checksum.py $@
+
+last_light: $(BUILD)/last_light.sfc
+
+# --- the CONTENT: render, score, encode (art/fgt/film/film_make.py says what
+# it needs: Blender, ffmpeg, numpy, Pillow, scipy).
+last-light-content: $(BUILD)/last_light.sfc
+	$(PY) art/fgt/film/film_make.py --rom $(BUILD)/last_light.sfc
 
 # --- the mtap probe: the input stack composed ALONE (tests/test_mtap.py) ---
 # A test fixture, not a rail (tests/fixtures/mtap_probe — no game/ dir, so the
@@ -3924,7 +3965,7 @@ gates: | $(BUILD)
 	run four_pads; \
 	run sa1_demo; run sa1_boost_demo; \
 	run msu1_demo; \
-	run msu1_fmv_demo; \
+	run msu1_fmv_demo; run last_light; \
 	run gsu_demo; run gsu_m7_demo; run gsu_copytest; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
@@ -3947,7 +3988,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo last_light \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4124,7 +4165,7 @@ test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
 	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
-	msu1_fmv_demo msu1-fmv-busysim \
+	msu1_fmv_demo msu1-fmv-busysim last_light \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
@@ -4378,7 +4419,7 @@ FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	camera_follow maze jumper patrol sprite_game four_pads gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
-	msu1_fmv_demo \
+	msu1_fmv_demo last_light \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
 	split_h_persp_demo shp-autodemo racer mode7_chamber railshooter rs-probe \

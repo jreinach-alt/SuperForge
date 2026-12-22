@@ -1240,6 +1240,9 @@ MAPS = {
     "build/mfd/symbol_map.json": (
         "msu1_fmv_demo",
         ["--game", "game/msu1_fmv_demo", "--features-dir", "engine/features"]),
+    "build/ll/symbol_map.json": (
+        "last_light",
+        ["--game", "game/last_light", "--features-dir", "engine/features"]),
     "build/st/symbol_map.json": (
         "stomper",
         ["--game", "game/stomper", "--features-dir", "engine/features"]),
@@ -1339,6 +1342,7 @@ _SUBDIR_MAP = {"aur": "build/aur/symbol_map.json",
                "fp": "build/fp/symbol_map.json",
                "msd": "build/msd/symbol_map.json",
                "mfd": "build/mfd/symbol_map.json",
+               "ll": "build/ll/symbol_map.json",
                "st": "build/st/symbol_map.json",
                "sr": "build/sr/symbol_map.json",
                "br": "build/br/symbol_map.json",

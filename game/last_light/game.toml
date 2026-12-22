@@ -1,0 +1,35 @@
+# last_light - LAST LIGHT, a 70 second film for a cartridge with MSU-1.
+#
+# The rail is the PLAYER: msu1_fmv2 (docs/105) in its letterbox, with the
+# soundtrack started on the first frame's flip. The film is two files beside
+# the ROM, last_light.msu and last_light-1.pcm; docs/106 says how to make or
+# get them. How it is drawn is art/fgt/film/.
+#
+# The film plays, holds its dark last frame for a second, and starts again.
+# START starts it again at once. SELECT, HELD, shows the player's own checks
+# and lets go of them on release. Nothing else is ever on the screen.
+#
+# TWO SCENES: `film`, and `notes`, a text screen with two uses: the checks
+# while SELECT is held, and, at boot without the chip or a usable .msu, a
+# plain sentence saying what to do. Each owns its whole display: the film's
+# picture needs all of CGRAM and most of VRAM.
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr",
+           "msu1"]
+
+[[scene]]
+id = "film"
+features = ["msu1_fmv2"]
+
+[[scene]]
+id = "notes"
+features = ["bg_text", "backdrop"]
+
+[[edge]]
+from = "film"
+to = "notes"
+style = "fade"
+
+[[edge]]
+from = "notes"
+to = "film"
+style = "fade"
