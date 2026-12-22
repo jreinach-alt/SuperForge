@@ -260,14 +260,14 @@ same kernel from slow ROM with its direct page block.
 
 ## 9. On a console
 
-- **It ran.** An earlier build of `sa1_demo` ran correctly to the eye on a
-  1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1. The HUD readings below
-  were not written down, so the questions they answer are still open. The
-  engine's per-frame HDMA code has changed since that build
-  ([`chips.md`](chips.md)).
+- **SA-1 "worked great" on a 1992 NTSC SNES with an FXPak Pro.** That is the
+  whole report. `sa1_demo`, `sa1_boost_demo` and its plain comparison build
+  were handed over together, and which of them ran was not recorded. Nor were
+  the HUD readings below, so the questions they answer are still open. All
+  three were earlier builds than today's ([`chips.md`](chips.md)).
 - **Use firmware v1.12.0 or later.** Its release notes list fixes to
   character-conversion type 1 and the maths unit, both of which this demo
-  uses. Earlier firmware has not been tried with this demo.
+  uses.
 - **Nothing waits forever.** Every hardware wait in `sa1` is bounded and
   reports into a diagnostic record in WRAM (`ES_SA1_DIAG`), which the demo
   shows on its HUD (rows 2-3, hex):

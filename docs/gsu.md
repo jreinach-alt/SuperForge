@@ -46,7 +46,7 @@ HUD then says `GSU STOPPED: GO TIMEOUT` and the self-check line shows
 the `init` job into `bra *` and measures the bound: 152 frames from power-on.
 
 **FXPak Pro.** `gsu_demo` ran on a 1992 NTSC SNES with firmware 1.11.2, and
-`gsu_m7_demo`'s scene ran there on sd2snes+ 3.0.1 ([`chips.md`](chips.md)).
+`gsu_m7_demo` ran there on sd2snes+ 3.0.1 ([`chips.md`](chips.md)).
 Other firmware has not been tried. The cart type is read from the header
 below.
 
@@ -695,8 +695,9 @@ not compute itself:
 
 ### 8.7 Hardware: what the console run showed, and what it did not
 
-The scene ran on a 1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1, as
-Test 1 of `gsu_copytest`: 600 pictures in ten seconds, no fault recorded. So
+The demo ran on a 1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1. Its
+scene also ran there as Test 1 of `gsu_copytest`: 600 pictures in ten seconds,
+no fault recorded. So
 the three items below worked on that console. They are still worth knowing on
 another one. The build before it hung on its first atlas copy, because that
 copy was a GP-DMA on channel 5 (docs/01, "Erratum: GP-DMA on channel 5").

@@ -73,6 +73,10 @@ channels = 1
 # a test. THE FIX, before anyone adds VBlank work here: move the row walker
 # out of the NMI into the tick -- stage the hall/lobby rows there into a
 # DOUBLE-BUFFERED stage, leaving the NMI the one 128 B DMA.
+# ONE VISIBLE TRACE (chips-fold audit): the hall's FIRST frame draws scrambled
+# rows, on every entry. It is the first step of the fade-in, no colour channel
+# above 2 of 31, so it is all but black. SUSPECTED cause, not traced: this same
+# overrun, the newly enabled channel starting mid-picture for one frame.
 [claims.dma]
 vblank_bytes_per_frame = 128
 vblank_transfers_per_frame = 1

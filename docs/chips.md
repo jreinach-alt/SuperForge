@@ -52,17 +52,17 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | ROM | firmware | result |
 |---|---|---|
 | `gsu_demo` | 1.11.2 | ran |
-| `gsu_m7_demo` | sd2snes+ 3.0.1 | its scene ran as Test 1 of `gsu_copytest`: 600 pictures, no fault recorded. An earlier build gave a black screen (below) |
+| `gsu_copytest` | sd2snes+ 3.0.1 | ran, and stopped at Test 5 as described below |
+| `gsu_m7_demo` | sd2snes+ 3.0.1 | ran. Its scene also ran as Test 1 of `gsu_copytest`: 600 pictures, no fault recorded. An earlier build gave a black screen (below) |
 | `msu1_fmv_demo` | 1.11.2 | played to the end at 30 fps; the ROM's own fault counters all read zero (two builds were run, today's among them; which one the counters came from was not recorded) |
-| `msu1_demo` | sd2snes+ 3.0.1 | ran |
-| `sa1_demo` | sd2snes+ 3.0.1 | ran; the readings on its self-check lines were not written down |
-| `sa1_boost_demo` | none | **not tried on a console** |
+| `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
+| SA-1 | not recorded | "worked great", after `sa1_demo`, `sa1_boost_demo` and its plain comparison build were handed over together. **Which of the three ran was not recorded**, nor were any on-screen readings |
 
 Two limits on that table:
 
 - **Which builds.** `gsu_demo`, `gsu_m7_demo`, `gsu_copytest` and
-  `msu1_fmv_demo` build today to the bytes that ran. `sa1_demo` and
-  `msu1_demo` ran as earlier builds: the engine's per-frame HDMA code has
+  `msu1_fmv_demo` build today to the bytes that ran. The SA-1 ROMs and
+  `msu1_demo` were earlier builds: the engine's per-frame HDMA code has
   changed since, and the current builds were checked in the emulator only.
 - **One console, one cart, no PAL run.** It says nothing about other machines.
 

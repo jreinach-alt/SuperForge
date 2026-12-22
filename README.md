@@ -303,12 +303,12 @@ does not opt in is an ordinary cart.
 These are technology demos, not finished games, and their speeds were measured
 in the emulator.
 
-**On real hardware:** the SuperFX, SA-1 and MSU-1 demos have run on a 1992 NTSC
-SNES with an FXPak Pro flash cart, except `sa1_boost_demo`, which has not been
-tried there. SuperFX and MSU-1 ran on firmware 1.11.2 and on sd2snes+ 3.0.1,
-and SA-1 on sd2snes+ 3.0.1. That is one console and one cart, and some of the
-builds were earlier than today's. [`docs/chips.md`](docs/chips.md) has the
-exact list, and says which chip to reach for.
+**On real hardware:** demos of all three chips have run on a 1992 NTSC SNES
+with an FXPak Pro flash cart. SuperFX and MSU-1 each ran on firmware 1.11.2 and
+on sd2snes+ 3.0.1. For SA-1, which of the two demos ran was not recorded. That
+is one console and one cart, and some of the builds were earlier than today's.
+[`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to
+reach for.
 
 That console also turned up a fault no emulator shows: a general-purpose DMA
 on channel 5 hangs it. The allocator now refuses one in every game, and
@@ -317,7 +317,7 @@ on channel 5 hangs it. The allocator now refuses one in every game, and
 ## Quick start
 
 ```bash
-bash tools/setup.sh     # ca65/ld65, libSDL2, MesenCore.so, Pillow, pytest
+bash tools/setup.sh     # ca65/ld65, libSDL2, MesenCore.so, Pillow, numpy, pytest, pyyaml
 make toy                # the allocator end to end + the toy ROM -> 32,768 B
 make microzero          # the smallest complete game             -> 524,288 B
 make mode7_flight       # the showcase game                      -> 524,288 B
@@ -328,6 +328,8 @@ make bare-check         # the landing gate: the whole block, in a clone of HEAD
 ```
 
 Everything runs from the repo root and nothing outside it is required.
+Run the tests on a machine that is not busy: a few of them compare host
+speeds or drive a debugger in real time, and can fail under heavy load.
 `make bare-check` is the landing gate — it clones HEAD into a scratch directory
 and runs the whole gate block there, so the build sees only committed content
 and none of your working tree's stale artifacts. What that does and does not

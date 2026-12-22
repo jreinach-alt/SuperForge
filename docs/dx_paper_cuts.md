@@ -2889,3 +2889,22 @@ channel 5").
 - **easy, LOW:** comparing every ROM's md5 with each lane's own build list
   settled the merge in one step: all 66 engine-lane ROMs and all three SuperFX
   ROMs matched, so no clip or pin had to move.
+- **surprise, HIGH:** a new Python dependency passes every gate on a machine
+  that already has it. `bare-check` clones the tree, not the Python, and the
+  suite could not even be collected without numpy. `make import-check` now
+  holds every import to the list `tools/setup.sh` installs from.
+- **surprise, MEDIUM:** `MesenRunner.take_screenshot` on a parked emulator can
+  return the previous frame on a loaded host: the stock core has no call that
+  waits for the decode thread. Use `Machine` when the picture is the assertion.
+  Only `test_platformer_stream` was moved; other `MesenRunner` picture tests
+  can still hit it.
+- **surprise, MEDIUM:** `gsu_copytest` under a plain `Machine` says STOPPED AT
+  TEST 1. The harness runs the ROM briefly before it parks it, which leaves a
+  record in battery RAM. Clear memory type 28 after the park, as the test's
+  `_boot` does.
+- **clunky, LOW:** comparing an old and a new tree through the emulator shares
+  `/tmp/mesen_home` on the old side, so save counters differ. Set
+  `SF_MESEN_HOME` for both.
+- **clunky, LOW:** capping the debugger's stray stops made a test red on a busy
+  machine and proved nothing. Require what must be there (one real store in
+  every frame), not how much noise there may be.

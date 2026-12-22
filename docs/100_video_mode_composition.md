@@ -1255,6 +1255,14 @@ ram is at `FLOOR+18` and the belt at `FLOOR+24`: the head hangs at screen
 SUBJECT'S VISIBILITY here, not decoration, and the generator says so where
 the constant is.
 
+**A known one-frame glitch.** The hall's first frame is drawn with scrambled
+rows each time you enter it, in `mill` and `mill_direct`. It is the first step
+of the fade-in, with no colour channel above 2 of 31, so it is all but black.
+The suspected cause, not traced, is the hall's known NMI overrun: the NMI ends
+on picture line 1, so the newly enabled HDMA channel starts mid-picture for one
+frame. The cure would be the one already noted in
+`engine/features/mil_opt/feature.toml`: move the row staging out of the NMI.
+
 ### 13.8 `mill_direct` — the same rail with BG1's pixels read as colour
 
 The rail ships **two ROMs**, and the difference between them is one boolean in
