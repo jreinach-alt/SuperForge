@@ -1,0 +1,10 @@
+# copytest_hud — the big font beside bg_text's own, so gsu_copytest can put
+# its label over the running demo (TEST 1) in the demo's HUD band.
+name = "copytest_hud"
+role = "game_logic"
+
+[[claims.vram]]
+name = "ct_big"
+kind = "chr"
+words = 0x760            # 59 glyphs x 4 tiles x 8 words
+at = 0x6000              # tile 512 from bg_text's BG3 character base

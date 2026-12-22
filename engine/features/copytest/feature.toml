@@ -1,0 +1,23 @@
+# copytest — the one-launch SuperFX copy test's own state (game/gsu_copytest).
+#
+# A PROBE, not a shipping feature (`role = "game_logic"`). Global: the words
+# its NMI needs in every mode, and the battery-backed RESULT, which the boot
+# reads first: a run that never came back is shown, never restarted.
+# Pinned above what the fly scene places, so the demo it runs as TEST 1 keeps
+# gsu_m7_demo's DP, WRAM and Game Pak RAM layout.
+name = "copytest"
+role = "game_logic"
+
+[[claims.dp]]
+name = "ct_dp"
+bytes = 32
+at = 0xC0
+
+# THE RESULT: 64 B at the end of the 32 KB. battery = true is why the header
+# says $15, the type the cart writes back to its .srm.
+[[claims.gsu_ram]]
+name = "ct_rec"
+kind = "data"
+bytes = 0x100
+at = 0x7F00
+battery = true

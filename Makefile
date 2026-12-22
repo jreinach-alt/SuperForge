@@ -47,7 +47,7 @@ LD65    := ld65
 	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
-	gsu_demo mtap-probe stomper scroll_run brawler \
+	gsu_demo gsu_m7_demo gsu_copytest mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
 	split_h_demo shd-autodemo shp-assets split_h_persp_demo shp-autodemo \
@@ -489,6 +489,71 @@ $(BUILD)/gsu_m7_demo.sfc: $(GM7_ASM) $(GM7)/gm7.inc \
 	$(PY) tools/fix_checksum.py $@
 
 gsu_m7_demo: $(BUILD)/gsu_m7_demo.sfc
+
+# ---- gsu_copytest: one launch, no buttons - which copy stops the console? ----
+# gsu_m7_demo's scene as TEST 1, then the copies between gsu_demo's (runs on
+# a 1992 NTSC SNES) and the old gobj_copy (stops it), one difference each.
+# The proof build (CT_PLANT) takes the part and the kind of fault from two
+# bytes of battery RAM, so one ROM proves every part (tests/test_gsu_copytest.py).
+CPT      := game/gsu_copytest
+CPT_MAP  := $(BUILD)/cpt
+CPT_GEN  := $(BUILD)/cpt/gen
+CPT_ASM  := $(CPT)/main.asm $(CPT)/copytest.asm $(GM7)/scenes/fly.asm \
+            $(wildcard engine/features/*/*.asm)
+
+$(CPT_MAP)/engine_state_globals.inc $(CPT_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(CPT)/game.toml \
+		$(CPT)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(CPT) --features-dir engine/features \
+		--out $(CPT_MAP)
+
+$(BUILD)/assets/copytest_font.bin: tools/gsu/copytest_font.py \
+		$(BUILD)/assets/font_2bpp.bin
+	$(PY) tools/gsu/copytest_font.py $(BUILD)/assets/font_2bpp.bin $@
+
+$(CPT_GEN)/copytest_params.bin $(CPT_GEN)/copytest_gold.inc: tools/gsu/copytest_ref.py \
+		tools/gsu/opoly_ref.py tools/gsu/poly_ref.py $(GM7_GEN)/gsu_opoly.inc \
+		$(wildcard $(GM7)/meshes/*.obj)
+	@mkdir -p $(CPT_GEN)
+	$(PY) tools/gsu/copytest_ref.py $(CPT_GEN) --opoly-inc $(GM7_GEN)/gsu_opoly.inc \
+		--meshes $(GM7)/meshes
+
+CPT_DEPS := $(CPT_ASM) $(GM7)/gm7.inc $(CPT_MAP)/engine_state_globals.inc \
+		$(CPT_GEN)/copytest_params.bin $(CPT_GEN)/copytest_gold.inc \
+		$(GM7_GEN)/gsu_opoly.bin $(GM7_GEN)/gsu_opoly.inc \
+		$(GM7_GEN)/gsu_opoly_pal.bin $(GM7_GEN)/gsu_opoly_tabs.inc \
+		$(GM7_GEN)/gm7_poses_ab.bin $(GM7_GEN)/gm7_poses_cd.bin \
+		$(BUILD)/assets/m7c_map.bin $(BUILD)/assets/m7c_pal.bin \
+		$(BUILD)/assets/font_2bpp.bin $(BUILD)/assets/copytest_font.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_gsu_512k.cfg
+
+# $(call cpt_rom,OUT,DEFINES)
+define cpt_rom
+	$(CA65) -I $(CPT_MAP) -I $(VROM) -I $(GM7) -I $(GM7_GEN) -I $(CPT_GEN) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/input2 -I engine/features/mtap \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/m7c_floor -I engine/features/mode7_persp \
+		-I engine/features/split_band -I engine/features/oam_sprites \
+		-I engine/features/gsu_obj -I engine/features/gsu_opoly \
+		-I engine/features/gsu -I $(CPT) $(2) \
+		--bin-include-dir $(BUILD)/assets --bin-include-dir $(GM7_GEN) \
+		--bin-include-dir $(CPT_GEN) \
+		-o $(basename $(1)).o $(CPT)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_512k.cfg -o $(1) $(basename $(1)).o
+	$(PY) tools/fix_checksum.py $(1)
+endef
+
+$(BUILD)/gsu_copytest.sfc: $(CPT_DEPS) | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(CPT_MAP)/symbol_map.json $(CPT_ASM)
+	$(call cpt_rom,$@,)
+
+$(BUILD)/gsu_copytest_plant.sfc: $(CPT_DEPS) | $(BUILD)
+	$(call cpt_rom,$@,-D CT_PLANT=1)
+
+gsu_copytest: $(BUILD)/gsu_copytest.sfc $(BUILD)/gsu_copytest_plant.sfc
 
 # ---- sprite_game: the OBJ-only catch game -
 # The oam_sprites ISOLATION rail: no BG feature, no text — two 8x8 sprites
@@ -3851,7 +3916,7 @@ gates: | $(BUILD)
 	run sa1_demo; run sa1_boost_demo; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
-	run gsu_demo; run gsu_m7_demo; \
+	run gsu_demo; run gsu_m7_demo; run gsu_copytest; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -3873,7 +3938,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4049,7 +4114,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4296,7 +4361,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads gsu_demo gsu_m7_demo msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
 	msu1_fmv_demo \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

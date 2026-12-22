@@ -182,7 +182,7 @@ python3 -m pytest tests/ -q -n 3 --dist loadfile   # parallel, pytest-xdist  (me
                              #        camera_follow \
                              #        maze jumper patrol sprite_game four_pads \
                              #        fp-labels sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo \
-                             #        msu1_demo stomper \
+                             #        gsu_copytest msu1_demo stomper \
                              #        msu1_fmv_demo \
                              #        scroll_run brawler \
                              #        split_h_matrix_demo \

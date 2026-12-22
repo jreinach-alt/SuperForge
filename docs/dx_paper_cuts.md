@@ -2699,3 +2699,159 @@ This is the known Mesen stop hazard.
 grep — clunky, LOW.** `sit-origin sit-mistime:` does not match
 `^sit-origin:`. A rails script should run `make <t>` and read the exit code
 instead of pre-checking.
+
+## gsu_fxdiag: a multi-stage SuperFX cart diagnostic, not kept (2026-12-20)
+
+`gsu_fxdiag` ran ten stages of rising risk on the cart and logged each one to
+battery RAM. Two of its stages fired the GP-DMA on channel 5 that hangs the
+console it was written for (docs/01 "Erratum"), so it could never finish
+there. It found the stage; `gsu_copytest` then found the cause, and only
+`gsu_copytest` is in the tree. What building it taught is kept here.
+
+**Mesen keeps a battery cart's `.srm` per process and per ROM file name —
+surprise, MEDIUM.** The `.srm` sits in the runner's per-process home
+(`Saves/<rom stem>.srm`). In the full module, the file read right after
+`Machine.close()` did not hold the run's RAM (it was saved at some later
+point, such as the next load). A second Machine on the same ROM in the same
+process therefore booted with RAM from an older run. The tests now boot a copy of the ROM under a
+name of its own and write the `.srm` image they mean the cart to hold. A
+helper for "boot this ROM with this cart RAM" belongs in the harness.
+
+**A log header whose check word covered the breadcrumb — clunky, LOW.**
+The breadcrumb (stage, step) is rewritten in place mid-stage, so that a run
+that never comes back still names its step. The header check summed those
+words too, so every crumb invalidated the block, and the next boot showed
+"no log". The check now skips the two breadcrumb words. Any
+crash-survivable log needs this split: a checked part, plus fields that are
+written live.
+
+**`GSU_CRC16_BYTE` clobbers X — clunky, LOW.** The macro indexes its table
+through X (`tax`) and keeps only Y. A loop counter in X failed silently
+(stalls, then reads of uninitialised RAM at $70:FFxx). The contract states
+this, but call sites do not show it. Say "clobbers X" at the macro's name,
+or take the counter in Y by convention.
+
+**"fixture" is refused inside `engine/features/` — clunky, LOW.** A
+game-only claim set (the diagnostic's DP, WRAM and Game Pak RAM) has to be
+role `game_logic` there, and `make register` needs a docs/09 §3.1 line plus
+`make register-write`. That is fine once known, but the refusal message
+does not name the role to use.
+
+**tick-lint reads every `*_FRAMES` as a rate — clunky, LOW.** A guard
+window, a scene length and a question timeout are counts of NMIs, not
+rates. Each needs a reasoned `; TICK: ok —` line. That works, but for a
+diagnostic it is seven overrides of the same reason.
+
+### gsu_fxdiag remediation 1 (audit F1-F9, 2026-12-20)
+
+**The FXPak's "Initial holdoff" turns the in-game hook off for ~10 s after
+every reset — surprise, MEDIUM.** It is on by default (sd2snes
+`cheat.v:280-288`, `cfg.c:22`). Any console diagnostic that measures the hook
+must wait past it, and a black screen from the first second cannot come from
+the hook while the holdoff is on. The independent audit found it. The diagnostic's S0 now waits 720 NMIs since
+boot before it probes (white `WAIT`), and the final HOOK word counts every
+probe of the run.
+
+**no_literals reads a plain count as an address — clunky, LOW.** `FXD_HOLDOFF
+= 720` and `FXD_PLANT_LATE_AT = 600` were refused as "constant assignment
+names allocated address ... inside WRAM claim ES_GOP_SNAP / ES_SM_HDMA": any
+`SYM = n` whose value lands inside some claim's range is a finding, even when
+the symbol is a frame count. Writing `12 * 60` passes (each literal is under
+256), which is an evasion the rule invites rather than a fix. A
+`; LIT: ok — a count` override, or skipping symbols never used as operands,
+would say what is meant.
+
+**A "fast GSU" plant cannot simply be a shorter job — surprise, LOW.** S4
+now starts each long job at line 200, so a VBlank lands inside any job
+longer than ~25 lines. The audit's suggested plant (the one-object P1
+picture in place of PL) still straddled a VBlank from there and PASSed with
+two live parks. The plant also starts its jobs at the top of the display.
+The lesson for the real test is the good one: the late start is what gives
+S4 a chance on a fast cart.
+
+### gsu_fxdiag audit-2 and remediation 2 (M1-M3, 2026-12-21)
+
+**The FXPak Pro's hook holdoff is ~11.2 s, not 10 s — surprise, MEDIUM.**
+The GSU core's `cheat.v` loads 960,000,000 clocks (its own comment: `FIXME:
+adjust for different frequency`), and on the Pro (MK3) that counter runs on
+an 85.909 MHz PLL: 11.17 s. "10 s" holds only at 96 MHz. A wait sized to
+"10 s + 2 s" kept only ~0.8 s of margin. The diagnostic now waits 840 NMIs
+(14 s) and the hooklate plant arms at 11.2 s. (Found by audit-2.)
+
+**A $15 SuperFX cart's .srm is the whole 32 KB of Game Pak RAM — surprise,
+MEDIUM.** The sd2snes loader zero-fills and then loads the full RAM image
+for a battery GSU cart, and the long reset saves all of it. So any "cold"
+rerun on the console inherits every byte the previous run left (10,193
+non-zero bytes after a full diagnostic run), while a $14 twin starts from
+zero. Two runs meant to differ only in the header differed in starting RAM
+too. The SELECT path now zeroes the RAM below the log first. (Found by
+audit-2.)
+
+**The Machine's access counters do not count SuperFX registers — clunky,
+LOW.** `$2100` counts, `$3030` stays 0 after S2 has run, so "no GSU port
+touched before S8" cannot be proven dynamically, and a test that reads SFR
+= 0 after reset proves nothing. Proven statically instead. (Found by
+audit-2.)
+
+**The text tests masked the colour off — clunky, LOW (remediation 2).** The
+helper that reads the BG3 map (`_row`) keeps the low 10 bits, so a verdict
+in the wrong colour (the NMI's amber leaking into main-thread text) passed
+every test while the colour is the verdict on a TV. `_pals` now reads the
+palette bits too.
+
+**no_literals flagged `FXD_PLANT_LATE_AT = 672` — clunky, LOW
+(remediation 2).** Same as remediation 1: a frame count that happens to land
+in a WRAM claim's range. Written as `11 * 60 + 12` to pass.
+
+**Text writers marked their row before writing it — surprise, LOW
+(remediation 2, fixed).** `fxd_puts` / `fxd_hex2` set the row's dirty bit
+first; an NMI that sent the row mid-word cleared it and the rest never
+reached the TV ("PUN." for PASS) unless a later full upload healed it.
+Mesen's timing never hit it, so every test passed. Rule now: mark AFTER the
+last cell. Only a plant that forces the NMI into the gap (textrace) could
+prove it; a screen test that compares the BG3 map with the shadow catches it.
+
+### gsu_fxdiag audit-3 (2026-12-21)
+
+- **surprise, MEDIUM — an interrupt-window test died silently when timing moved.**
+  M2's colour-leak test relied on Mesen's normal run happening to land an NMI
+  inside a word. The later text-race fix shifted cycle counts, the NMI no
+  longer landed there, and the test kept passing with M2 reverted. Falsify
+  interrupt-window fixes with a plant that forces the window (here: the
+  textrace plant now also asserts no amber leak), and re-run earlier
+  falsifiers after any commit that changes cycle counts.
+- **clunky, LOW — no breakpoint API on Machine, no label file from the build.**
+  Measuring the NMI's VBlank cost needed a `-g -Ln` relink (same md5) plus
+  MesenRunner breakpoints.
+
+## gsu_copytest: which copy stops the console? (2026-12-21)
+
+The offline study that found where `gsu_m7_demo` dies on a 1992 NTSC SNES
+(its first cart-RAM to VRAM copy) and the one-launch ROM that asks the console
+which difference from `gsu_demo`'s copy it is.
+
+- **surprise, HIGH:** a guard that is not armed reads as a dead CPU. gsu_fxdiag's
+  S6b step 2 ran with NMI off, so "no verdict in the log" was read as "the CPU
+  crashed, the NMI is dead too" when no guard could have fired. A diagnostic
+  should log whether its guards are armed at each step, and keep an NMI-only
+  watchdog running through forced-blank set-up (gsu_copytest does).
+- **surprise, HIGH:** two stages that both kill the console need two skips. B
+  skipped only the LAST stopped stage, so the console runs alternated between
+  the two for ever. A console tool must be finite by construction: one launch,
+  a result saved before each step, a boot that shows it and halts.
+- **easy, MEDIUM:** comparing the whole `.srm` with a Mesen replay of the same
+  stage, frame by frame, named the exact step in minutes. Do that first for
+  any cart-RAM diagnostic, before reading any code.
+- **clunky, MEDIUM:** a channel pin could only be written in a shared
+  `feature.toml`, which moves every game that composes the feature. `game.toml`
+  now takes a `[channels]` table for one game.
+- **surprise, MEDIUM:** the unpinned `own_channel` rule put `gsu_obj`'s GP-DMAs
+  on ch4 and ch5, which no ROM known to have run on that console had
+  used for GP-DMA. No emulator shows the difference. Prefer resource choices
+  with console precedent when the allocator has a free hand.
+- **surprise, LOW:** the lockstep `Machine` runs a battery-RAM ROM for a moment
+  before it parks it at power-on, so an `.srm` written beforehand comes back
+  already changed. Write cart RAM after the park (`_boot` in
+  tests/test_gsu_copytest.py).
+- **clunky, LOW:** `make` while a test run holds the same ROM replaces it under
+  the test. Run lint targets only, or wait.

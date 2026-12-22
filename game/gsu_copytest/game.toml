@@ -1,0 +1,42 @@
+# gsu_copytest — ONE LAUNCH, NO BUTTONS: which copy stops the console?
+#
+# gsu_m7_demo died on a 1992 NTSC SNES at its first copy of a finished
+# picture from cart RAM to video memory; gsu_demo's copy runs there. This ROM
+# goes from one to the other in single steps, each on its own colour, and ends
+# on one big line. Test 1 is the FIXED demo (parts A-C are its copy, built up
+# from gsu_demo's one difference at a time; part D is the demo, 10 s).
+#
+#   part / test  colour   what is new
+#   1 A          GRAY     gsu_demo's copy: channel 1, its order, $70:2000
+#   1 B          BROWN    the picture's address: $70:3000
+#   1 C          PINK     SCMR in sprite mode ($25): the fixed demo's copy
+#   1 D          SKY BLUE the fixed demo itself
+#   2            GREEN    the old register order (against 1 C)
+#   3            BLUE     from ROM, not cart RAM (against 2)
+#   4            ORANGE   channel 4 (against 3)
+#   5            PURPLE   channel 5 (against 4)
+#   6            YELLOW   from cart RAM: the old gobj_copy (against 5)
+#
+# The part about to run is saved in battery RAM first. A boot that finds one
+# unfinished shows it and halts, so nothing restarts; a finished result is
+# shown again the same way. Deleting the ROM's save starts a clean run.
+globals = ["scene_mgr", "input", "input2", "mtap", "fade", "text_dp",
+           "font_rom", "m7c_rom", "pose_rom", "gopoly_rom", "copytest"]
+
+[[scene]]
+id = "fly"
+features = ["m7c_floor", "mode7_persp", "split_band", "bg_text",
+            "gsu_obj", "gsu_opoly", "copytest_hud"]
+
+[[scene]]
+id = "cards"
+features = ["copytest_cards"]
+
+# gsu_m7_demo's pins, for this ROM only.
+[channels]
+gobjq = 1
+gobjo = 2
+m7ab = 4
+m7cd = 5
+bgm = 6
+tmi = 7

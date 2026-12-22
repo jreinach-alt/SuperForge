@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 205 dirs under `engine/features/` accounted for.** 107 feature &middot; 53 blob &middot; 3 companion &middot; 29 consumer &middot; 13 game_logic.
+**All 208 dirs under `engine/features/` accounted for.** 107 feature &middot; 53 blob &middot; 3 companion &middot; 29 consumer &middot; 16 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -704,6 +704,9 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `cf_rom` | **blob** | unused | `rom`&times;4 | &mdash; |
 | `col_map` | **feature** | scene | `dp` | &mdash; |
 | `col_map_rom` | **blob** | global | `rom` | &mdash; |
+| `copytest` | **game_logic** | unused | `dp`, `gsu_ram` | &mdash; |
+| `copytest_cards` | **game_logic** | unused | `vram`&times;3, `cgram`, `dma_init`&times;3, `reg` | &mdash; |
+| `copytest_hud` | **game_logic** | unused | `vram` | &mdash; |
 | `dialog` | **feature** | unused | `vram`, `cgram`, `dp`, `wram`, `hdma`, `dma_init`, `dma` | `bg_text`, `text_chr`, `dlg_rom` |
 | `dlg_rom` | **blob** | unused | `rom`&times;2 | &mdash; |
 | `enter_scr` | **companion** | global | `dp`, `dma_init`&times;2 | &mdash; |
@@ -935,6 +938,9 @@ machine-written.
 | `cf_rom` | `cf_bg` + `cf_obj` — four small blobs (2 BG tiles, 1 OBJ tile, 2 palettes) from `tools/gen_cf_assets.py`, no tilemap (the map is built at enter; in this rail the 256 px map repeating under a 512×448 world is itself a lesson — "a small tilemap covers a large world"). Byte-identical content to `scroller_rom`'s blobs by shared ancestry (both source templates keep the same solid tile and colour constants), generated per-rail so neither rail can silently re-point the other's art |
 | `col_map` | col_map (§1.2) |
 | `col_map_rom` | `col_map`'s derived flag table |
+| `copytest` | **game_logic** — `gsu_copytest`'s state in every mode: its NMI's words (`ct_dp`, pinned at DP $C0) and THE RESULT (`ct_rec`, a `gsu_ram` data claim with `battery = true`, header $15), written before each part runs and read before anything else at boot, so a dead run is shown and never restarted |
+| `copytest_cards` | **game_logic** — `gsu_copytest`'s full-screen cards: the 4 KB copy target at the demo's own OBJ address with a guard behind it, a map and fonts where a runaway copy arrives last, the card's colour in CGRAM, and the three DMA channels under test (`ct_c1` / `ct_c4` / `ct_c5`) |
+| `copytest_hud` | **game_logic** — the big font inside `gsu_m7_demo`'s scene, so `gsu_copytest` can label the running demo in its HUD band |
 | `dialog` | **DIALOG (debut)** — the opaque BG3 message window: a nine-patch panel of OPAQUE 2bpp CHR drawn over a RUNNING scene, paged text flowing inside it, closing back to the scene it covered. The two things `bg_text` structurally cannot do — index 0 is transparent by hardware so a box of font glyphs is not a box, and every bg_text entry point but the 4-word `txt_q` writes VRAM under forced blank at scene ENTER. Claims NO PPU register (bg_text still owns BG3's layer set, the scene's BG feature still owns BGMODE/TM) and commits its whole row span through one vblank `hdma`+`dma` claim — the shape `text_dp`'s own toml prescribes for a tilemap block. Its page is a second `kind="chr"` claim reached at tile 512 from BG3's base, with the reach ASSERTED from emitted symbols because docs/09 §5.1's `reach =` field does not exist yet |
 | `dlg_rom` | `dialog`'s nine nine-patch tiles + its 4-colour panel sub-palette |
 | `enter_scr` | **global companion** — enter-time scratch + `mode7_floor`'s two upload shapes |

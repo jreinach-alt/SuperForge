@@ -1,0 +1,57 @@
+# copytest_cards — gsu_copytest's full-screen cards: one big message at a
+# time on a plain colour, and the 4 KB copy under test (BG3 only).
+#
+# THE LAYOUT IS THE CRASH PROOF. The copy under test writes 4 KB at the
+# demo's own OBJ address ($4000). A copy that runs on instead writes what
+# follows: the guard (checked after every test), then the rest of VRAM. The
+# map and the font sit where a DMA that never ends reaches last (12-16
+# frames), and the card's COLOUR is CGRAM, which no VRAM copy can touch.
+name = "copytest_cards"
+role = "game_logic"
+
+[[claims.vram]]
+name = "ct_target"
+kind = "chr"
+words = 0x1000           # 4 KB the copy fills, then a 4 KB guard behind it
+at = 0x4000
+
+[[claims.vram]]
+name = "ct_chr"
+kind = "chr"
+words = 0x1000           # small font at tile 0, the big font from tile 128
+at = 0x6000
+
+[[claims.vram]]
+name = "ct_map"
+kind = "tilemap"
+words = 0x400
+at = 0x3C00
+
+[[claims.cgram]]
+name = "ct_pal"
+words = 4                # backdrop = the card's colour, outline, -, ink
+at = 0
+
+# The channels under test, each programmed by the copy that uses it.
+[[claims.dma_init]]
+name = "ct_c1"
+channel = 1
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+[[claims.dma_init]]
+name = "ct_c4"
+channel = 4
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+[[claims.dma_init]]
+name = "ct_c5"
+channel = 5
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+[[claims.reg]]
+name = "ct_screen"
+registers = ["BGMODE", "TM", "BG3SC", "BG34NBA", "BG3HOFS", "BG3VOFS"]
+scene_writes = ["BGMODE", "TM", "BG3SC", "BG34NBA", "BG3HOFS", "BG3VOFS"]
