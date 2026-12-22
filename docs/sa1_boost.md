@@ -268,7 +268,7 @@ claim about the SA-1 against an optimised S-CPU.
   `FLAG 0000`, `WAIT` a small count (emulator `01DC`), `REF 0000`,
   `SKIP 0000`, `STOP 0000`. A frozen picture with `STOP` non-zero is a
   diagnosed failure, not a hang.
-- Not yet checked on hardware: the S-CPU's OAM DMA from BW-RAM while the SA-1
+- Not measured on hardware: the S-CPU's OAM DMA from BW-RAM while the SA-1
   writes the other image in BW-RAM (the SA-1 waits during the DMA; the
   emulator models that, the board's exact stall is not measured); the WRAM
   idle stub keeping the S-CPU off the cart bus; and the SA-1's speed against
