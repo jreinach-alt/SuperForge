@@ -68,7 +68,7 @@ from PIL import Image
 SUPERFORGE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SUPERFORGE / "vendor"))
 
-from mesen_runner import MesenRunner, MemoryType  # noqa: E402
+from machine import Machine, MemoryType  # noqa: E402
 
 BUILD = SUPERFORGE / "build"
 ROM = BUILD / "platformer_stream.sfc"
@@ -160,20 +160,41 @@ def runner():
     The ROM is re-booted per frame rather than shared, because this rail's
     state moves every frame — the player falls the whole first ~3.5 seconds —
     so a single boot point cannot serve both the picture cases and the physics
-    cases. `_boot` hands the core back to free-running first, which is the
-    module-boundary contract `tests/conftest.py` enforces.
+    cases.
+    LOCKSTEP, for the pictures: `MesenRunner.take_screenshot` on a parked core
+    does not wait for Mesen's decode thread, so on a loaded host it can return
+    the frame BEFORE the one asked for (4 px of fall here: 352 wrong sky
+    pixels, once). `Machine` flushes the decoder first.
     """
     if not ROM.exists():
         pytest.fail(f"{ROM} missing — run `make platformer_stream` first")
-    r = MesenRunner()
-    yield r
-    r.stop()               # resumes the core first: the module-boundary contract
+    yield Rail()
+    Machine.close_current()
+
+
+class Rail:
+    """The current boot of the ROM: `_boot` replaces the machine under it."""
+
+    def boot(self, frame):
+        self.m = Machine(str(ROM)).advance(frame)
+
+    def frame_step(self, frames=1, **pad1):
+        """`frames` frames with exactly these buttons held on pad 1."""
+        self.m.advance(frames, pad1=pad1)
+
+    def read_bytes(self, *a):
+        return self.m.read_bytes(*a)
+
+    def read_u16(self, *a):
+        return self.m.read_u16(*a)
+
+    def take_screenshot(self, path):
+        return self.m.take_screenshot(path)
 
 
 def _boot(runner, frame):
     """Land PARKED on an exact absolute emulated frame."""
-    runner.debug_resume()
-    runner.boot_to_frame(str(ROM), frame)
+    runner.boot(frame)
     return runner
 
 
@@ -1088,7 +1109,7 @@ def test_walking_west_scrolls_the_level_and_mirrors_the_sprite(runner, tmp_path)
                                          # park, so the WRAM effect lands in
                                          # this step and the OAM one in the
                                          # next — a documented, constant lag
-                                         # (mesen_runner.frame_step), not slop
+                                         # (Machine.advance), not slop
         centres.add(x)
         attrs.add(a & 0x40)
         ys.add(y)

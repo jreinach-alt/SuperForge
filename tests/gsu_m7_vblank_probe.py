@@ -11,7 +11,7 @@ carries (the atlas copy, the OAM image, the floor's pose and origin, the HUD
 text, the engine's HDMA re-arm) is behind it. HDMA initialises at line 0,
 hclock ~12; the write must land before that with room to spare. The probe
 breaks on every $420C write over each load's window and reports the line and
-hclock of each, plus the runtime's late-guard counter and copy counter.
+hclock, PC and frame of each stop, plus the runtime's late-guard counter and copy counter.
 
     SF_REGION=pal python3 tests/gsu_m7_vblank_probe.py '<json spec>'
 
@@ -99,8 +99,8 @@ def main() -> int:
                     f0 = fc if f0 is None else f0
                     if fc - f0 >= spec["frames"]:
                         break
-                    hits.append((sl, hc, st.cpu_pc))
-            out.append(dict(load=[mset, nobj, clsr, pipe, fly], hits=hits,
+                    hits.append((sl, hc, st.cpu_pc, fc))
+            out.append(dict(load=[mset, nobj, clsr, pipe, fly], hits=hits, f0=f0,
                             late=u16(ctl + LATE_OFF) - late0,
                             copies=u16(ctl + SHOWN_OFF) - shown0))
     finally:

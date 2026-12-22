@@ -516,8 +516,8 @@ def _vblank_run(region, rom=None, mp=None):
 def _worst_margin(out, region, rom_bytes):
     """(margin in lines, line, hclock, load) of the worst HDMAEN write over
     every load of a probe run; asserts the writes are real stores inside
-    VBlank, pictures flowed and (the shipped build) the late guard never
-    fired."""
+    VBlank, that EVERY frame has one, pictures flowed and (the shipped build)
+    the late guard never fired."""
     lines = LINES[region]
     dead = (lines - VBL_START) * 1364 + HDMA_INIT_HCLOCK
     worst = None
@@ -525,15 +525,18 @@ def _worst_margin(out, region, rom_bytes):
         # A write breakpoint reports the PC AFTER the store. Keep the hits
         # whose preceding instruction really is a store to $420C (bank 0,
         # ROM offset = pc - $8000): MesenRunner occasionally settles a stop
-        # elsewhere under host load, and that stop is not a write
-        hits = [(ln, hc, pc) for ln, hc, pc in res["hits"]
+        # elsewhere under host load, and that stop is not a write. How many
+        # of those there are says nothing; a frame whose write was MISSED
+        # could hide a bad margin, so every frame must show its own
+        hits = [(ln, hc, pc, fr) for ln, hc, pc, fr in res["hits"]
                 if not pc >> 16 and pc >= 0x8000 and any(
                     rom_bytes[pc - 0x8000 - len(op):pc - 0x8000] == op
                     for op in _HDMAEN_STORES)]
-        stray = len(res["hits"]) - len(hits)
-        assert stray <= 3, f"{res['load']}: {stray} stops that are not HDMAEN stores"
-        assert len(hits) >= VBL_FRAMES - 1, f"{res['load']}: {len(hits)} HDMAEN writes"
-        for line, hc, pc in hits:
+        # (f0 itself may have had its write before the window's first stop)
+        want = set(range(res["f0"] + 1, res["f0"] + VBL_FRAMES))
+        missed = sorted(want - {fr for *_, fr in hits})
+        assert not missed, f"{res['load']}: no HDMAEN store seen in frames {missed}"
+        for line, hc, pc, _ in hits:
             assert VBL_START <= line < lines, \
                 f"{res['load']}: HDMAEN on line {line} (pc ${pc:06X})"
             margin = (dead - ((line - VBL_START) * 1364 + hc)) / 1364
