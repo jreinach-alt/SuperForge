@@ -1210,23 +1210,26 @@ def _rearm_mask_text(text):
 def test_an_own_vblank_dma_beside_gsu_obj_builds_and_shows_the_solids(
         tmp_path, repo_tree_read_lock):
     """Audit-2's composition with the extra claim declared own_channel: it
-    lands above every HDMA channel, the re-arm mask holds exactly the HDMA
-    channels (none of the three GP-DMAs), and the solids are on screen."""
+    lands off every HDMA channel (this game pins its HDMA to 4-7, so in the
+    span's gaps below them), the re-arm mask holds exactly the HDMA channels
+    (none of the three GP-DMAs), and the solids are on screen."""
     stage, r, rom, mp, gen = _variant(tmp_path, repo_tree_read_lock, "extra",
                                       SYNTH.format(own="own_channel = true\n"))
     assert stage == "ok", f"failed at {stage}: {r.stdout}{r.stderr}"
     chans, mask = _channels(mp), _rearm_mask(mp)
     hdma = {chans[k] for k in ("BGM", "M7AB", "M7CD", "TMI")}
     assert mask == sum(1 << c for c in hdma), f"mask ${mask:02X} vs {chans}"
-    top = max(hdma)
-    assert min(chans["GOBJQ"], chans["GOBJO"], chans["XQ"]) > top, chans
+    owned = {chans[k] for k in ("GOBJQ", "GOBJO", "XQ")}
+    assert len(owned) == 3 and not owned & hdma, chans
     _assert_n1_solids(_prepare("boot", rom, mp, gen), "gsu_m7_n1_own")
 
 
 Q_A1B = ("    lda #ES_G_GOBJ_ATLAS_BANK\n"
          "    sta a:GOBJ_REGS + 4             ; A1B: the atlas bank\n")
-Q_FIX = ("    lda #(ES_H_GOBJQ_BBAD << 8) | ES_H_GOBJQ_DMAP\n"
-         "    sta a:GOBJ_REGS + 0             ; DMAP + BBAD (VMDATA word port), one store\n")
+Q_FIX = ("    lda #ES_H_GOBJQ_DMAP\n"
+         "    sta a:GOBJ_REGS + 0             ; DMAP\n"
+         "    lda #ES_H_GOBJQ_BBAD\n"
+         "    sta a:GOBJ_REGS + 1             ; BBAD: the VMDATA word port\n")
 O_A1B = ("    lda #ES_GOBJ_IMG_BANK\n"
          "    sta a:GOBJO_REGS + 4            ; A1B: the OAM image's bank\n")
 O_FIX = ("    lda #(ES_H_GOBJO_BBAD << 8) | ES_H_GOBJO_DMAP\n"
@@ -1248,8 +1251,8 @@ def _enter_only(text):
         assert text.count(blk) == 1, blk
         text = text.replace(blk, "")
     assert text.count(ARM_END) == 1
-    return text.replace(ARM_END, "    stz z:GOBJ_LOCK\n" + Q_A1B + O_A1B
-                        + "    rep #$20\n    .a16\n" + Q_FIX + O_FIX + "    rts\n")
+    return text.replace(ARM_END, "    stz z:GOBJ_LOCK\n" + Q_A1B + O_A1B + Q_FIX
+                        + "    rep #$20\n    .a16\n" + O_FIX + "    rts\n")
 
 
 @pytest.mark.parametrize("design", ["per_copy", "enter_only"])
@@ -1388,7 +1391,7 @@ def _late_rows(rom, mp, gen, line, tag):
     shots = {}
     for ln in (0, line):
         d = Demo(Machine(str(rom)), mp, gen)
-        probe = NmiOverrunProbe(d.m, channel=7, rec=LATE_REC)
+        probe = NmiOverrunProbe(d.m, channel=3, rec=LATE_REC)
         probe.install()
         d.m.advance(20)
         d.m.write_bytes(W, LATE_WIN - 0x7E0000, ln.to_bytes(2, "little")
@@ -1421,17 +1424,17 @@ def test_a_rearm_landing_late_never_tears_the_floor(tmp_path,
     """The engine's re-arm rule: the per-frame re-arm writes configuration
     (DMAP, BBAD, A1T, A1B, DASB) on every re-armed channel, DAS only where
     no scene runs the channel as indirect HDMA, and never A2A / NLTR, so it
-    is harmless at any line it lands on. This demo re-arms ch0-3 (mask $0F)
+    is harmless at any line it lands on. This demo re-arms ch4-7 (mask $F0)
     and three of them are indirect (the Mode 7 matrices and TM: DAS mask
-    $01). The NMI is held until `line` of the next frame, so the re-arm and
+    $40). The NMI is held until `line` of the next frame, so the re-arm and
     HDMAEN land there. The floor is the output: every screenshot row below
     the HUD equals the undelayed run's. The probe's latch proves where the
     NMI ended. With DAS re-armed on the indirect channels (the old short
     re-arm): 0 rows at line 2 and 20, ~110 at line 40, ~35 at 120."""
     rom, mp, gen = _late_build(tmp_path, repo_tree_read_lock, _poll_after_hook)
     gi = (mp / "engine_state_globals.inc").read_text()
-    assert "ES_SM_HDMA_REARM_BYTES = 64" in gi
-    assert "ES_SM_REARM_MASK = $0F" in gi and "ES_SM_REARM_DAS_MASK = $01" in gi
+    assert "ES_SM_HDMA_REARM_BYTES = 128" in gi
+    assert "ES_SM_REARM_MASK = $F0" in gi and "ES_SM_REARM_DAS_MASK = $40" in gi
     bad, (v, h) = _late_rows(rom, mp, gen, line, "after")
     print(f"\nGSU-M7-LATE line {line}: NMI ended on line {v} (hclock {h}), "
           f"{len(bad)} differing rows")
@@ -1453,7 +1456,7 @@ def test_the_control_copies_do_tear_the_floor(tmp_path, repo_tree_read_lock,
     if control == "das":
         rom, mp, gen = _late_build(tmp_path, repo_tree_read_lock, _poll_after_hook,
                                    patch_globals=_das_on_every_rearmed_channel)
-        assert "ES_SM_REARM_DAS_MASK = $0F" in (mp / "engine_state_globals.inc").read_text()
+        assert "ES_SM_REARM_DAS_MASK = $F0" in (mp / "engine_state_globals.inc").read_text()
     else:
         rom, mp, gen = _late_build(tmp_path, repo_tree_read_lock,
                                    _poll_and_working_state)
@@ -1547,7 +1550,7 @@ def test_the_admitted_extra_dma_stays_inside_the_measured_margin(
     msg = r.stdout + r.stderr
     assert f"gsu_obj NMI CPU ({GOBJ_CPU_MC} mc at 8 mc/B)" in msg, msg
     assert "scene_mgr NMI core + HDMA re-arm" in msg, msg
-    # the real thing: a GP-DMA of `limit` bytes on ch7 (open bus -> ROM, so
+    # the real thing: a GP-DMA of `limit` bytes on ch3 (open bus -> ROM, so
     # state-free), after the copy and before the re-arm and HDMAEN
     stage, r, rom, mp, gen = _variant(
         tmp_path / "run", repo_tree_read_lock, None,
@@ -1562,19 +1565,19 @@ def test_the_admitted_extra_dma_stays_inside_the_measured_margin(
 def _extra_dma_after_hook(text, n):
     assert text.count(HOOK_CALL) == 1
     return text.replace(HOOK_CALL, HOOK_CALL + f"""\
-    ; ADMITTED-EXTRA PROBE: a real GP-DMA of {n} bytes on ch7, B-bus $21FF
+    ; ADMITTED-EXTRA PROBE: a real GP-DMA of {n} bytes on ch3, B-bus $21FF
     ; (open bus) -> bank-0 ROM (a write the cart ignores): costs the time only
     rep #$20
     .a16
     lda #$FF80
-    sta a:$4370                 ; DMAP = $80 (B -> A), BBAD = $FF
+    sta a:$4330                 ; DMAP = $80 (B -> A), BBAD = $FF
     lda #$8000
-    sta a:$4372                 ; A1T
+    sta a:$4332                 ; A1T
     lda #{n}
-    sta a:$4375                 ; DAS
+    sta a:$4335                 ; DAS
     sep #$20
     .a8
-    stz a:$4374                 ; A1B
-    lda #$80
-    sta a:$420B                 ; MDMAEN ch7
+    stz a:$4334                 ; A1B
+    lda #$08
+    sta a:$420B                 ; MDMAEN ch3
 """)

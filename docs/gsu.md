@@ -422,19 +422,26 @@ done by then, and the last thing it does is the engine core's HDMAEN write
 | OAM image (34 B, two DMAs) | ~1 line |
 | SHOWN view record, Mode 7 origin | ~1.5 lines |
 | a pose change (`persp_set_pose`) OR the HUD text commit | ~1.4 / ~0.8 line |
-| the engine's HDMA re-arm (channels 0-3, unrolled; 1,872 mc with the core) | ~1.4 line |
+| the engine's HDMA re-arm (channels 4-7, unrolled; 1,872 mc with the core) | ~1.4 line |
 | DMAP / BBAD / A1B of both channels, per copy | ~0.16 line |
 
 What made room (audit-1 F2, the HDMAEN write was 1.65 lines before line 0):
 
 - **`own_channel` and the engine's re-arm rule.** `gsu_obj`'s two GP-DMA
-  channels are declared `own_channel = true`: the allocator places them
-  above the last HDMA channel of every scene in the build (here ch5, ch6
-  above ch0-3), re-placing or refusing when it cannot. Every frame
+  channels are declared `own_channel = true`: the allocator keeps them off
+  every HDMA channel of every scene in the build, re-placing or refusing
+  when it cannot. Unpinned, that puts them above the last HDMA channel (it
+  was ch4 and ch5 above ch0-3). This demo pins its own layout in `game.toml`'s
+  `[channels]`: the atlas copy on ch1 and the OAM copy on ch2, HDMA on
+  ch4-7. **Why:** on a 1992 NTSC SNES the ch5 / ch4 build died at its first
+  copy while `gsu_demo`, which copies on ch1, ran; no emulator shows it and
+  the mechanism is not known (`game/gsu_copytest` asks the console which
+  difference it is). `gobj_copy` also writes its registers in `gsu_demo`'s
+  order for the same reason. Every frame
   `scene_mgr` re-arms only the channels that carry an ACTIVE claim in some
-  scene (`ES_SM_REARM_MASK`, here $0F), writing their configuration (and
+  scene (`ES_SM_REARM_MASK`, here $F0), writing their configuration (and
   DAS only where no scene runs the channel as indirect HDMA,
-  `ES_SM_REARM_DAS_MASK`, here $01), never A2A/NLTR, with unrolled 16-bit
+  `ES_SM_REARM_DAS_MASK`, here $40), never A2A/NLTR, with unrolled 16-bit
   moves. A vblank GP-DMA's channel is never in the mask, so `gsu_obj`
   composes with other vblank claims, `own_channel` or not (an `extra`
   CGDATA claim and `vwf` build and show the solids); what refuses a
@@ -444,8 +451,8 @@ What made room (audit-1 F2, the HDMAEN write was 1.65 lines before line 0):
   from its zero shadow every frame, the atlas DMA would go to INIDISP and
   the screen go black from a passing build. `gsu_obj.asm` asserts at
   assembly that both channels are outside `ES_SM_REARM_MASK`, and refuses
-  `oam_sprites` by name. And each copy writes DMAP / BBAD / A1B again (one
-  16-bit store plus one byte per channel, 214 master clocks), so the copy is
+  `oam_sprites` by name. And each copy writes DMAP / BBAD / A1B again (~214
+  master clocks over both channels), so the copy is
   right even if something else ever writes those registers
   (`test_the_copy_rearms_its_own_channel_registers`: with the mask doctored
   to $FF the shipped copy still shows the solids; a write-once control goes

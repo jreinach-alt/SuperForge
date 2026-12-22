@@ -25,3 +25,16 @@ globals = ["scene_mgr", "input", "input2", "mtap", "fade", "text_dp",
 id = "fly"
 features = ["m7c_floor", "mode7_persp", "split_band", "bg_text",
             "gsu_obj", "gsu_opoly"]
+
+# THE CHANNELS, pinned for this ROM only (not in the shared features). On a
+# 1992 NTSC SNES this demo died at its first atlas copy while gsu_demo, whose
+# copy is the same but for its DMA channel and register order, ran. So the
+# atlas copy uses gsu_demo's channel (1), the OAM copy channel 2, and the four
+# HDMA effects 4-7, an arrangement that has run on that console.
+[channels]
+gobjq = 1
+gobjo = 2
+m7ab = 4
+m7cd = 5
+bgm = 6
+tmi = 7

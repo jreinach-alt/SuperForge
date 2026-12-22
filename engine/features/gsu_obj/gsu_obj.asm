@@ -409,31 +409,37 @@ gobj_irq:
 ; Every register the DMA reads is written here, every copy (audit-2 N1's
 ; runtime belt): the allocator and the asserts at the top keep the NMI
 ; core's re-arm off this channel, and this keeps the copy correct even if
-; something else ever does write it. ~14 CPU cycles a channel.
+; something else ever does write it.
+; THE ORDER IS gsu.asm's gsu_copy_now, store for store (A1T, DAS, A1B, DMAP,
+; BBAD, then MDMAEN; DMAP and BBAD as two byte stores): that copy runs on a
+; 1992 NTSC SNES and this routine's former order never has. Which difference
+; matters is what game/gsu_copytest asks; the former routine is kept there.
 gobj_copy:
     .a8
     .i16
     SF_ASSERT_WIDTH 8, 16, "gobj_copy"
     lda #$80
     sta a:$2115                     ; VMAIN: +1 word after the high byte
-    lda #ES_G_GOBJ_ATLAS_BANK
-    sta a:GOBJ_REGS + 4             ; A1B: the atlas bank
     rep #$20
     .a16
-    lda #(ES_H_GOBJQ_BBAD << 8) | ES_H_GOBJQ_DMAP
-    sta a:GOBJ_REGS + 0             ; DMAP + BBAD (VMDATA word port), one store
+    lda #ES_V_GOBJ_CHR
+    sta a:$2116                     ; VMADD
     cpx #0
     beq :+
     lda #ES_G_GOBJ_ATLAS_B1
     bra :++
 :   lda #ES_G_GOBJ_ATLAS_B0
 :   sta a:GOBJ_REGS + 2             ; A1T: the buffer
-    lda #ES_V_GOBJ_CHR
-    sta a:$2116                     ; VMADD
     lda #ES_G_GOBJ_ATLAS_BUF_BYTES
     sta a:GOBJ_REGS + 5             ; DAS (single-shot: armed per copy)
     sep #$20
     .a8
+    lda #ES_G_GOBJ_ATLAS_BANK
+    sta a:GOBJ_REGS + 4             ; A1B: the atlas bank
+    lda #ES_H_GOBJQ_DMAP
+    sta a:GOBJ_REGS + 0             ; DMAP
+    lda #ES_H_GOBJQ_BBAD
+    sta a:GOBJ_REGS + 1             ; BBAD: the VMDATA word port
     lda #(1 << ES_H_GOBJQ_CH)
     sta a:$420B
     rts
