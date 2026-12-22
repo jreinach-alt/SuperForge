@@ -2868,3 +2868,24 @@ channel 5").
 - **clunky, LOW:** two tests in tests/test_allocator.py pinned the exact channel
   an unpinned claim lands on (5 and 6) where the property was "above the
   re-arm span". Any placement rule breaks them.
+
+## Folding the three chip lanes together (2026-12-22)
+
+- **surprise, MEDIUM:** a three-way merge declared a dataclass field twice and
+  nothing said so. Two lanes had each added `vblank_cpu_mc` to `FeatureDecl`, a
+  few lines apart, so git kept both. Python takes a repeated dataclass field
+  without a warning. Read the merged diff of `schemas.py`, not only its
+  conflicts.
+- **surprise, MEDIUM:** two chips each derived the cartridge header, and no
+  lane could see the clash because each had only its own board. After a fold,
+  ask what a composition of BOTH new things does. SuperFX claims on an SA-1
+  cart are now refused by name.
+- **clunky, LOW:** a shared engine change cherry-picked into two lanes brings
+  its paper-cut section twice, and git merges both copies cleanly. Look for
+  repeated `##` headings after a fold.
+- **clunky, LOW:** the rail counts in README.md, CLAUDE.md, JAM.md and
+  docs/capability_envelope.md are typed by hand and no gate reads them. README
+  said 42 in one place and 39 in another while the tree held 43.
+- **easy, LOW:** comparing every ROM's md5 with each lane's own build list
+  settled the merge in one step: all 66 engine-lane ROMs and all three SuperFX
+  ROMs matched, so no clip or pin had to move.
