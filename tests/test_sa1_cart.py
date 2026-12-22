@@ -69,6 +69,17 @@ def test_sram_on_the_sa1_board_refuses(tmp_path):
         allocate(SUB, {"brd": b, "sv": s}, NO_STATE, man)
 
 
+def test_a_superfx_claim_on_the_sa1_board_refuses(tmp_path):
+    """Both chips' headers would be derived for one ROM; no board has both."""
+    b = board(tmp_path)
+    g = feature(tmp_path, "g", '[[claims.gsu_ram]]\nname = "code"\n'
+                'kind = "data"\nbytes = 64\n')
+    man = manifest(tmp_path, 'globals = ["brd"]\n'
+                   '[[scene]]\nid = "a"\nfeatures = ["g"]\n')
+    with pytest.raises(AllocationError, match="one board"):
+        allocate(SUB, {"brd": b, "g": g}, NO_STATE, man)
+
+
 def test_iram_demand_over_the_2k_chip_refuses(tmp_path):
     b = board(tmp_path, '[[claims.iram]]\nname = "big"\nbytes = 2000\n')
     o = feature(tmp_path, "o", '[[claims.iram]]\nname = "more"\nbytes = 100\n')

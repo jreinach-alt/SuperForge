@@ -1647,14 +1647,16 @@ def resolve_cart(global_feats, scene_feats) -> str | None:
 
     A feature that needs a board declares it (`cart = "sa1"`). The answer is
     PROGRAM-wide — a ROM is one board — so every scene's closure is read.
-    Three refusals, each naming what it found:
+    Four refusals, each naming what it found:
 
       * two features asking for different boards;
       * an `iram`/`bwram` claim in a composition that is not an SA-1 cart —
         those memories do not exist on any other board, and an emitted symbol
         for them would address open bus;
       * an `sram` claim on an SA-1 cart — the board has no $70 window; its
-        cart RAM IS the BW-RAM, so a save belongs in a bwram claim.
+        cart RAM IS the BW-RAM, so a save belongs in a bwram claim;
+      * a `gsu_ram` claim on an SA-1 cart — those claims are what makes a
+        composition a SuperFX cart, and no board carries both processors.
     """
     carts: dict[str, list[str]] = {}
     feats: dict[str, object] = {}
@@ -1688,6 +1690,11 @@ def resolve_cart(global_feats, scene_feats) -> str | None:
                     f"CART: {f.name} claims sram '{c.name}' on an SA-1 cart. "
                     f"That board has no $70 SRAM window — its cart RAM is the "
                     f"BW-RAM, so declare the save as a bwram claim.")
+            for c in f.gsu_ram:
+                raise AllocationError(
+                    f"CART: {f.name} claims gsu_ram '{c.name}' on an SA-1 "
+                    f"cart. Game Pak RAM belongs to the SuperFX board, and a "
+                    f"ROM is one board: compose features for one of them.")
     return cart
 
 
