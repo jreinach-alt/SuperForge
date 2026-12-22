@@ -177,10 +177,10 @@ limit).
 
 | region | **update time, Boost / plain** | most at full rate: plain / Boost | count ratio | at 128 objects: plain / Boost |
 |---|---|---|---|---|
-| NTSC | **0.27×** (27 vs 101 sparks per stretch) | 26 / 105 at 60 fps | 4.0× | 12.0 / 29.9 fps |
-| PAL | **0.26×** (32 vs 121) | 32 / 125 at 50 fps | 3.9× | 12.6 / 25.2 fps |
+| NTSC | **0.26×** (27 vs 103 sparks per stretch) | 27 / 105 at 60 fps | 3.9× | 12.0 / 29.9 fps |
+| PAL | **0.27×** (33 vs 124) | 32 / 126 at 50 fps | 3.9× | 12.6 / 25.2 fps |
 
-- **Update time** is the figure to compare with other engines, for this
+- **Update time** is the figure to quote, for this
   workload (see "What the plain build is" below). Both builds
   start an update right after the NMI and are read at the same park
   scanline; the sparks each has finished by then (the update loop's own
@@ -212,7 +212,7 @@ specialisation. Both multiplies in the update loop have a constant k (`SBD_K`
 would replace them with shifts and one subtract (16 of these multiplies run
 per spark per update). That variant was not built; the audit's rough
 estimate is that it could roughly halve the plain update time. So the
-**0.267× (NTSC) / 0.264× (PAL) update-time ratio is what this demo's code
+**0.262× (NTSC) / 0.266× (PAL) update-time ratio is what this demo's code
 measures, not the best an S-CPU could do**: a hand-tuned S-CPU build could be
 roughly twice as fast, which would put the ratio nearer 0.5×. The same holds
 for the count ratio and the 128-object figures. The comparison is "the same
