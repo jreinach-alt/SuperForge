@@ -489,7 +489,16 @@ and played once with a 2 s fade. PAL samples the same timeline on its own
 clock (nearest filmed frame). The outputs are large and generated, so they
 are never committed.
 
-## 9. Real hardware (FXPak Pro): the risks, in order
+## 9. Real hardware (FXPak Pro): the result, then the risks in order
+
+**The console run.** The film played to the end at 30 fps on a 1992 NTSC SNES
+with an FXPak Pro on firmware 1.11.2. The status screen then read `CPU REV 2`,
+`PPU2 REV 3`, `FLIPS 049D` (all 1,181), and zero in every fault counter: no
+short transfer, no stale record, no late flip, no overrun. That answers risks
+1, 2 and 5 below for that console and that SD card. It is one machine, and
+two builds of the film were run; which one the counters were read from was not
+recorded ([`chips.md`](chips.md)).
+
 
 1. **Sustained data rate and the cart's buffer.** 0.98 MB/s of video plus
    176 KB/s of audio from the SD card through the cart's MSU-1 port, ~3.2×
@@ -508,8 +517,8 @@ are never committed.
    slower film. So every record carries a **sequence word** (palette word
    0), checked at every flip: SEQ BAD on the status screen counts the
    records that came back stale, and the stream re-seeks on the clock.
-   Untested on the cart: a non-zero SEQ BAD at 30 fps and zero at 20 fps
-   is the answer the console run gives.
+   The console run read SEQ BAD 0 at 30 fps. On a slower card, a non-zero
+   SEQ BAD at 30 fps and zero at 20 fps would point here.
 2. **S-CPU-A (5A22 version 2): the INIDISP-HDMA erratum** (audit-1 F1).
    Quoted in §3: an HDMA to INIDISP with BBAD $00 can make a later GP-DMA
    not happen, DAS unchanged. The gate now uses the workaround shape (BBAD
@@ -519,7 +528,8 @@ are never committed.
    stream re-seeks to the frame due — and if the shared region had begun,
    the picture is black until then (§5, fail closed). The boot logs `$4210 & $0F` (the
    5A22's version) and `$213F & $0F` (PPU2's) and the status screen shows
-   both. A 1992 console most likely has version 2.
+   both. The 1992 console in the run above has
+   version 2.
 3. **5A22 version 1 ("S-CPU"): DMA ending just before HDMA** (audit-1 F3,
    corrected). The published version-1 hazard is that the chip "can crash
    if DMA finishes right before HDMA happens" — any line's HDMA, not only a
@@ -547,7 +557,7 @@ are never committed.
    measured. If it is long, the fix is one constant in the encoder: sample
    the timeline that much earlier.
 
-**What the owner reads off the screen.** The film plays to its end card,
+**What to read off the screen.** The film plays to its end card,
 holds it until the music ends, then fades to the status screen (Start
 goes there at once): `CPU REV` / `PPU2 REV`, `MODE 30 FPS` or `20 FPS`,
 `DMA FAIL nnnn Wn DAS nnnn`, `SEQ BAD nnnn`, `FLIPS nnnn RESYNC nnnn`,

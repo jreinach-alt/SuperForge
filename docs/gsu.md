@@ -45,9 +45,10 @@ HUD then says `GSU STOPPED: GO TIMEOUT` and the self-check line shows
 `GO 0001`. `test_a_job_that_never_stops_is_bounded_and_reported` patches
 the `init` job into `bra *` and measures the bound: 152 frames from power-on.
 
-**FXPak Pro.** SuperFX support needs FXPak firmware **v1.12.0 or later**.
-Earlier firmware will not boot the image. The cart type is read from the
-header below.
+**FXPak Pro.** `gsu_demo` ran on a 1992 NTSC SNES with firmware 1.11.2, and
+`gsu_m7_demo`'s scene ran there on sd2snes+ 3.0.1 ([`chips.md`](chips.md)).
+Other firmware has not been tried. The cart type is read from the header
+below.
 
 **The header.** The allocator derives it from the `gsu_ram` claims; nobody
 writes it by hand:
@@ -277,7 +278,7 @@ on PAL. `gsu_arm` reads the region from STAT78 ($213F bit 4).
 `test_fps_window_is_one_second_per_region` boots the demo on both and reads
 60 and 50.
 
-## 5a. The self-check line (for the first console run)
+## 5a. The self-check line (for a console run)
 
 HUD row 25 reads `CRC rrrr vvvv MATCH    GO eeee`:
 
@@ -500,7 +501,11 @@ master clocks) above that.
 `gsu_obj` still owns OAM outright and does **not** compose with
 `oam_sprites`: its 544-byte OAM DMA alone is ~3.5 lines of the 6, and it would
 overwrite `gsu_obj`'s slots. The byte budget refuses it, and `gsu_obj.asm`
-refuses it by name if the budget ever admits it. Any new NMI work in this
+refuses it by name if the budget ever admits it. That refusal is per
+**program**, not per scene: it keys on `oam_sprites`' emitted symbol, so in a
+game whose scenes assemble as one unit it also fires when `oam_sprites` is
+only in another scene (a menu, say), which would be safe. No game needs that
+yet; scope the check when one does. Any new NMI work in this
 rail is paid for out of the 6.
 
 **The byte budget knows this.** The allocator's VBlank budget is kept in DMA
@@ -688,15 +693,19 @@ not compute itself:
   world point;
 - that every lit pixel lies inside the sprite its size bit names.
 
-### 8.7 Hardware risks (FXPak, not yet run on a console)
+### 8.7 Hardware: what the console run showed, and what it did not
+
+The scene ran on a 1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1, as
+Test 1 of `gsu_copytest`: 600 pictures in ten seconds, no fault recorded. So
+the three items below worked on that console. They are still worth knowing on
+another one. The build before it hung on its first atlas copy, because that
+copy was a GP-DMA on channel 5 (docs/01, "Erratum: GP-DMA on channel 5").
 
 - **RAN parking mid-job.** The copy clears RAN while a job may still be
   running. In Mesen2 the GSU then stalls on its next RAM access and resumes
-  when RAN returns. Fullsnes describes the same wait, but this is unproven
-  on an FXPak's GSU core.
+  when RAN returns. Fullsnes describes the same wait.
 - **The STOP IRQ** is emulated by Mesen2 (verified: the IRQ count advances
-  once per job). The FXPak's implementation of the CFGR IRQ mask is
-  untested.
+  once per job).
 - **The 6-line VBlank margin** is measured in an emulator. A console
   whose DMA timing differs slightly eats into it; the late-start guard
   covers a late NMI, not a slow copy.

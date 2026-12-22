@@ -260,10 +260,14 @@ same kernel from slow ROM with its direct page block.
 
 ## 9. On a console
 
-- **FXPak Pro needs firmware v1.12.0 or later.** That release fixes
+- **It ran.** An earlier build of `sa1_demo` ran correctly to the eye on a
+  1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1. The HUD readings below
+  were not written down, so the questions they answer are still open. The
+  engine's per-frame HDMA code has changed since that build
+  ([`chips.md`](chips.md)).
+- **Use firmware v1.12.0 or later.** Its release notes list fixes to
   character-conversion type 1 and the maths unit, both of which this demo
-  uses. On earlier firmware expect the converted image or the boot record to
-  be wrong; that has not been tried.
+  uses. Earlier firmware has not been tried with this demo.
 - **Nothing waits forever.** Every hardware wait in `sa1` is bounded and
   reports into a diagnostic record in WRAM (`ES_SA1_DIAG`), which the demo
   shows on its HUD (rows 2-3, hex):
@@ -315,7 +319,7 @@ same kernel from slow ROM with its direct page block.
   That is why the bound is 24 polls — the first tile is due in 2-5, and at
   the earlier 256 the NMI ended past VBlank on NTSC (hook end wrapped to
   line 13 of the next frame, 134 tiles dropped).
-- Other risks, not yet checked on hardware: the per-half restart of the
+- Other risks, not measured on hardware: the per-half restart of the
   conversion; whether SFR's conversion flag sets while its interrupt enable
   (SIE bit 5) is off — `sa1_cc1_open` polls it, and a NO shows as `CCTO`
   counting up with flag bit 2.

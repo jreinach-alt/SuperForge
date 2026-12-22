@@ -828,8 +828,9 @@ msu1_demo: $(BUILD)/msu1_demo.sfc
 # --- the BUSY-SIM twin: the same sources with -D MSU1_BUSY_SIM=N, so every
 # status poll reports DATA BUSY + AUDIO BUSY for the first N polls of a wait —
 # the shape a cart produces and Mesen2 never does. tests/test_msu1_demo.py
-# runs it to prove each wait waits (docs/104 §6). A test variant, not a ship
-# artifact: it differs from msu1_demo.sfc only inside the MSU1_STATUS macro.
+# runs it to prove each wait waits (docs/104 §4). A test variant, not a ship
+# artifact: it differs from msu1_demo.sfc inside the MSU1_STATUS macro and in
+# the loop-seek bound below.
 MSD_BUSY_N := 5
 # ...and the VBlank seek bound lowered below BUSY_N + 1, so the loop re-seek
 # trips the failure report (ES_MSU_FAIL + the status line) while still

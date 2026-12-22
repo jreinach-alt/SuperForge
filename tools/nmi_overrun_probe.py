@@ -47,7 +47,9 @@ Use (lockstep `Machine`):
 The DMA channel must be one the composition never uses (the stub writes its
 registers) and `rec` four bytes of WRAM nothing else uses; the caller picks
 both (a symbol map names the claimed ones). LoROM only (the vector and fill
-search assume bank 0 = file $0000-$7FFF).
+search assume bank 0 = file $0000-$7FFF). `install()` assembles the stub, so
+ca65 and ld65 must be on PATH when the probe RUNS, not only when the ROM is
+built; without them it raises "ca65 not on PATH".
 """
 from __future__ import annotations
 
