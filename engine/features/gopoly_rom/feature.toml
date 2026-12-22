@@ -1,0 +1,18 @@
+# gopoly_rom — gsu_opoly's ROM blobs (global: blobs are program-lifetime).
+#
+# The 65816 copies `gopoly_bin` into Game Pak RAM at scene enter (A-bus to
+# A-bus, so a CPU loop rather than DMA); the GSU never reads ROM (RON stays
+# 0), which keeps the 65816's vectors — including the IRQ vector the GSU's
+# STOP interrupt arrives on — readable while it draws.
+name = "gopoly_rom"
+role = "blob"
+
+[[claims.rom]]
+name = "gopoly_bin"
+bytes = 12288            # opoly.gsu's assembled image (code, tables, meshes,
+                         # scratch), padded to this at the .incbin site
+                         # (gsu_opoly.asm asserts it fits)
+
+[[claims.rom]]
+name = "gopoly_pal_rom"
+bytes = 32               # 16 BGR15 colours (tools/gsu/poly_ref.py)

@@ -2465,3 +2465,237 @@ reload happens every frame (Mesen `SnesPpu.cpp` reloads at the start of line
 225 when not force-blanked, and again on an INIDISP write during line 225).
 docs/gsu.md now states the condition under which the reload IS skipped
 rather than the unconditional claim.
+
+## SuperFX v2: solids as sprites over Mode 7 (2026-12-17)
+
+### A late NMI hook garbles the whole display, and nothing names the cause — **surprise, HIGH**
+
+The first build showed horizontal dropout in every layer whenever the GSU
+was running. Halting the GSU, removing the IRQ and stripping the floor did
+not isolate it. The cause was timing: the NMI hook ended on line 260, so the
+core's HDMA re-arm (an MVN to $4300 plus the HDMAEN write) finished after
+line 0, and the first lines ran with uninitialised HDMA. Nothing in the
+engine reports a hook that runs past VBlank. The only clue was Mesen's
+uninitialised-WRAM-read log, which showed HDMA reading `$03:0088`. It cost
+about two hours. A debug-build assertion in the core (latch V after the
+hook; trap if it is past ~256) would turn this into a one-line failure.
+`gsu_m7_demo` now latches it into `US_HOOK_END` and its test checks it.
+
+### An NMI-side poll re-entered the STOP handler it interrupted — **surprise, MEDIUM**
+
+The first design also polled "GO = 0 and BUSY" in the NMI, as a backstop
+for a missed STOP interrupt. When the NMI landed inside `gobj_irq`, between
+the GSU stopping and BUSY being cleared, the poll ran the collect a second
+time. The first collect after enter then overran VBlank by 25 lines. The
+poll is gone. The handler's contract now says it is not re-entrant.
+
+### OAM Y is the line before the sprite — **easy, LOW**
+
+The reference placed sprites at `y = top`. The PPU draws an entry from line
+`y + 1`, so every solid sat one line low. The OAM-equals-reference test
+could not catch this: both sides shared the assumption. Only the screenshot
+pixel test did. This is the indirect-evidence rule again, caught by its own
+remedy.
+
+### The worktree tool refuses compound shell commands — **clunky, LOW**
+
+`cd && python - <<EOF` and similar are refused in an isolated worktree, so
+every multi-line patch became a script file plus a single command. It works,
+but it doubled the tool calls for small edits.
+
+
+## SuperFX v2 remediation-1 (2026-12-18)
+
+Audit-1 raised findings F1-F10; this lane fixed F1-F8 and F10. `US_HOOK_END` (named in the v2 entry above) is gone: the test
+now breaks on the HDMAEN write itself, which is the real deadline.
+
+### A watchdog that counts "busy" falsely kills a healthy pipelined GSU — **surprise, HIGH**
+
+The ported NMI watchdog aged the job while BUSY and reset the age when BUSY
+read 0. In the pipelined mode the STOP handler starts the next job at once,
+so BUSY never reads 0 at an NMI: the age climbed past 60 and the watchdog
+stopped a GSU that was drawing 53 pictures a second. It showed up only as
+one row of the fps table at 0 fps (geo x5 @ 21.48 MHz). The age now
+restarts in `gobj_start`, per job. Lesson for any watchdog ported from a
+frame-paced design: reset it on the event that starts the work, not on an
+idle state that a pipeline may never show.
+
+### The fps of a load depended on how the machine got there — **surprise, MEDIUM**
+
+Audit-1 F4: ico x6 @ 10.74 MHz ran 30 fps from a cold start and 60 when
+objects were added one at a time. The rate locks into a frame phase: a job
+that ends (with its OAM image built) just after the NMI waits a whole
+frame, every other frame. Starting the job at the top of the tick (commit
+first) fixed it, and the fps tool now measures every row cold at six start
+phases and publishes the minimum. A table made by walking one machine
+through the loads is a history, not a measurement.
+
+### `no_literals` wants the channel symbol spelled `ES_[HD]_*_CH` — **clunky, LOW**
+
+`SM_REARM_REGS = $4300 + ES_SM_HDMA_REARM_CH * 16` was refused as a raw
+channel address; the same expression passes when the symbol is named
+`ES_H_SM_REARM_CH`. The rule is right (one predicate decides "this is a
+channel base"), but the error text names only `<FEAT>_REGS = $4300 +
+ES_H_<CLAIM>_CH * 16` and not that the symbol's spelling is what is matched.
+
+### The lockstep `Machine` has no breakpoints, and its uninit detector cannot take Game Pak RAM — **clunky, LOW**
+
+Breakpoint tests (the HDMAEN line) need `MesenRunner` in a forked process
+(one region per process). `Machine.get_uninitialized_reads` maps types
+through the `MemoryType` enum, which lacks Mesen's GsuWorkRam (28), so the
+Game Pak RAM check calls `GetMemoryAccessCounts` directly. Adding 28 to the
+enum would make the detector usable for every SuperFX test.
+
+
+## SuperFX v2 audit-2 (2026-12-18)
+
+Filed by remediation-2 for the audit-2 agent, which made no commits
+(finding N1 and residuals N2-N7).
+
+### `rail-registered` and `measure` ran bare `python3` — **clunky, LOW**
+
+In a worktree where pytest lives only in the venv, both gates exit with
+`No module named pytest` (`rail_registered.py` reaches pytest through the
+test modules it imports). Every gate goes through `$(PY)`, which `make
+PY=...` already overrode, but nothing said so and `PYTHON=` (what one
+reaches for first) did nothing. Fixed: `PY := $(or $(PYTHON),python3)`, so
+`make PYTHON=.venv/bin/python rail-registered` works.
+
+### A feature relied on an allocator property it never asserted — **surprise, MEDIUM**
+
+`gsu_obj` (remediation-1's VBlank saving) wrote its two DMA channels' fixed
+registers once at enter, trusting that the NMI core's HDMA re-arm never
+touches them. That held only for one scene with contiguous HDMA channels
+and no other vblank claim. Add `vwf`, `dialog`, `oam_sprites` or any other
+vblank claim without `own_channel`, or a second scene with more HDMA
+channels, and the build passed and the screen went black (the atlas DMA
+went to INIDISP). Same class as "ZP Address Conflicts Cascade Silently": a
+resource property a consumer depends on belongs in a build-time `.assert`
+AT THE CONSUMER, not only in the allocator. Fixed three ways (remediation-2
+entry below).
+
+### Debugger writes to DMA registers do not land; reads return 0 — **clunky, LOW**
+
+`SnesMemory $43xx` writes from the harness have no effect and reads return
+0, so a register clobber cannot be simulated or observed from Python; it
+takes a rebuilt ROM. Remediation-2's belt test works around it with a
+control build (the old write-once design under the same widened re-arm
+goes black), which is what proves the clobber really happens.
+
+## SuperFX v2 remediation-2 (2026-12-18)
+
+### One allocator rule, two lanes — **easy, LOW**
+
+The MSU-1 FMV lane fixed the same `own_channel` placement in parallel
+(`d58eb4f0`). This lane first wrote its own version (re-placing global own
+claims too, and refusing a non-own vblank claim in the allocator), then
+adopted the other lane's hunks byte for byte so the two fold cleanly. The
+divergences were dropped, not lost: a non-own vblank claim beside
+`gsu_obj` is refused by `gsu_obj.asm`'s `.error` instead of the allocator,
+and a global own claim inside the span is refused rather than re-placed.
+Lesson for the orchestrator: when two lanes are told one rule, name the
+lane that owns the shared hunk up front.
+
+### The pytest rootdir in a worktree is the main checkout's — **clunky, LOW**
+
+A worktree under `.claude/worktrees/` has no `pytest.ini` of its own, so
+pytest walks up and takes the dead May lineage's `pytest.ini` in the main
+checkout as its config (pytest prints the main checkout as rootdir). It worked here because every
+test derives paths from `__file__`, but a config option from the old
+lineage would silently apply to this one.
+
+## SuperFX v2 audit-3 (2026-12-19)
+
+Filed by remediation-3 for the audit-3 agent, which made no commits
+(residuals R1-R5 and the re-arm item).
+
+### The test's fixed-load VBlank figure is not the worst case — **surprise, LOW**
+
+`gsu_m7_vblank_probe` read 6.10 lines; a pad-driven matrix (every set, clock
+and pipeline cell, object ramps, pause, the self-check) found 6.05 NTSC and
+6.01 NTSC-equivalent on PAL. A margin published from a fixed-load probe
+overstates the headroom, and a threshold set 0.01 under it is a flake
+waiting for a different frame phase. Docs now publish the matrix minimum
+(~6.0) and the test's threshold is derived from the late-start guard's
+slack (`GOBJ_LATE_SLACK` + 1.5 = 5.5), which is the guard's own
+requirement, not a number picked under the measurement.
+
+### The VBlank byte budget is blind to NMI CPU work — **surprise, MEDIUM**
+
+`gsu_obj` declared 4,130 B, but its copy NMI is ~30.8 lines, ~5.7 of them
+CPU. The allocator admitted 1.4 KB more VBlank DMA than fits (about 8.4
+lines against ~6.0), and the symptom (a late re-arm tearing indirect HDMA)
+is far from the cause. Same class as N1: a feature's real VBlank cost
+should be a declared, checked quantity. Closed by `[claims.dma]
+vblank_cpu_mc` (shared with the FMV lane); `gsu_obj` declares 5,000 mc and a
+test runs the admitted limit as real DMA.
+
+### `Machine.read_region(SnesSaveRam)` returns empty on the GSU cart — **clunky, LOW**
+
+It cannot fingerprint Game Pak RAM, so a probe needs a different memory type
+(`GsuWorkRam`, 28).
+
+## SuperFX v2 remediation-3 (2026-12-19)
+
+### Shared commits cherry-pick onto a lane that lacks the neighbouring edits — **clunky, LOW**
+
+The two shared engine commits (`a9c7a891`, `c89cf27d`) were cut on the FMV
+lane's base, so their context lines carry that lane's edits. `a9c7a891`
+conflicted in `assign_channels` (the FMV lane's `_phases_collide` helper
+sits in the lines it rewrites; here the holder test is the plain `p ==
+c.phase and _overlaps`), `c89cf27d` in four `schemas.py` hunks beside
+`msu1` / `blank_*` fields. Both were mechanical, and the shared hunks were
+checked identical by diffing the two commits' +/- lines; the lesson is the
+same as remediation-2's: a commit meant for several lanes should be cut
+from the common base (origin/main), not the lane that found the bug.
+
+### A late NMI is easiest to test by holding the NMI, not by adding DMA — **easy, LOW**
+
+`tools/nmi_overrun_probe.py` adds work BEFORE the game's NMI, which for a
+composition with a late-start guard just trips the guard (the copy is
+skipped and the NMI gets short again). To land the re-arm at line 2 / 20 /
+40 / 120 with the copy still running, the test builds a variant whose
+`sm_nmi_core` spins on the V counter after the hook (a WRAM-poked target
+line) and uses the probe only for its V/H latch. The probe's NMI-head DMA is
+still the right tool where lateness itself is the question (the FMV lane's
+sweep).
+
+## SuperFX v2 remediation-4: the engine re-arm rule on the GSU lane (2026-12-19)
+
+**An incidental guard carried a documented contract — surprise, MEDIUM.**
+`gsu_obj` documents that it owns OAM and does not compose with
+`oam_sprites`. Nothing enforced that except the old re-arm guard: `oamq` is
+not `own_channel`, so the short re-arm was dropped and gsu_obj's `.error`
+fired. Under the engine's mask rule that guard became dead and the
+composition built. The cross-lane residual list said it "now builds and
+shows the solids", which was true only because the demo never calls
+`oam_sprites`' upload. gsu_obj now refuses it by name. The VBlank budget also
+refuses it. Lesson: when a rule change retires a guard, list what else that
+guard was refusing before writing "now builds".
+
+**A cost declaration rested on an accounting premise that changed —
+clunky, MEDIUM.** rem-3 declared `vblank_cpu_mc = 5000` as "copy NMI less
+the idle NMI the 5,952 B already contains". The engine sprint established
+that the budget contains none of the NMI's own time. It now charges
+scene_mgr's part separately. The idle hook (text, live camera, Mode 7
+origin; up to 2,830 mc) was therefore uncharged. Re-measured with the pad
+driving the game, the whole hook reaches 7,210 mc, so the new declaration is
+7,360. A declaration's comment should name what the budget is assumed to
+hold already, so the premise can be checked when the budget changes.
+
+**`sm_nmi_cost.shape()` refuses a variant with code after the hook —
+clunky, LOW.** It decodes the re-arm block and raises on any unknown
+opcode, so the admitted-extra variant (a GP-DMA inserted after `jsr
+sm_nmi_hook`) cannot be measured with it. The rem-4 scratch measurement
+uses a core/hook/ret-only fallback.
+
+**A doubled breakpoint stop counted one DMA fire twice — clunky, LOW.** In
+one of 2,264 PAL NMIs, an `sta $420B` breakpoint was reported twice at the
+same master clock. That gave a negative CPU figure for the row. A
+per-NMI breakpoint consumer should drop repeats with the same (pc, mc).
+This is the known Mesen stop hazard.
+
+**A Makefile rule that names two targets fooled a "does this target exist"
+grep — clunky, LOW.** `sit-origin sit-mistime:` does not match
+`^sit-origin:`. A rails script should run `make <t>` and read the exit code
+instead of pre-checking.

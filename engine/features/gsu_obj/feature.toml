@@ -1,0 +1,133 @@
+# gsu_obj — the SuperFX (GSU-2) SPRITE canvas: the GSU draws into an atlas in
+# the PPU's own OBJ tile order, the 65816 places it with OAM. Scene-scoped.
+#
+# The sibling of `gsu` (whose canvas is a BG layer). On a Mode 7 scene BG1 is
+# the floor and no other background exists, so OBJ is the only place a GSU
+# picture can go; that is what this feature is for (docs/gsu.md §8).
+#
+# THE ATLAS. SCMR's height field = 3 (OBJ mode) makes PLOT tile its 256 x 256
+# screen as tile = (y/128)*512 + (x/128)*256 + (y/8 & 15)*16 + (x/8 & 15)
+# (fullsnes "GSU Bitmap I/O") — the PPU's 2-D OBJ name order. So the first
+# 128 tiles (the top-left 128 x 64 pixels) are, byte for byte, OBJ tiles
+# 0..127: ONE linear 4 KB DMA puts a whole picture in OBJ VRAM, and an OAM
+# entry names any 8-px-aligned block of it by its top-left tile.
+#
+# THE COPY FITS VBLANK — BARELY, AND ONLY WITHOUT THE OAM SHADOW. 4,096 B is
+# 24 of the 37 VBlank lines at 8 master clocks a byte, and the engine's
+# NMI core re-arms the HDMA channels AFTER the hook (then a 128-B MVN, ~4
+# lines at SlowROM speed; now an unrolled copy of the re-armed channels'
+# configuration, charged to the budget). With oam_sprites' 544-B shadow
+# upload on top, the re-arm landed past line 0 and HDMA ran un-initialised
+# for a frame (a measured failure, docs/gsu.md §8). So this feature owns
+# OAM: it parks all 128 entries once at enter and per picture DMAs only its
+# 34 bytes. It does not compose with oam_sprites (the byte budget refuses
+# it, and gsu_obj.asm refuses it by name). The declared budget below is what
+# the allocator sums against the measured ceiling.
+#
+# TWO BUFFERS, AND THE STOP INTERRUPT. The GSU raises the cart IRQ when it
+# STOPs (CFGR bit 7 = 0). The handler (gobj_irq) collects the job's per-object
+# results into that buffer's OAM image, marks the buffer READY, and — in the
+# pipelined mode — starts the next job at once, into the OTHER buffer. The
+# NMI copies the ready buffer even while the next job runs: it clears RAN for
+# the copy, which parks the GSU at its next Game Pak RAM access (fullsnes
+# "SCMR": "RON/RAN can be temporarily cleared during GSU operation, this
+# causes the GSU to enter WAIT status"), and restores it. Picture and
+# placement come from the SAME job and land in the same VBlank.
+name = "gsu_obj"
+role = "feature"
+
+[[claims.gsu_ram]]
+name = "gobj_atlas"
+kind = "screen"
+height = "obj"
+obj_tiles = 128          # cells 0..7: 4 x 2 of 32 x 32 px = the top-left
+colors = 16              # 128 x 64 of the OBJ-mode screen
+buffers = 2
+
+# OBJ tiles 0..127 of name table 0. 8K-word aligned by the class (OBSEL), and
+# above the Mode 7 region by the allocator's mode7_obj_chr_floor_word.
+[[claims.vram]]
+name = "gobj_chr"
+kind = "chr"
+obj = true
+words = 2048
+
+# The VBlank copy: a GP-DMA in the NMI hook, re-armed per frame (oam_sprites'
+# shape).
+#
+# OWN CHANNELS (`own_channel`): neither GP-DMA may time-share a channel an
+# HDMA effect uses, so the copy clobbers no HDMA register, and the engine's
+# NMI core, which re-arms only channels with an active claim
+# (ES_SM_REARM_MASK), never rewrites these two (gsu_obj.asm asserts it).
+[[claims.hdma]]
+name = "gobjq"
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+band = "scene"
+phase = "vblank"
+channels = 1
+own_channel = true
+
+# The placement: two small GP-DMAs straight into OAM (slots 0..7, then
+# their hi-table bytes). OAM keeps the other 120 entries parked from enter,
+# so no 544-B shadow goes up per frame.
+[[claims.hdma]]
+name = "gobjo"
+registers = ["OAMDATA"]
+mode = 0
+band = "scene"
+phase = "vblank"
+channels = 1
+own_channel = true
+
+[claims.dma]
+vblank_bytes_per_frame = 4130     # 4,096 atlas + 32 + 2 OAM
+vblank_transfers_per_frame = 3
+# The NMI hook's CPU time BESIDES those bytes, in master clocks (gsu_v2
+# audit-3 R4; rem-4 re-measure; docs/gsu.md §8.3). The engine charges
+# scene_mgr's own NMI time (its core and the re-arm) separately, so this is
+# the GAME HOOK's whole CPU on the worst frame: the copy NMI's gsu_obj work
+# (gobj_nmi_collect: OAM image, per-copy register writes, the late guard;
+# 4,542 mc max) plus what it brings with it in this rail (the shown pose,
+# the HUD text, the live camera and the Mode 7 origin: ~2,670 mc). Measured
+# with the pad driving the game: tools/sm_nmi_cost.py --hook (14 held pad
+# patterns, 2,040 armed NMIs) 7,126 mc; the edge-press matrix (every set x
+# clock x pipeline, 1-8 objects, flying, pause, the Y self-check; 4,531
+# NMIs NTSC, 2,264 PAL) 7,150 / 7,210 mc. The engine's convention: the max
+# plus 2%, rounded up to 10 mc. (rem-3 declared 5,000: the copy NMI less the
+# idle NMI, on the premise that the byte budget already held the idle NMI;
+# it does not — only scene_mgr's part is charged, and the idle hook alone
+# reaches 2,830 mc.) tests/test_gsu_m7_demo.py checks the extra DMA this
+# admits against the measured ~6.1-line margin.
+vblank_cpu_mc = 7360
+
+[[claims.dp]]
+name = "gobj_ctl"
+bytes = 46               # busy ready lock clsr scmr pipe (u8 each)
+                         # shown wtick wshown fps drawn (free) irqs (u16)
+                         # last showb bench (u8) pad; wlen err bage
+                         # latev late nmiv crc_ram crc_vram crc (u16)
+                         # ptr (3 B) pad
+
+# Each buffer's OAM image (8 entries x 4 B + the two hi-table bytes), written
+# by the STOP handler, DMA'd into OAM by the NMI that copies the buffer's
+# picture.
+[[claims.wram]]
+name = "gobj_img"
+bytes = 68
+
+# The objects' OAM slots: 0..7, which are hi-table bytes 0..1 whole.
+[[claims.oam]]
+name = "gobj"
+sprites = 8
+at = 0
+
+# OBSEL: sizes 16 x 16 / 32 x 32 and this feature's name base.
+# HVIRQ — THE IRQ LINE. The GSU's STOP IRQ arrives on the same 65816 IRQ
+# vector as the H/V timer's, and gobj_irq assumes it is the vector's only
+# source (it acknowledges the GSU by reading SFR, never TIMEUP). Claiming the
+# timer's register name makes composing `irq` (the H/V-timer seat) in the same
+# scene a build-time refusal rather than a handler that eats the other's IRQ.
+[[claims.reg]]
+name = "gobj_regs"
+registers = ["OBSEL", "HVIRQ"]

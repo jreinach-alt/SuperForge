@@ -1,0 +1,27 @@
+# gsu_m7_demo — SuperFX polygon solids as SPRITES over a live Mode 7 floor.
+#
+# ONE SCENE. A 128 x 128-tile stone plane (m7c_floor) in perspective
+# (mode7_persp, 64 headings) that you fly over; up to eight flat-shaded solids
+# hover above it. The GSU draws each solid into its own 32 x 32 cell of a
+# sprite atlas in Game Pak RAM AND computes where it stands on the floor; the
+# STOP interrupt turns that into OAM, the NMI copies atlas + OAM in one
+# VBlank and points the floor at the camera the picture was drawn for
+# (engine/features/gsu_obj + gsu_opoly, docs/gsu.md §8). A Mode 1 BG3 band
+# over the top 32 lines carries the HUD (split_band).
+#
+# CONTROLS: Up/Down (held) fly forward / back; Left/Right (held) turn;
+# A / B (edge) one object more / fewer; L or R (edge) GSU clock 10.74 <->
+# 21.48 MHz; Select (edge) the mesh set (fleet, icosahedra, geospheres);
+# X (edge) pipelined (the STOP IRQ starts the next job) <-> frame-paced
+# (the game loop starts one job a frame);
+# Start (edge) pause the spin.
+#
+# THE POWER RULE (fullsnes "GSU Power Consumption"): with a multiplayer
+# adaptor detected at boot the GSU is never started; the floor still flies.
+globals = ["scene_mgr", "input", "input2", "mtap", "fade", "text_dp",
+           "font_rom", "m7c_rom", "pose_rom", "gopoly_rom"]
+
+[[scene]]
+id = "fly"
+features = ["m7c_floor", "mode7_persp", "split_band", "bg_text",
+            "gsu_obj", "gsu_opoly"]

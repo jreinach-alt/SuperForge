@@ -1,0 +1,24 @@
+# gsu_m7_demo — the fly scene's own words. The GSU pipeline's state lives in
+# the gsu_obj / gsu_opoly claims, the camera origin shadows in mode7_persp's.
+[scene.fly]
+cam_x = "u16@dp"         # camera world x in 1/16 px (0..16383, wrapping)
+cam_y = "u16@dp"         # camera world y in 1/16 px
+head = "u16@dp"          # camera pose, 0..63 (Left/Right)
+# TICK: ok -- the turn rate is one pose per 2 frames by design (a control feel
+# per frame, not a duration); nothing keys off it.
+turn = "u16@dp"          # frame counter for the turn rate (one pose / 2 frames)
+spin = "u16@dp"          # the solids' spin phase (Start freezes it)
+paused = "u16@dp"        # non-zero: the spin holds
+nobj = "u16@dp"          # objects drawn, 1..8 (A / B)
+mset = "u16@dp"          # the mesh set, 0..2 (Select)
+# TICK: ok -- a round-robin over the HUD fields, one per frame: a UI cadence,
+# nothing keys off it.
+hud_slot = "u16@dp"      # which HUD field this frame reprints (0..5)
+t0 = "u16@dp"            # main-thread scratch (never the STOP handler's:
+t1 = "u16@dp"            #   that one runs from the IRQ, over the main
+t2 = "u16@dp"            #   thread, and keeps its own words in gsu_opoly)
+t3 = "u16@dp"
+check = "u16@dp"         # non-zero: Y asked for a self-check; it runs once
+                         #   the GSU is idle and the last picture is shown
+pose = "u16@dp"          # the floor pose in force (view_shown/view_live):
+                         #   an unchanged pose skips persp_set_pose

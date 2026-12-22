@@ -1,0 +1,903 @@
+; =============================================================================
+; opoly.gsu — GSU polygons as SPRITES: one 32 x 32 OBJ cell per object.
+; =============================================================================
+; The OBJ-canvas sibling of gsu_poly's poly.gsu (docs/gsu.md §8). Assembled
+; by tools/gsu/asm.py at the Game Pak RAM offset of the `gopoly_img` claim
+; and run from there with PBR = $70 and RON = 0 (the 65816 keeps the ROM).
+;
+; THE ORACLE. tools/gsu/opoly_ref.py re-runs this integer algorithm step for
+; step; tests/test_gsu_m7_demo.py compares the atlas this job leaves in Game
+; Pak RAM, and the per-object results, with the reference byte for byte.
+;
+; ONE JOB (`frame`), four phases, each from its own 512-byte cache window:
+;   clear   the whole atlas of the target buffer (p_buf), 4 KB of STW
+;   proj    per object: its world point -> camera frame -> the Mode 7 floor
+;           line it stands on (klut), its screen x / y (rk32, lifted by its
+;           hover height) and its scale (sctab); out of range = not drawn
+;   xform   per drawn object: rotation, in-object perspective times the
+;           scale, screen vertices inside the object's cell, the box the
+;           65816 sizes its sprite from, the shading levels
+;   fill    per drawn object: cull, sort, slopes, spans by PLOT
+; The screen is in OBJ mode (SCMR HT = 3, set by the 65816): PLOT itself
+; puts pixel (x, y) in the PPU's 2-D OBJ tile order, so the atlas the job
+; leaves is OBJ VRAM's own layout.
+;
+; DELAY SLOTS: every branch / LOOP / JMP is followed by the byte the GSU runs
+; before landing; they are marked "; slot".
+
+.include "opoly_const.gsu"          ; generated: G_MAXOBJ, G_MAXV, ...
+
+REC_STRIDE = 14                     ; p_obj record: mesh base a1 a2 wx wy h
+OUT_STRIDE = 12                     ; outtab record: vis sx sy d big sc
+SV_STRIDE = 4                       ; screen vertex: x word, y word
+
+; ---- variables: the first 512 bytes, so LMS/SMS reach them (3 bytes) -----
+.assert * < $200, "the variables must sit below $200 (LMS/SMS)"
+params:                             ; written by the 65816 before every start
+p_nobj:   .word 0                   ; objects, 1..G_MAXOBJ
+p_camx:   .word 0                   ; camera world x, 0..1023
+p_camy:   .word 0                   ; camera world y, 0..1023
+p_head:   .word 0                   ; floor pose, 0..63
+p_buf:    .word 0                   ; the atlas buffer's RAM offset
+p_tris:   .word 0                   ; OUT: triangles filled this job
+p_obj:    .res G_MAXOBJ * REC_STRIDE
+params_end:
+outtab:   .res G_MAXOBJ * OUT_STRIDE ; OUT: per object, read at STOP
+v_hs:     .word 0
+v_hc:     .word 0
+v_c1:     .word 0
+v_s1:     .word 0
+v_c2:     .word 0
+v_s2:     .word 0
+v_cx:     .word 0
+v_cy:     .word 0
+v_base:   .word 0
+v_sc:     .word 0
+v_k:      .word 0
+v_optr:   .word 0
+v_otp:    .word 0
+v_cellp:  .word 0
+v_mesh:   .word 0
+v_tcnt:   .word 0
+v_tptr:   .word 0
+v_bx0:    .word 0
+v_by0:    .word 0
+v_bx1:    .word 0
+v_by1:    .word 0
+v_x0:     .word 0
+v_y0:     .word 0
+v_x1:     .word 0
+v_y1:     .word 0
+v_x2:     .word 0
+v_y2:     .word 0
+v_cross:  .word 0
+v_sa:     .word 0
+v_ret:    .word 0
+v_svp:    .word 0
+v_colp:   .word 0
+.assert * <= $200, "variables overflow the LMS/SMS window"
+
+.export params, params_end, p_nobj, p_camx, p_camy, p_head, p_buf, p_tris
+.export p_obj, outtab, frame
+
+; =============================================================================
+; frame — phase 1, clear the target atlas.
+; =============================================================================
+.align 16                           ; CACHE takes R15 & $FFF0 as its base
+frame:
+    cache
+    sub r0, r0
+    ramb                            ; RAMBR = 0: a known RAM bank, not the
+                                    ;   power-on state (before any RAM access)
+    ibt r0, #2
+    cmode                           ; POR dither on, colour 0 transparent
+    sub r0, r0
+    sms (p_tris), r0
+    lms r1, (p_buf)
+    iwt r12, #(G_ATLAS_BYTES / 2)
+    iwt r13, #@cw
+@cw:
+    stw (r1)
+    inc r1
+    loop
+    inc r1                          ; slot
+    iwt r15, #proj
+    nop                             ; slot
+
+; =============================================================================
+; phase 2 — project every object onto the floor (its own cache window).
+; =============================================================================
+.align 16
+proj:
+    cache
+    lms r0, (p_head)
+    add r0, r0
+    add r0, r0                      ; pose x 4 = the 256-step angle
+    link #4
+    iwt r15, #sincos
+    nop                             ; slot
+    sms (v_hs), r0
+    sms (v_hc), r1
+    lms r0, (p_nobj)
+    sms (v_k), r0
+    iwt r9, #p_obj
+    iwt r10, #outtab
+@obj:
+    ibt r0, #8
+    add r0, r9
+    ldw r3, (r0)                    ; wx
+    inc r0
+    inc r0
+    ldw r4, (r0)                    ; wy
+    inc r0
+    inc r0
+    ldw r5, (r0)                    ; h
+    ; ---- dx, dy: the wrap-subtract into -512..511 ----------------------------
+    iwt r12, #512
+    iwt r13, #1023
+    lms r0, (p_camx)
+    sub r3, r0
+    add r3, r12
+    and r3, r13
+    sub r3, r12                     ; dx
+    lms r0, (p_camy)
+    sub r4, r0
+    add r4, r12
+    and r4, r13
+    sub r4, r12                     ; dy
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r3, r3                      ; dx x 16
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4                      ; dy x 16
+    ; ---- camera frame: (u, v) = R^T (dx, dy), both x 8 ---------------------
+    lms r6, (v_hc)
+    fmult r7, r3                    ; dx c
+    fmult r8, r4                    ; dy c
+    lms r6, (v_hs)
+    fmult r0, r4                    ; dy s
+    sub r7, r0                      ; U8 = dx c - dy s
+    fmult r0, r3                    ; dx s
+    add r8, r0                      ; V8 = dx s + dy c
+    sub r0, r0
+    sub r0, r8
+    asr                             ; q = -V8 / 2: forward, quarter px
+    move r2, r0
+    iwt r1, #G_QMIN
+    cmp r2, r1
+    blt @hide
+    nop                             ; slot
+    iwt r1, #(G_QMAX + 1)
+    cmp r2, r1
+    bge @hide
+    nop                             ; slot
+    ; ---- the floor line, its scale, the screen point ------------------------
+    iwt r0, #klut
+    add r0, r2
+    ldb r1, (r0)                    ; k
+    move r0, r1
+    add r0, r0
+    iwt r13, #rk32
+    add r0, r13
+    ldw r6, (r0)                    ; rk = 32 x 256 / S(k)
+    fmult r12, r7                   ; u px
+    iwt r0, #128
+    add r12, r0                     ; sx
+    move r0, r5
+    add r0, r0
+    add r0, r0
+    add r0, r0                      ; h x 8
+    fmult r0, r0                    ; h px on line k
+    ibt r13, #G_TOP
+    add r13, r1
+    sub r13, r0                     ; sy = TOP + k - h px
+    move r0, r1
+    add r0, r0
+    iwt r11, #sctab
+    add r0, r11
+    ldw r5, (r0)                    ; the scale, 1.15
+    move r11, r10
+    ibt r0, #1
+    stw (r11)                       ; vis
+    inc r11
+    inc r11
+    stw (r11), r12                  ; sx
+    inc r11
+    inc r11
+    stw (r11), r13                  ; sy
+    inc r11
+    inc r11
+    stw (r11), r2                   ; d (quarter px)
+    inc r11
+    inc r11
+    inc r11
+    inc r11
+    stw (r11), r5                   ; sc
+    bra @next
+    nop                             ; slot
+@hide:
+    move r11, r10
+    sub r0, r0
+    stw (r11)                       ; vis = 0
+    inc r11
+    inc r11
+    stw (r11)                       ; sx = 0
+    inc r11
+    inc r11
+    stw (r11)                       ; sy = 0
+    inc r11
+    inc r11
+    stw (r11), r2                   ; d
+    inc r11
+    inc r11
+    stw (r11)                       ; big = 0
+@next:
+    ibt r0, #REC_STRIDE
+    add r9, r0
+    ibt r0, #OUT_STRIDE
+    add r10, r0
+    lms r0, (v_k)
+    dec r0
+    sms (v_k), r0
+    beq @pdone
+    nop                             ; slot
+    iwt r15, #@obj
+    nop                             ; slot
+@pdone:
+    iwt r15, #xform
+    nop                             ; slot
+.assert * - proj <= 512, "the projection phase outgrew the 512-byte cache"
+
+; =============================================================================
+; phase 4 — fill every drawn object's front triangles (its own cache window).
+; =============================================================================
+.align 16
+fill:
+    cache
+    lms r0, (p_nobj)
+    sms (v_k), r0
+    iwt r0, #p_obj
+    sms (v_optr), r0
+    iwt r0, #outtab
+    sms (v_otp), r0
+    iwt r0, #sv
+    sms (v_svp), r0
+    iwt r0, #col
+    sms (v_colp), r0
+    bra obj_tris
+    nop                             ; slot
+
+; --- rows_side: fill rows with the long edge in R3/R9 and the short in
+; R5/R10, swapping them first when the short edge is the LEFT one.
+; In: R0 = rows (> 0), R2 = y. Out: R3/R9 = the long edge advanced, R2 = y.
+rows_side:
+    sms (v_ret), r11                ; rows is a nested call: keep R11
+    lms r1, (v_cross)
+    moves r1, r1
+    bpl @noswap
+    nop                             ; slot
+    move r1, r3                     ; short edge on the left
+    move r3, r5
+    move r5, r1
+    move r1, r9
+    move r9, r10
+    move r10, r1
+    link #4
+    iwt r15, #rows
+    nop                             ; slot
+    move r1, r3                     ; swap back: long edge in R3/R9
+    move r3, r5
+    move r5, r1
+    move r1, r9
+    move r9, r10
+    move r10, r1
+    lms r11, (v_ret)
+    ret
+@noswap:
+    link #4
+    iwt r15, #rows
+    nop                             ; slot
+    lms r11, (v_ret)
+    ret
+
+; --- rows: R3 = left x (8.8), R5 = right x, R9/R10 their slopes, R2 = y,
+; R0 = rows > 0. Span [hib(R3), hib(R5)) on every row.
+rows:
+    iwt r13, #@lp
+@row:
+    hib r1, r3                      ; xl
+    hib r12, r5                     ; xr
+    dec r12
+    sub r12, r1                     ; xr - 1 - xl
+    bmi @skip
+    inc r12                         ; slot: count = xr - xl
+@lp:
+    loop
+    plot                            ; slot: one pixel per LOOP pass
+@skip:
+    add r3, r9
+    add r5, r10
+    inc r2
+    dec r0
+    bne @row
+    nop                             ; slot
+    ret
+
+; --- xprod: R0 = (x1-x0)(y2-y0) - (y1-y0)(x2-x0), 8-bit MULTs.
+; In: R3,R4 = v0  R5,R7 = v1  R8,R9 = v2. Clobbers R6, R10. Flags from R0.
+xprod:
+    sub r0, r5, r3
+    sub r10, r9, r4
+    mult r10
+    sub r6, r8, r3
+    sub r10, r7, r4
+    mult r10, r6
+    sub r10
+    ret
+
+; --- slope: R0 = dx, R1 = dy (1..127) -> R0 = dx/dy in 8.8.
+; Clobbers R1, R4, R6, R7, R8.
+slope:
+    add r1, r1
+    iwt r6, #invtab
+    add r1, r6
+    ldw r6, (r1)
+    add r0, r0
+    lmult                           ; R0 = high word, R4 = low word
+    swap r7, r0
+    move r8, r4
+    merge
+    ret
+obj_tris:
+    lms r10, (v_otp)
+    ldw r0, (r10)                   ; vis
+    moves r0, r0
+    bne @vis
+    nop                             ; slot
+    iwt r15, #obj_next
+    nop                             ; slot
+@vis:
+    lms r10, (v_optr)
+    ldw r10, (r10)                  ; the object's mesh record
+    ibt r0, #8
+    add r10, r0
+    ldw r0, (r10)                   ; nt
+    sms (v_tcnt), r0
+    inc r10
+    inc r10
+    ldw r0, (r10)                   ; tptr
+    sms (v_tptr), r0
+tri_loop:
+    lms r10, (v_tptr)
+    ldw r0, (r10)                   ; o0
+    lms r1, (v_svp)
+    add r0, r1
+    ldw r3, (r0)
+    inc r0
+    inc r0
+    ldw r4, (r0)
+    inc r10
+    inc r10
+    ldw r0, (r10)                   ; o1
+    add r0, r1
+    ldw r5, (r0)
+    inc r0
+    inc r0
+    ldw r7, (r0)
+    inc r10
+    inc r10
+    ldw r0, (r10)                   ; o2
+    add r0, r1
+    ldw r8, (r0)
+    inc r0
+    inc r0
+    ldw r9, (r0)
+    inc r10
+    inc r10
+    ldw r0, (r10)                   ; colour offset
+    lms r1, (v_colp)
+    add r0, r1
+    ldw r0, (r0)
+    color
+    inc r10
+    inc r10
+    sms (v_tptr), r10
+    ; back face: cross <= 0 in the mesh's own vertex order
+    link #4
+    iwt r15, #xprod
+    nop                             ; slot
+    bmi @tnext_far
+    nop                             ; slot
+    beq @tnext_far
+    nop                             ; slot
+    ; sort by y (stable, three compare-swaps)
+    cmp r7, r4
+    bge @s1
+    nop                             ; slot
+    move r0, r3
+    move r3, r5
+    move r5, r0
+    move r0, r4
+    move r4, r7
+    move r7, r0
+@s1:
+    cmp r9, r7
+    bge @s2
+    nop                             ; slot
+    move r0, r5
+    move r5, r8
+    move r8, r0
+    move r0, r7
+    move r7, r9
+    move r9, r0
+@s2:
+    cmp r7, r4
+    bge @s3
+    nop                             ; slot
+    move r0, r3
+    move r3, r5
+    move r5, r0
+    move r0, r4
+    move r4, r7
+    move r7, r0
+@s3:
+    cmp r9, r4
+    beq @tnext_far                  ; zero height
+    nop                             ; slot
+    link #4
+    iwt r15, #xprod                 ; side: < 0 = v1 left of the long edge
+    nop                             ; slot
+    beq @tnext_far                  ; degenerate
+    nop                             ; slot
+    bra @draw
+    nop                             ; slot
+@tnext_far:
+    iwt r15, #tri_next
+    nop                             ; slot
+@draw:
+    sms (v_cross), r0
+    sms (v_x0), r3
+    sms (v_y0), r4
+    sms (v_x1), r5
+    sms (v_y1), r7
+    sms (v_x2), r8
+    sms (v_y2), r9
+    lms r0, (p_tris)
+    inc r0
+    sms (p_tris), r0
+    ; long edge v0 -> v2
+    sub r0, r8, r3
+    sub r1, r9, r4
+    link #4
+    iwt r15, #slope
+    nop                             ; slot
+    sms (v_sa), r0
+    move r9, r0                     ; sL = long
+    lms r3, (v_x0)
+    swap r3                         ; x0 x 256 ...
+    iwt r0, #128
+    add r3, r0                      ; ... + 0.5
+    lms r2, (v_y0)
+    ; upper half: v0 -> v1
+    lms r0, (v_y1)
+    sub r0, r2
+    beq @lower
+    nop                             ; slot
+    lms r0, (v_x1)
+    lms r1, (v_x0)
+    sub r0, r1
+    lms r1, (v_y1)
+    lms r4, (v_y0)
+    sub r1, r4
+    link #4
+    iwt r15, #slope
+    nop                             ; slot
+    move r10, r0                    ; sR = short
+    move r5, r3                     ; R = same start
+    lms r0, (v_y1)
+    sub r0, r2                      ; rows
+    link #4
+    iwt r15, #rows_side
+    nop                             ; slot
+@lower:
+    lms r0, (v_y2)
+    lms r1, (v_y1)
+    sub r0, r1
+    beq tri_next
+    nop                             ; slot
+    lms r0, (v_x2)
+    lms r1, (v_x1)
+    sub r0, r1
+    lms r1, (v_y2)
+    lms r4, (v_y1)
+    sub r1, r4
+    link #4
+    iwt r15, #slope
+    nop                             ; slot
+    move r10, r0
+    lms r5, (v_x1)
+    swap r5
+    iwt r0, #128
+    add r5, r0
+    lms r9, (v_sa)
+    lms r0, (v_y2)
+    lms r1, (v_y1)
+    sub r0, r1
+    link #4
+    iwt r15, #rows_side
+    nop                             ; slot
+tri_next:
+    lms r0, (v_tcnt)
+    dec r0
+    sms (v_tcnt), r0
+    beq obj_next
+    nop                             ; slot
+    iwt r15, #tri_loop
+    nop                             ; slot
+.assert * - fill <= 512, "the per-triangle fill path outgrew the 512-byte cache"
+obj_next:
+    lms r0, (v_optr)
+    ibt r1, #REC_STRIDE
+    add r1
+    sms (v_optr), r0
+    lms r0, (v_otp)
+    ibt r1, #OUT_STRIDE
+    add r1
+    sms (v_otp), r0
+    lms r0, (v_svp)
+    iwt r1, #G_MAXV * SV_STRIDE
+    add r1
+    sms (v_svp), r0
+    lms r0, (v_colp)
+    iwt r1, #G_MAXN * 2
+    add r1
+    sms (v_colp), r0
+    lms r0, (v_k)
+    dec r0
+    sms (v_k), r0
+    beq @done
+    nop                             ; slot
+    iwt r15, #obj_tris
+    nop                             ; slot
+@done:
+    sub r1, r1                      ; rpix READS the pixel at (r1, r2) after
+    sub r2, r2                      ;   the flush: (0, 0), a pixel of the
+                                    ;   cleared atlas, not wherever the last
+                                    ;   span left r1/r2 (outside the buffer)
+    rpix                            ; flush both pixel cache lines to RAM
+    stop
+    nop
+
+
+; =============================================================================
+; phase 3 — every drawn object: angles, vertices -> its sv block, normals ->
+; its col block, the drawn box -> outtab.big. Its own cache window.
+; =============================================================================
+.align 16
+xform:
+    cache
+    lms r0, (p_nobj)
+    sms (v_k), r0
+    iwt r0, #p_obj
+    sms (v_optr), r0
+    iwt r0, #outtab
+    sms (v_otp), r0
+    iwt r0, #celltab
+    sms (v_cellp), r0
+    iwt r0, #sv
+    sms (v_svp), r0
+    iwt r0, #col
+    sms (v_colp), r0
+obj_setup:
+    lms r9, (v_otp)
+    ldw r0, (r9)                    ; vis
+    moves r0, r0
+    bne @drawn
+    nop                             ; slot
+    iwt r15, #xnext
+    nop                             ; slot
+@drawn:
+    ibt r0, #10
+    add r0, r9
+    ldw r0, (r0)
+    sms (v_sc), r0
+    lms r9, (v_cellp)
+    ldw r0, (r9)
+    sms (v_cx), r0
+    inc r9
+    inc r9
+    ldw r0, (r9)
+    sms (v_cy), r0
+    lms r9, (v_optr)
+    ldw r0, (r9)
+    sms (v_mesh), r0
+    inc r9
+    inc r9
+    ldw r0, (r9)
+    sms (v_base), r0
+    inc r9
+    inc r9
+    ldw r0, (r9)                    ; a1
+    link #4
+    iwt r15, #sincos
+    nop                             ; slot
+    sms (v_s1), r0
+    sms (v_c1), r1
+    inc r9
+    inc r9
+    ldw r0, (r9)                    ; a2
+    link #4
+    iwt r15, #sincos
+    nop                             ; slot
+    sms (v_s2), r0
+    sms (v_c2), r1
+    ; bbox starts inverted
+    iwt r0, #255
+    sms (v_bx0), r0
+    sms (v_by0), r0
+    sub r0, r0
+    sms (v_bx1), r0
+    sms (v_by1), r0
+
+    ; ---- vertices -> sv ----------------------------------------------------
+    lms r10, (v_mesh)
+    ldw r12, (r10)                  ; nv
+    inc r10
+    inc r10
+    ldw r10, (r10)                  ; vptr
+    lms r9, (v_svp)
+    iwt r13, #@vtx
+@vtx:
+    ldw r3, (r10)
+    inc r10
+    inc r10
+    ldw r4, (r10)
+    inc r10
+    inc r10
+    ldw r5, (r10)
+    inc r10
+    inc r10
+    link #4
+    iwt r15, #rot
+    nop                             ; slot
+    ; perspective: r = recip[(z2 asr 5) + 64], times the object's scale
+    move r0, r5
+    asr
+    asr
+    asr
+    asr
+    asr
+    add r0
+    iwt r1, #recip + 128
+    add r1
+    ldw r6, (r0)
+    lms r1, (v_sc)
+    fmult r6, r1                    ; r x sc / 2
+    add r6, r6
+    fmult r0, r7                    ; x2 x r
+    add #4
+    asr
+    asr
+    asr
+    lms r1, (v_cx)
+    add r1                          ; sx
+    stw (r9)
+    inc r9
+    inc r9
+    lms r1, (v_bx0)
+    cmp r0, r1
+    bge @nx0
+    nop                             ; slot
+    sms (v_bx0), r0
+@nx0:
+    lms r1, (v_bx1)
+    cmp r0, r1
+    blt @nx1
+    nop                             ; slot
+    sms (v_bx1), r0
+@nx1:
+    fmult r0, r3                    ; y2 x r
+    add #4
+    asr
+    asr
+    asr
+    lms r1, (v_cy)
+    sub r0, r1, r0                  ; sy = cy - p
+    stw (r9)
+    inc r9
+    inc r9
+    lms r1, (v_by0)
+    cmp r0, r1
+    bge @ny0
+    nop                             ; slot
+    sms (v_by0), r0
+@ny0:
+    lms r1, (v_by1)
+    cmp r0, r1
+    blt @ny1
+    nop                             ; slot
+    sms (v_by1), r0
+@ny1:
+    loop
+    nop                             ; slot
+    link #4
+    iwt r15, #xbox                  ; once per object: outside the window
+    nop                             ; slot
+    ; ---- normals -> col (one colour byte pair per polygon) -----------------
+    lms r10, (v_mesh)
+    ibt r0, #4
+    add r10, r0
+    ldw r12, (r10)                  ; nn
+    inc r10
+    inc r10
+    ldw r10, (r10)                  ; nptr
+    lms r9, (v_colp)
+    iwt r13, #@nrm
+@nrm:
+    ldw r3, (r10)
+    inc r10
+    inc r10
+    ldw r4, (r10)
+    inc r10
+    inc r10
+    ldw r5, (r10)
+    inc r10
+    inc r10
+    link #4
+    iwt r15, #rot
+    nop                             ; slot
+    sub r0, r3, r7                  ; ny - nx
+    sub r5
+    sub r5                          ; - 2 nz
+    iwt r1, #G_LIGHT_BIAS
+    add r1
+    bmi @l0
+    nop                             ; slot
+    hib
+    lsr                             ; level = (i + bias) >> 9
+    ibt r1, #6
+    cmp r0, r1
+    blt @lok
+    nop                             ; slot
+    move r0, r1                     ; clamp to 6 (never in a slot: a MOVE
+    bra @lok                        ; is two bytes)
+    nop                             ; slot
+@l0:
+    sub r0, r0
+@lok:
+    move r1, r0
+    lsr r1                          ; lo shade = level >> 1
+    inc r0
+    lsr                             ; hi shade = (level + 1) >> 1
+    lms r2, (v_base)
+    add r1, r2
+    add r2
+    add r0
+    add r0
+    add r0
+    add r0                          ; hi << 4
+    add r1                          ; | lo
+    stw (r9)
+    inc r9
+    inc r9
+    loop
+    nop                             ; slot
+xnext:
+    lms r0, (v_optr)
+    ibt r1, #REC_STRIDE
+    add r1
+    sms (v_optr), r0
+    lms r0, (v_otp)
+    ibt r1, #OUT_STRIDE
+    add r1
+    sms (v_otp), r0
+    lms r0, (v_cellp)
+    ibt r1, #4
+    add r1
+    sms (v_cellp), r0
+    lms r0, (v_svp)
+    iwt r1, #G_MAXV * SV_STRIDE
+    add r1
+    sms (v_svp), r0
+    lms r0, (v_colp)
+    iwt r1, #G_MAXN * 2
+    add r1
+    sms (v_colp), r0
+    lms r0, (v_k)
+    dec r0
+    sms (v_k), r0
+    beq @xdone
+    nop                             ; slot
+    iwt r15, #obj_setup
+    nop                             ; slot
+@xdone:
+    iwt r15, #fill
+    nop                             ; slot
+
+; --- sincos: R0 = angle (any; masked to 0..255) -> R0 = sin, R1 = cos -----
+sincos:
+    iwt r1, #255
+    and r1
+    add r0
+    iwt r1, #sintab
+    add r1
+    move r1, r0
+    ldw r0, (r0)
+    iwt r6, #128
+    add r1, r6
+    ldw r1, (r1)
+    ret
+
+; --- rot: (R3, R4, R5) = (x, y, z) model -> R7 = x2, R3 = y2, R5 = z2 -----
+; (pixel x 32 units). Clobbers R0, R6, R8.
+rot:
+    asr r4                          ; y to x 64, the scale z1 arrives at
+    lms r6, (v_c1)
+    fmult r7, r3                    ; x c1
+    fmult r8, r5                    ; z c1
+    lms r6, (v_s1)
+    fmult r0, r5                    ; z s1
+    add r7, r0                      ; x1
+    fmult r0, r3                    ; x s1
+    sub r8, r0                      ; z1
+    lms r6, (v_c2)
+    fmult r3, r4                    ; y c2
+    fmult r5, r8                    ; z1 c2
+    lms r6, (v_s2)
+    fmult r0, r8                    ; z1 s2
+    sub r3, r0                      ; y2
+    fmult r0, r4                    ; y s2
+    add r5, r0                      ; z2
+    asr r7                          ; x2 = x1 / 2
+    ret
+.assert * - xform <= 512, "the transform phase outgrew the 512-byte cache"
+
+; --- xbox: the drawn box -> outtab.big (0: the cell's centre 16 x 16 holds
+; it, so the 65816 places a 16 x 16 sprite). Once per object, so it sits
+; outside the cache window. Clobbers R0, R1, R2, R5, R9.
+xbox:
+    ibt r5, #1
+    lms r2, (v_cx)
+    lms r0, (v_bx0)
+    sub r0, r2
+    ibt r1, #-8
+    cmp r0, r1
+    blt @big
+    nop                             ; slot
+    lms r0, (v_bx1)
+    sub r0, r2
+    ibt r1, #9
+    cmp r0, r1
+    bge @big
+    nop                             ; slot
+    lms r2, (v_cy)
+    lms r0, (v_by0)
+    sub r0, r2
+    ibt r1, #-8
+    cmp r0, r1
+    blt @big
+    nop                             ; slot
+    lms r0, (v_by1)
+    sub r0, r2
+    ibt r1, #9
+    cmp r0, r1
+    bge @big
+    nop                             ; slot
+    sub r5, r5
+@big:
+    lms r9, (v_otp)
+    ibt r0, #8
+    add r9, r0
+    stw (r9), r5
+    ret
+
+; ---- data ----------------------------------------------------------------------
+.align 2                            ; LDW wants even addresses
+.include "opoly_data.gsu"           ; generated: tables, meshes, cells, floor
+
+.align 2
+sv:     .res G_MAXOBJ * G_MAXV * SV_STRIDE
+col:    .res G_MAXOBJ * G_MAXN * 2

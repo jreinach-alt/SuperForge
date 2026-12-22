@@ -219,18 +219,19 @@ def test_obj_screen_size_scmr_and_buffers(tmp_path):
     assert f"ES_G_ATLAS_SCBR1 = ${(atlas.start + 4096) // 1024:02X}" in ginc
 
 
-def test_obj_screen_4_colours(tmp_path):
+def test_obj_screen_4_colours_refused(tmp_path):
+    """F7: OBJ tiles are 4bpp only. A 4-colour OBJ-mode screen plots 2bpp
+    tiles that no OAM entry can name, so the allocator refuses it."""
     body = OBJ_SCREEN.replace("colors = 16", "colors = 4").replace(
         "buffers = 2", "buffers = 1")
-    alloc = one(tmp_path, body)
-    emit(alloc, tmp_path / "out")
-    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
-    assert "ES_G_ATLAS_SCMR = $24" in ginc
-    assert "ES_G_ATLAS_BUF_BYTES = 2048" in ginc
+    with pytest.raises(SchemaError, match="16 colours"):
+        one(tmp_path, body)
 
 
 @pytest.mark.parametrize("bad,match", [
-    ('height = "obj"\ncolors = 256\nobj_tiles = 128\n', "4 or 16"),
+    ('height = "obj"\ncolors = 256\nobj_tiles = 128\n', "16 colours"),
+    # F7: 2bpp tiles OAM cannot name (OBJ is 4bpp only)
+    ('height = "obj"\ncolors = 4\nobj_tiles = 128\n', "16 colours"),
     ('height = "obj"\ncolors = 16\n', "obj_tiles"),
     ('height = "obj"\ncolors = 16\nobj_tiles = 24\n', "obj_tiles"),
     ('height = "obj"\ncolors = 16\nobj_tiles = 528\n', "511"),

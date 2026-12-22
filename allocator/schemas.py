@@ -764,11 +764,15 @@ class HdmaClaim:
     # indirect only: the pointers are what let a band carry the owner's
     # live shadow instead of a copy that goes stale.
     gate_of: str = ""
-    own_channel: bool = False  # vblank only: never time-share a channel an
-                               # ACTIVE claim (HDMA) uses in this scene, so
-                               # the GP-DMA clobbers no HDMA register and the
-                               # NMI core's re-arm can stop at the last HDMA
-                               # channel (ES_SM_HDMA_REARM_BYTES)
+    own_channel: bool = False  # vblank only: a channel above the last
+                               # ACTIVE claim (HDMA) of EVERY scene, so the
+                               # GP-DMA clobbers no HDMA register and the NMI
+                               # core's re-arm (ES_SM_REARM_MASK: channels
+                               # with an active claim in some scene) never
+                               # touches it (allocate._own_above_rearm
+                               # re-places or refuses). A consumer that relies
+                               # on it asserts its channel is outside the
+                               # mask (gsu_obj.asm)
     # prearmed_gpdma: an ACTIVE-phase claim whose channel is NOT run by HDMA
     # but pre-armed in the sm_hdma register shadow as a GP-DMA (A1T -> a
     # staged block, DAS = its byte count) and fired by an MDMAEN write during
@@ -1790,10 +1794,11 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             h, c = t.get("height"), t.get("colors")
             ot = t.get("obj_tiles", 0)
             if h == GSU_OBJ_HEIGHT:
-                if c == 256:
+                if c != 16:
                     raise SchemaError(
-                        f"{w}: an OBJ-mode screen is 4 or 16 colours - OBJ "
-                        f"tiles are 4bpp and the PPU has no 8bpp sprite")
+                        f"{w}: an OBJ-mode screen is 16 colours - OBJ tiles "
+                        f"are 4bpp: the PPU has no 2bpp or 8bpp sprite, so "
+                        f"colors = {c} would plot tiles OAM cannot name")
                 if (not ot or ot % GSU_OBJ_TILE_ROW
                         or ot > GSU_OBJ_MAX_TILES):
                     raise SchemaError(

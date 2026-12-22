@@ -28,6 +28,8 @@ GD_FPS_C    = 26
 GD_CLOCK_C  = 11
 
 GD_NOBJ_START = 8                   ; one row of mixed solids at boot
+; TICK: ok — a cosmetic spin of the demo's solids: ~20% slower by wall time at
+; 50 Hz, nothing keys off it.
 GD_SPIN1    = 1                     ; angle steps per frame (about Y, X)
 GD_SPIN2    = 2
 

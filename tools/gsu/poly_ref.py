@@ -83,18 +83,21 @@ def load_obj(path: Path) -> tuple[list, list]:
     return verts, faces
 
 
-def import_mesh(path: Path) -> Mesh:
-    """An OBJ -> integer mesh: scaled to RADIUS, polygons fan-triangulated,
-    one flat normal per polygon. Refuses what the renderer cannot draw."""
+def import_mesh(path: Path, radius: int = RADIUS, maxv: int = MAXV,
+                maxn: int = MAXN) -> Mesh:
+    """An OBJ -> integer mesh: scaled to `radius` px, polygons
+    fan-triangulated, one flat normal per polygon. Refuses what the renderer
+    cannot draw (the limits are the GSU program's array sizes: gsu_poly's by
+    default, gsu_opoly passes its own)."""
     v, faces = load_obj(path)
     if not v or not faces:
         raise ValueError(f"{path.name}: no vertices or faces")
-    if len(v) > MAXV:
-        raise ValueError(f"{path.name}: {len(v)} vertices > MAXV {MAXV}")
-    if len(faces) > MAXN:
-        raise ValueError(f"{path.name}: {len(faces)} polygons > MAXN {MAXN}")
+    if len(v) > maxv:
+        raise ValueError(f"{path.name}: {len(v)} vertices > MAXV {maxv}")
+    if len(faces) > maxn:
+        raise ValueError(f"{path.name}: {len(faces)} polygons > MAXN {maxn}")
     r = max(math.sqrt(sum(c * c for c in p)) for p in v)
-    s = RADIUS * UNIT / r
+    s = radius * UNIT / r
     verts = [tuple(round(c * s) for c in p) for p in v]
     normals, tris = [], []
     for fi, f in enumerate(faces):

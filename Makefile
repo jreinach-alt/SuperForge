@@ -2,7 +2,8 @@
 # Run from superforge/. The allocator is part of the BUILD: an infeasible
 # declaration or a raw address literal STOPS the build (non-zero exit).
 
-PY      := python3
+# `make PYTHON=<venv python>` (or PY=) when pytest lives only in a venv
+PY      := $(or $(PYTHON),python3)
 BUILD   := build
 
 # `make -n gates` IS NOT A DRY RUN. The gates body is one shell line with
@@ -419,6 +420,75 @@ $(BUILD)/gsu_demo.sfc: $(GD_ASM) $(GD)/gd.inc \
 	$(PY) tools/fix_checksum.py $@
 
 gsu_demo: $(BUILD)/gsu_demo.sfc
+
+# ---- gsu_m7_demo: SuperFX solids as SPRITES over a Mode 7 floor -------------
+# The GSU draws each solid into a 32 x 32 cell of an OBJ-layout atlas
+# (gsu_obj: SCMR OBJ mode, two buffers, the STOP interrupt) and projects it
+# onto the floor (gsu_opoly); the NMI copies atlas + OAM in one VBlank and
+# points the floor at the picture's camera. opoly.gsu is assembled AT its
+# allocator-placed Game Pak RAM offset; its tables, meshes and floor tables
+# come from tools/gsu/opoly_ref.py — the tests' bit-exact reference. The
+# poses are this rail's own (192 rows below a 32-line HUD), generated into
+# its private dir (the shared poses_*.bin names are other rails').
+GM7      := game/gsu_m7_demo
+GM7_MAP  := $(BUILD)/gm7
+GM7_GEN  := $(BUILD)/gm7/gen
+GM7_ASM  := $(GM7)/main.asm $(wildcard $(GM7)/scenes/*.asm) \
+            $(wildcard engine/features/*/*.asm)
+
+$(GM7_MAP)/engine_state_globals.inc $(GM7_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(GM7)/game.toml \
+		$(GM7)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(GM7) --features-dir engine/features \
+		--out $(GM7_MAP)
+
+$(GM7_GEN)/opoly_const.gsu $(GM7_GEN)/opoly_data.gsu $(GM7_GEN)/gsu_opoly_pal.bin \
+		$(GM7_GEN)/gsu_opoly_tabs.inc: tools/gsu/opoly_ref.py tools/gsu/poly_ref.py \
+		$(wildcard $(GM7)/meshes/*.obj) | $(BUILD)
+	$(PY) tools/gsu/opoly_ref.py gen $(GM7_GEN) --meshes $(GM7)/meshes
+
+$(GM7_GEN)/gsu_opoly.bin $(GM7_GEN)/gsu_opoly.inc: \
+		engine/features/gsu_opoly/opoly.gsu $(GM7_GEN)/opoly_const.gsu \
+		$(GM7_GEN)/opoly_data.gsu tools/gsu/asm.py tools/gsu/isa.py \
+		$(GM7_MAP)/symbol_map.json
+	$(PY) tools/gsu/asm.py engine/features/gsu_opoly/opoly.gsu --strict \
+		-I $(GM7_GEN) --org-symbol ES_G_GOPOLY_IMG --map $(GM7_MAP)/symbol_map.json \
+		-o $(GM7_GEN)/gsu_opoly.bin --inc $(GM7_GEN)/gsu_opoly.inc \
+		--list $(GM7_GEN)/gsu_opoly.lst
+
+$(GM7_GEN)/gm7_poses_ab.bin $(GM7_GEN)/gm7_poses_cd.bin: tools/gen_pose_tables.py | $(BUILD)
+	@mkdir -p $(GM7_GEN)/poses
+	$(PY) tools/gen_pose_tables.py --lines 192 --scale-far 960 \
+		--scale-near 72 $(GM7_GEN)/poses
+	mv $(GM7_GEN)/poses/poses_ab.bin $(GM7_GEN)/gm7_poses_ab.bin
+	mv $(GM7_GEN)/poses/poses_cd.bin $(GM7_GEN)/gm7_poses_cd.bin
+	@rmdir $(GM7_GEN)/poses 2>/dev/null || true
+
+$(BUILD)/gsu_m7_demo.sfc: $(GM7_ASM) $(GM7)/gm7.inc \
+		$(GM7_MAP)/engine_state_globals.inc \
+		$(GM7_GEN)/gsu_opoly.bin $(GM7_GEN)/gsu_opoly.inc \
+		$(GM7_GEN)/gsu_opoly_pal.bin $(GM7_GEN)/gsu_opoly_tabs.inc \
+		$(GM7_GEN)/gm7_poses_ab.bin $(GM7_GEN)/gm7_poses_cd.bin \
+		$(BUILD)/assets/m7c_map.bin $(BUILD)/assets/m7c_pal.bin \
+		$(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_gsu_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(GM7_MAP)/symbol_map.json $(GM7_ASM)
+	$(CA65) -I $(GM7_MAP) -I $(VROM) -I $(GM7) -I $(GM7_GEN) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/input2 -I engine/features/mtap \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/m7c_floor -I engine/features/mode7_persp \
+		-I engine/features/split_band -I engine/features/oam_sprites \
+		-I engine/features/gsu_obj -I engine/features/gsu_opoly \
+		-I engine/features/gsu \
+		--bin-include-dir $(BUILD)/assets --bin-include-dir $(GM7_GEN) \
+		-o $(BUILD)/gsu_m7_demo.o $(GM7)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_512k.cfg -o $@ $(BUILD)/gsu_m7_demo.o
+	$(PY) tools/fix_checksum.py $@
+
+gsu_m7_demo: $(BUILD)/gsu_m7_demo.sfc
 
 # ---- sprite_game: the OBJ-only catch game -
 # The oam_sprites ISOLATION rail: no BG feature, no text — two 8x8 sprites
@@ -3781,7 +3851,7 @@ gates: | $(BUILD)
 	run sa1_demo; run sa1_boost_demo; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
-	run gsu_demo; \
+	run gsu_demo; run gsu_m7_demo; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -3803,7 +3873,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo gsu_demo msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -3979,7 +4049,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4226,7 +4296,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads gsu_demo msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads gsu_demo gsu_m7_demo msu1_demo stomper \
 	msu1_fmv_demo \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

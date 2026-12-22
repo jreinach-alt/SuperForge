@@ -1,0 +1,70 @@
+# gsu_opoly — flat-shaded polygon objects drawn by the GSU into gsu_obj's
+# sprite atlas, each standing at its projected point on a Mode 7 floor.
+# Scene-scoped. docs/gsu.md §8.
+#
+# The program (opoly.gsu) is assembled by tools/gsu/asm.py AT the Game Pak RAM
+# offset of the `gopoly_img` claim, copied there from ROM at scene enter, and
+# run once per picture through gsu_obj. Its tables, meshes and the floor's
+# inverse-projection tables come from tools/gsu/opoly_ref.py, which is ALSO
+# the bit-exact reference tests/test_gsu_m7_demo.py compares against.
+#
+# THE INTERFACE TO THE GAME is one parameter block (`gop_stage`, the layout of
+# opoly.gsu's `params`): object count, camera x / y, floor pose, and per
+# object mesh, colour ramp, two angles, world x / y and hover height. The game
+# writes the stage; gop_commit publishes it (interrupts masked) to `gop_snap`
+# with a sequence number; gop_kick copies the snapshot into Game Pak RAM and
+# starts a job whenever the GSU is idle and the sequence moved.
+#
+# THE PROJECTION IS THE GSU'S, and so is the picture: one job computes where
+# each object stands on the floor AND draws it, so the OAM placement and the
+# atlas the NMI copies always belong to the same camera.
+name = "gsu_opoly"
+role = "feature"
+depends = ["gsu_obj", "gopoly_rom"]
+
+# Code + tables + meshes + scratch. Pinned at 0: the variables must sit below
+# $200 for the GSU's 3-byte LMS/SMS forms.
+[[claims.gsu_ram]]
+name = "gopoly_img"
+kind = "data"
+bytes = 12288
+at = 0
+
+# OBJ palette 0 (hardware contract: OBJ palettes are CGRAM 128..255): colour
+# 0 transparent, 3 ramps x 4 shades at 2..13.
+[[claims.cgram]]
+name = "gopoly_pal"
+words = 16
+at = 128
+
+# The parameter block twice (stage: the game's; snap: published, what jobs
+# read) + the sort scratch the STOP handler uses (8 x 8 B).
+[[claims.wram]]
+name = "gop_stage"
+bytes = 124
+
+[[claims.wram]]
+name = "gop_snap"
+bytes = 124
+
+# Per buffer, the camera (x, y, pose) its picture was drawn for, and the one
+# SHOWN (copied by gop_shown in the VBlank that puts a picture on screen):
+# the scene points the floor at SHOWN, so objects and floor always belong
+# to the same camera.
+[[claims.wram]]
+name = "gop_view"
+bytes = 18
+
+[[claims.wram]]
+name = "gop_sort"
+bytes = 64
+
+[[claims.dp]]
+name = "gop_st"
+bytes = 6                # seq(2) started(2) halt(2)
+
+# The STOP handler's scratch: it runs from the IRQ, so it never shares the
+# main thread's transient zone.
+[[claims.dp]]
+name = "gop_irq"
+bytes = 16

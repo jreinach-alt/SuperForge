@@ -11,9 +11,12 @@
 
 GSU_CTL_BUSY    = ES_GSU_CTL + 0    ; u8: a job is (or was) running
 GSU_CTL_CLSR    = ES_GSU_CTL + 1    ; u8: 0 = 10.74 MHz, 1 = 21.48 MHz
+; TICK: ok — a COUNT of pictures copied, ever: not a duration, and no region changes how many pictures there are.
 GSU_CTL_SHOWN   = ES_GSU_CTL + 2    ; u16: frames copied to VRAM, ever
 GSU_CTL_WTICK   = ES_GSU_CTL + 4    ; u16: VBlanks in the current fps window
+; TICK: ok — a COUNT of pictures in the window; the window is one SECOND per region (GSU_CTL_WLEN, 60 or 50 VBlanks).
 GSU_CTL_WSHOWN  = ES_GSU_CTL + 6    ; u16: frames copied in the window
+; TICK: ok — the result of that one-second window: a picture rate, region-correct by construction.
 GSU_CTL_FPS     = ES_GSU_CTL + 8    ; u16: frames copied in the last window
 GSU_CTL_BAND    = ES_GSU_CTL + 10   ; u16: the scanline the last band copy
                                     ; ended on (OPVCT, read after the DMA)
@@ -349,22 +352,11 @@ gsu_copy_now:
 ; RAM is the canvas the copy left in VRAM. tests/test_gsu_demo.py recomputes
 ; both in Python from Mesen's memory.
 
-; WIDTH-RISK: entry A8 I16 with the byte in A; exit A8 I16. Toggles only the
-; A width (rep/sep #$20) around the table index; X is the 16-bit index.
+.include "gsu_crc16.inc"          ; GSU_CRC16_BYTE / GSU_CRC16_TABLE (shared)
+
+; WIDTH-RISK: entry A8 I16 with the byte in A; exit A8 I16 (GSU_CRC16_BYTE).
 .macro GSU_CRC_BYTE
-    eor z:GSU_CTL_CRC + 1           ; the index: byte ^ crc_hi
-    rep #$20
-    .a16
-    and #$00FF
-    asl a
-    tax
-    sep #$20
-    .a8
-    lda z:GSU_CTL_CRC               ; crc = (crc << 8) ^ table[index]
-    eor f:gsu_crc_tab + 1, x
-    sta z:GSU_CTL_CRC + 1
-    lda f:gsu_crc_tab, x
-    sta z:GSU_CTL_CRC
+    GSU_CRC16_BYTE GSU_CTL_CRC, gsu_crc_tab
 .endmacro
     .a16                            ; the macro body is not code: the tracking
                                     ; here is gsu_copy_now's exit (A16)
@@ -445,18 +437,6 @@ gsu_crc_vram:
 
 .segment "RODATA"
 ; the CRC-16/XMODEM table, built by the assembler (no hand-typed constants)
-GSU_CRC_POLY = (1 << 12) | (1 << 5) | 1
 gsu_crc_tab:
-gsu_crc_c .set 0
-.repeat 256, I
-    gsu_crc_c .set I << 8
-    .repeat 8
-        .if gsu_crc_c & (1 << 15)
-            gsu_crc_c .set ((gsu_crc_c << 1) ^ GSU_CRC_POLY) & ((1 << 16) - 1)
-        .else
-            gsu_crc_c .set (gsu_crc_c << 1) & ((1 << 16) - 1)
-        .endif
-    .endrepeat
-    .word gsu_crc_c
-.endrepeat
+    GSU_CRC16_TABLE
 .segment "CODE"

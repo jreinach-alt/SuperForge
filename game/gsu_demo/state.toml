@@ -2,6 +2,8 @@
 # gsu_poly claims).
 [scene.play]
 paused = "u16@dp"        # non-zero: the angles hold (Start toggles)
+# TICK: ok -- a round-robin over four HUD fields, one per frame: a UI cadence
+# (each field refreshes every 4 frames at either region), nothing keys off it.
 hud_slot = "u16@dp"      # which HUD field this frame reprints (0..3): the
                          # VBlank text queue carries one 4-cell run a frame
 check = "u16@dp"         # non-zero: X asked for a self-check; it runs once
