@@ -110,20 +110,34 @@ SF_HDR_DEST = $01           ; default: $01 = North America.
 .ifndef SF_IRQ_VECTOR
 SF_IRQ_VECTOR = NMI_STUB
 .endif
+; The same opt-in for the native BRK and COP vectors (a crash catcher: a jump
+; into zero-filled memory executes $00 = BRK). Default NMI_STUB, byte-identical.
+.ifndef SF_BRK_VECTOR
+SF_BRK_VECTOR = NMI_STUB
+.endif
+.ifndef SF_COP_VECTOR
+SF_COP_VECTOR = NMI_STUB
+.endif
 
 ; native mode
 .word $0000, $0000          ; $FFE0/$FFE2 reserved
-.word NMI_STUB              ; $FFE4 COP
-.word NMI_STUB              ; $FFE6 BRK
+.word SF_COP_VECTOR         ; $FFE4 COP (opt-in; default = the stub)
+.word SF_BRK_VECTOR         ; $FFE6 BRK (opt-in; default = the stub)
 .word NMI_STUB              ; $FFE8 ABORT
 .word NMI                   ; $FFEA NMI (VBlank)
 .word $0000                 ; $FFEC reserved
 .word SF_IRQ_VECTOR         ; $FFEE IRQ (opt-in; default = the stub)
-; emulation mode
+; emulation mode. The engine never returns to emulation mode after the
+; coldstart XCE, so these fire only for a runaway that executed `sec; xce`.
+; A crash catcher opts in with SF_EMU_VECTOR (COP, NMI, IRQ/BRK; RESET and
+; ABORT stay). Default NMI_STUB, byte-identical.
+.ifndef SF_EMU_VECTOR
+SF_EMU_VECTOR = NMI_STUB
+.endif
 .word $0000, $0000          ; $FFF0/$FFF2 reserved
-.word NMI_STUB              ; $FFF4 COP
+.word SF_EMU_VECTOR         ; $FFF4 COP (opt-in; default = the stub)
 .word $0000                 ; $FFF6 reserved
 .word NMI_STUB              ; $FFF8 ABORT
-.word NMI_STUB              ; $FFFA NMI
+.word SF_EMU_VECTOR         ; $FFFA NMI (opt-in; default = the stub)
 .word RESET                 ; $FFFC RESET (power-on entry)
-.word NMI_STUB              ; $FFFE IRQ/BRK
+.word SF_EMU_VECTOR         ; $FFFE IRQ/BRK (opt-in; default = the stub)

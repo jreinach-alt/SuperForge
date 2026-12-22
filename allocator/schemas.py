@@ -1453,6 +1453,9 @@ class GsuRamClaim:
     buffers: int = 1
     snes_window: bool = False
     obj_tiles: int = 0          # OBJ mode (height = "obj"): the tile prefix
+    battery: bool = False       # this data must survive power-off: the cart
+                                # header declares a battery ($FFD6 GSU + RAM +
+                                # battery, allocate.gsu_header_bytes)
 
     @property
     def bpp(self) -> int:
@@ -1781,7 +1784,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         w = f"{where} [[claims.gsu_ram]] #{i}"
         _table(t, w, {"name": str, "kind": str},
                {"bytes": int, "at": int, "height": (int, str), "colors": int,
-                "buffers": int, "snes_window": bool, "obj_tiles": int})
+                "buffers": int, "snes_window": bool, "obj_tiles": int,
+                "battery": bool})
         kind = t["kind"]
         if kind not in GSU_RAM_KINDS:
             raise SchemaError(f"{w}: kind must be one of {GSU_RAM_KINDS}")
@@ -1837,6 +1841,12 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                 raise SchemaError(f"{w}: a data claim needs bytes > 0")
         if "at" in t and t["at"] < 0:
             raise SchemaError(f"{w}: at must be non-negative")
+        if t.get("battery") and kind != "data":
+            # A battery backs the whole chip, but what a game DECLARES is
+            # the state it needs kept: a log, a save. A picture is redrawn
+            # every frame, so a screen claiming persistence is a mistake.
+            raise SchemaError(f"{w}: battery applies to kind=data only (the "
+                              f"state that must survive power-off)")
         hh = t.get("height", 0)
         gsu_ram.append(GsuRamClaim(name=_name_ok(t["name"], w), kind=kind,
                                    bytes=size, at=t.get("at"),
@@ -1844,7 +1854,8 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                                    colors=t.get("colors", 0),
                                    buffers=t.get("buffers", 1),
                                    snes_window=t.get("snes_window", False),
-                                   obj_tiles=t.get("obj_tiles", 0)))
+                                   obj_tiles=t.get("obj_tiles", 0),
+                                   battery=t.get("battery", False)))
 
     cgram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("cgram", []), where)):

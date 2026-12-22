@@ -219,7 +219,11 @@ snes_window_bytes = 0x2000      # $00-$3F:$6000-$7FFF mirrors $70:0000-$1FFF
 io = [0x3000, 0x34FF]           # GSU registers + 512 B cache RAM (+ mirrors)
 rom_max_bytes = 0x200000        # the GSU sees LoROM banks $00-$3F only (2 MB)
 map_mode = 0x20                 # $FFD5: slow LoROM — the board maps no FastROM
-cart_type = 0x14                # $FFD6: ROM + GSU + RAM (no battery in v1)
+cart_type = 0x14                # $FFD6: ROM + GSU + RAM
+cart_type_battery = 0x15        # $FFD6: ROM + GSU + RAM + battery — chosen
+                                # when a gsu_ram data claim declares
+                                # battery = true (a cart loader writes the RAM
+                                # back to storage only for this type)
 # Bus ownership (SCMR): RON gives the cart ROM to the GSU, RAN the RAM. While
 # GO=1 and RON=1 the 65816 reads FIXED values for ROM — its exception vectors
 # become $0100/$0104/$0108/$010C in bank 0 WRAM (fullsnes "GSU Interrupt

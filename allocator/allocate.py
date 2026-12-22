@@ -77,6 +77,9 @@ class Placement:
     # gsu_ram screen only: (height, colors, buffers, buffer_bytes) — what the
     # SCBR/SCMR emission derives from. () for every other placement.
     geom: tuple = ()
+    # gsu_ram data only: the claim declared `battery = true` (its bytes must
+    # survive power-off), which makes the cart header declare a battery.
+    battery: bool = False
 
     @property
     def end(self) -> int:
@@ -1799,7 +1802,7 @@ def place_gsu_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
             "gsu_ram and sram claims in one composition: a SuperFX cart has "
             "no LoROM SRAM window ($FFD8 must be 0; its Game Pak RAM is "
             "declared through $FFBD). Put persistent state in a gsu_ram "
-            "data claim instead (v1 models no battery on GSU RAM)")
+            "data claim with battery = true instead")
     g = _gsu(sub)
     cap = g["ram_bytes"]
     unit = g["screen_unit_bytes"]
@@ -1826,7 +1829,7 @@ def place_gsu_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
                 f"${c.at:04X}..${c.at + c.bytes:04X} is not free (or past the "
                 f"{cap} B cap)")
         out.append(Placement(c.name, "gsu_ram", c.at, c.bytes, GLOBAL, who,
-                             kind=c.kind, geom=geom(c)))
+                             kind=c.kind, geom=geom(c), battery=c.battery))
     free = [t for t in claims if t[0].at is None]
     # window claims first (they have the tightest constraint), then screens
     # (alignment), then data largest-first — deterministic.
@@ -1844,7 +1847,7 @@ def place_gsu_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
                 f"gsu_ram: '{c.name}' ({who}, {c.bytes} B) does not fit in "
                 f"{where}. Demand: {demand}")
         out.append(Placement(c.name, "gsu_ram", at, c.bytes, GLOBAL, who,
-                             kind=c.kind, geom=geom(c)))
+                             kind=c.kind, geom=geom(c), battery=c.battery))
     for p in out:
         src = next(c for c, _ in claims if c.name == p.name)
         if src.snes_window and p.end > window:
@@ -1864,6 +1867,12 @@ def gsu_header_bytes(placements: list[Placement],
     size goes in the EXTENDED header at $FFBD (2^N KB; 32 KB and 64 KB are
     the sizes that exist). The size covers the highest placed byte, not the
     sum — a pinned claim near the top needs the whole chip.
+
+    The chipset byte is a function of the claims too: a gsu_ram data claim
+    declaring `battery = true` makes it the substrate's cart_type_battery
+    ($15, ROM + GSU + RAM + battery) — the type a cart loader keys on to
+    write the RAM back to non-volatile storage — and every other GSU cart
+    keeps cart_type ($14), byte for byte.
     """
     ps = [p for p in placements if p.cls == "gsu_ram"]
     if not ps:
@@ -1877,7 +1886,9 @@ def gsu_header_bytes(placements: list[Placement],
         raise AllocationError(
             f"GSU header derivation: RAM top ${top:X} needs 1024<<{n} B, past "
             f"the modelled {g['ram_bytes']} B")
-    return {"cart_type": g["cart_type"], "map_mode": g["map_mode"],
+    battery = any(p.battery for p in ps)
+    return {"cart_type": g["cart_type_battery"] if battery else g["cart_type"],
+            "map_mode": g["map_mode"], "battery": battery,
             "xram_size": n, "ram_bytes": 1024 << n, "demand": top}
 
 
@@ -4192,7 +4203,9 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         glines += [
             "; ---- cart header derivation (gsu_ram demand -> SuperFX header) ----",
             f"SF_HDR_CART_TYPE = ${ghdr['cart_type']:02X}"
-            f"    ; $FFD6: ROM + GSU + RAM",
+            f"    ; $FFD6: ROM + GSU + RAM"
+            + (" + battery (a gsu_ram claim declared battery)"
+               if ghdr["battery"] else ""),
             f"SF_HDR_MAP_MODE = ${ghdr['map_mode']:02X}"
             f"    ; $FFD5: slow LoROM (GSU boards map no FastROM)",
             f"SF_HDR_XRAM_SIZE = ${ghdr['xram_size']:02X}"
@@ -4396,6 +4409,8 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         # reads like a field someone forgot to fill.
         if p.cls == "rom":
             d["backed_by"] = p.backed_by
+        if p.battery:       # only where declared: every other map unchanged
+            d["battery"] = True
         return d
 
     jmap = {

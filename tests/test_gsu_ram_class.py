@@ -3,7 +3,9 @@
 What the class owns (docs/gsu.md):
   * screens sized from geometry, every buffer on a 1 KB boundary (SCBR);
   * `snes_window` claims inside the first 8 KB;
-  * the SuperFX header derivation ($FFD5 $20, $FFD6 $14, $FFBD size);
+  * the SuperFX header derivation ($FFD5 $20, $FFD6 $14, $FFBD size); a
+    data claim that declares `battery = true` makes it $15 (ROM + GSU + RAM
+    + battery), the only type a cart writes back to storage;
   * refusal beside `sram`; the GSU I/O window granted only to GSU carts;
   * no_literals: a hand-written $70xxxx literal inside a claim is a finding.
 """
@@ -75,6 +77,33 @@ def test_emission_scbr_scmr_and_header(tmp_path):
     assert "SF_HDR_MAP_MODE = $20" in ginc
     # top of demand > 32 KB -> 64 KB chip, 2^6 KB
     assert "SF_HDR_XRAM_SIZE = $06" in ginc
+
+
+def test_battery_claim_makes_the_header_15(tmp_path):
+    body = CODE + ('[[claims.gsu_ram]]\nname = "log"\nkind = "data"\n'
+                   'bytes = 1024\nbattery = true\n')
+    alloc = one(tmp_path, body)
+    hdr = gsu_header_bytes(alloc.globals_map, SUB)
+    assert hdr["cart_type"] == 0x15 and hdr["battery"]
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert "SF_HDR_CART_TYPE = $15" in ginc
+    sm = json.loads((tmp_path / "out" / "symbol_map.json").read_text())
+    log = next(p for p in sm["globals"] if p["sym"] == "ES_G_LOG")
+    assert log.get("battery") is True
+    code = next(p for p in sm["globals"] if p["sym"] == "ES_G_CODE")
+    assert "battery" not in code, "the key appears only where declared"
+
+
+def test_no_battery_claim_keeps_14(tmp_path):
+    alloc = one(tmp_path, CODE)
+    hdr = gsu_header_bytes(alloc.globals_map, SUB)
+    assert hdr["cart_type"] == 0x14 and not hdr["battery"]
+
+
+def test_battery_refused_on_a_screen(tmp_path):
+    with pytest.raises(SchemaError, match="battery"):
+        feature(tmp_path, "gs", SCREEN + "battery = true\n")
 
 
 @pytest.mark.parametrize("h,c,bits", [(128, 4, 0x00), (160, 16, 0x05),
