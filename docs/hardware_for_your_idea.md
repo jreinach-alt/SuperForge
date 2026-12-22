@@ -182,11 +182,12 @@ rail composes no audio", each with its reason.
 
 The honest list. Each entry is a flat no, with the nearest thing that works.
 
-- **Polygonal 3D.** No polygon hardware exists, and 28–37k CPU cycles per
-  frame is orders of magnitude short of rasterizing in software; this tree
-  models a plain cart, no coprocessors. Nearest proven: the Mode 7 plane for
-  the ground (`game/mode7_flight`) and sprite size tiers for objects in
-  depth (`game/railshooter`). It reads as a 3D flyover; it is a textured
+- **Polygonal 3D on a plain cart.** No polygon hardware exists, and 28–37k CPU
+  cycles per frame is orders of magnitude short of rasterizing in software. A
+  SuperFX cart can draw a few flat-shaded solids (`game/gsu_demo`,
+  `game/gsu_m7_demo`; [`chips.md`](chips.md)). Without the chip, nearest
+  proven: the Mode 7 plane for the ground (`game/mode7_flight`) and sprite
+  size tiers for objects in depth (`game/railshooter`). It reads as a 3D flyover; it is a textured
   plane and a cast of sprites, and that is the whole trick.
 - **Online play.** No network hardware, nothing to model. Nearest proven:
   two pads on a split screen — `game/split_h_2p_demo` runs two independent

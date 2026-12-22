@@ -20,9 +20,10 @@ management, working examples, and automated tests that help an agent build
 games for the actual SNES—not a browser simulation or a modern engine dressed
 up in 16-bit graphics.
 
-**And this isn't just a proof of concept.** The repository includes 42 complete
+**And this isn't just a proof of concept.** The repository includes 43
 games demonstrating everything from traditional 2D gameplay to Mode 7 flight,
-split-screen effects, and other advanced SNES techniques. Each builds into a
+split-screen effects, and other advanced SNES techniques, and seven more demos
+that drive the SuperFX, SA-1 and MSU-1 chips. Each builds into a
 real `.sfc` ROM, with automated tests that boot the game in an emulator and
 verify its output.
 
@@ -40,8 +41,8 @@ your game.
 *`mode7_flight` ("SKY RUNNER") — the d-pad turns, B throttles, L/R climb and
 dive, and altitude drives the perspective scale.*
 
-`game/` holds **42 complete games** built this way. Each one composes declared
-features, builds to a 524,288-byte ROM, and ships tests that boot that ROM on a
+`game/` holds **43 games and 7 enhancement-chip demos** built this way. Each one
+composes declared features, builds to a 524,288-byte ROM, and ships tests that boot that ROM on a
 cycle-accurate emulator and read the rendered output back.
 
 ## The idea
@@ -60,8 +61,9 @@ build proves the declaration.**
 
 - Features declare what they need in `feature.toml`; games in `game.toml` /
   `state.toml`; the machine's real limits live in `allocator/substrate.toml`.
-  There are twelve claim classes (`vram`, `wram`, `dp`, `cgram`, `oam`, `hdma`,
-  `rom`, `dma`, `dma_init`, `reg`, `spc`, `sram`) — see `allocator/schemas.py`.
+  The main claim classes are `vram`, `wram`, `dp`, `cgram`, `oam`, `hdma`,
+  `rom`, `dma`, `dma_init`, `reg`, `spc` and `sram`; the chip boards add
+  `gsu_ram`, `iram`, `bwram` and `msu1` — see `allocator/schemas.py`.
 - `allocator/allocate.py` packs the claims and **emits symbols** into
   `build/*.inc` + `build/symbol_map.json`. Nothing is hand-placed.
 - **An infeasible composition stops the build.** That is the feature, not an
@@ -97,8 +99,8 @@ frame ratio, carrying the fraction between frames. Everything downstream keeps
 saying "move one step" — what a step *is* becomes a property of the timebase.
 The same ROM then covers the same distance per **second** on both machines.
 
-It is opt-in, per game. **35 of the 42 games compose it** — every playable one,
-plus all three screen-effect rails — and every one of them is measured, at a
+It is opt-in, per game. **36 of the 43 games compose it**, and 34 of those are
+measured (`aurora` and `mill` are not), at a
 real-time parity band of **0.994–1.027** against the **0.832** an uncompensated
 game reads. The other seven decline in their own
 `game.toml`: all are determinism trials whose frame-indexed sweeps are the
@@ -109,7 +111,7 @@ the two one-time deferrals with the addenda that converted them.
 
 ## The showcase
 
-Eleven of the library's games, and what each one proves. Every clip is recorded
+Fourteen of the library's games, and what each one proves. Every clip is recorded
 from the committed ROM at full gameplay speed, one GIF second to one gameplay
 second, and cut so it rejoins itself — the loop points and their measured seams
 are in [`reports/gallery_loop_seams.md`](reports/gallery_loop_seams.md).
@@ -277,13 +279,40 @@ colour animation is 311,296 B of CHR traffic.
 
 ---
 
-The other 28 games are in `game/` — among them `microzero`, the smallest
+The other 29 games are in `game/` — among them `microzero`, the smallest
 complete game and the gate the whole architecture was bet on: title → a
 single-track time-trial race → results → title, one 524,288-byte ROM, globals
 surviving the scene edges and scene bytes reused across them. The `gates:` block
 of the [`Makefile`](Makefile) is the working inventory — every one is built and
 checked there. `make rail-registered` fails the build if a game is missing from
 any of the places it has to be named.
+
+## Enhancement chips
+
+The engine can also build for carts that carry an extra chip. A game opts in by
+composing the chip's feature; the allocator then derives the cartridge header,
+hands out the chip's memory, and refuses what the board cannot run. A game that
+does not opt in is an ordinary cart.
+
+| chip | demos | what they show |
+|---|---|---|
+| **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
+| **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
+| **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |
+
+These are technology demos, not finished games, and their speeds were measured
+in the emulator.
+
+**On real hardware:** the SuperFX, SA-1 and MSU-1 demos have run on a 1992 NTSC
+SNES with an FXPak Pro flash cart, except `sa1_boost_demo`, which has not been
+tried there. SuperFX and MSU-1 ran on firmware 1.11.2 and on sd2snes+ 3.0.1,
+and SA-1 on sd2snes+ 3.0.1. That is one console and one cart, and some of the
+builds were earlier than today's. [`docs/chips.md`](docs/chips.md) has the
+exact list, and says which chip to reach for.
+
+That console also turned up a fault no emulator shows: a general-purpose DMA
+on channel 5 hangs it. The allocator now refuses one in every game, and
+`gsu_copytest` is a ROM you can run to check your own console and cart.
 
 ## Quick start
 
@@ -377,19 +406,18 @@ These are rules the tree is held to by a gate, not intentions.
 - **The budgets are pins, and pins are tripwires.** VBlank 5,952 B/frame and a
   worst-case 60 fps frame of 305,348 master clocks are *measured* numbers in
   `allocator/substrate.toml`; `make measure` re-measures and fails on drift.
-- **Landing evidence is a citable artifact, not a badge.** Most recent:
-  `make bare-check` **GREEN** — every gate in `make gates`, 63 ROM images
-  measured against their own headers (53 of them *demanded* by a set derived
-  from what the gate block builds, so an image that stops being built goes red
-  by name), the full ~2,000-test suite green, both game-ROM md5 pins unmoved,
-  all from a fresh clone of HEAD. Recorded, with its SHA, in
+- **Landing evidence is a citable artifact, not a badge.** `make bare-check`
+  runs every gate in `make gates` and the full test suite from a fresh clone of
+  HEAD, and measures every ROM image against its own header. The images it
+  demands are derived from what the gate block builds, so one that stops being
+  built goes red by name. It records the result, with its SHA, in
   `build/bare_check.json`.
 
 ## The library
 
 An allocator that refuses bad compositions is only worth something if good
 compositions are plentiful, varied and hard. So the bar this engine is held to
-is a library of finished games rather than a feature checklist. All 39 declare
+is a library of finished games rather than a feature checklist. All 43 declare
 their features in a `game.toml`, take every address from the allocator, build to
 a byte-exact ROM, and are verified by booting that ROM and reading what the PPU
 actually produced.
@@ -405,9 +433,10 @@ and a proof does not.
 
 ```
 allocator/   the declarative allocator + the collision and no-literals gates
-engine/      the 65816 engine — features/ (170 dirs), toy/ (the smallest thing
+engine/      the 65816 engine — features/ (208 dirs), toy/ (the smallest thing
              the allocator can prove) and toy_bad/ (its infeasible twin)
-game/        42 games — a game.toml, its scenes, and the game's own state.toml
+game/        43 games and 7 chip demos — a game.toml, its scenes, and the
+             game's own state.toml
 tests/       pytest, driving ROMs on the cycle-accurate emulator
 tools/       setup, the linters, asset generators, the render/capture scripts
 vendor/      vendored and self-contained: the emulator harness, fonts, ROM
