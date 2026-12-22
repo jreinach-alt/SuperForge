@@ -13,7 +13,7 @@ python3 tools/shot_mode7_flight.py shots/    # -> eight PNGs of one scripted fli
 ```
 
 `tools/setup.sh` verifies before it installs — assembler/linker, SDL2, the
-emulator cores, Pillow, pytest — then runs its own sanity gates. On a genuinely
+emulator cores, Pillow, numpy, pytest, pyyaml — then runs its own sanity gates. On a genuinely
 cold box the one slow step is building the Mesen2 core (~10 minutes, cached
 afterwards); everything else is seconds.
 

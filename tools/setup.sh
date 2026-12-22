@@ -4,7 +4,8 @@
 # Verifies and installs everything needed to build and test this repo:
 #   ca65/ld65 (cc65)  — assembler + linker
 #   libSDL2/ALSA      — runtime libraries the Mesen2 core links against
-#   Pillow, pytest    — the Python side of the harness
+#   Pillow, numpy, pytest, pyyaml — the Python side of the harness and tools
+#                       (the list: tools/python_deps.txt)
 #   pytest-xdist      — optional parallel suite (`pytest tests/ -n 3`)
 #   MesenCore.so      — the cycle-accurate SNES core the tests drive
 #
@@ -110,7 +111,7 @@ else
     fi
 fi
 
-# --- 2. Python dependencies (Pillow + pytest + pytest-xdist) ----------------
+# --- 2. Python dependencies (tools/python_deps.txt) ------------------------
 # pytest-xdist is what makes `python3 -m pytest tests/ -n 3` and `make test
 # XDIST=3` work. Two things make the suite safe to parallelise, both in
 # tests/conftest.py: each worker process gets its own Mesen home via
@@ -124,15 +125,24 @@ fi
 # gate — the hosted workflow that used to run it in parallel was deleted on
 # 2026-08-22. A local `make test` is still single-threaded — XDIST unset is
 # the default.
+# THE LIST is tools/python_deps.txt ("import-name pip-name"), and `make
+# import-check` refuses an import in this repo that is not on it. The check,
+# the install and the re-check below all read that one file.
 echo "2. Checking Python dependencies..."
-PYTHON_PKGS_NEEDED=""
-python3 -c "from PIL import Image" >/dev/null 2>&1 || PYTHON_PKGS_NEEDED="Pillow"
-python3 -c "import pytest" >/dev/null 2>&1 || PYTHON_PKGS_NEEDED="$PYTHON_PKGS_NEEDED pytest"
-python3 -c "import xdist" >/dev/null 2>&1 || PYTHON_PKGS_NEEDED="$PYTHON_PKGS_NEEDED pytest-xdist"
+PY_DEPS="$REPO_ROOT/tools/python_deps.txt"
+ALL_PKGS="$(awk '!/^#/ && NF {print $2}' "$PY_DEPS" | tr '\n' ' ')"
+missing_pkgs() {            # the pip names python3 cannot import yet
+    local mod pkg
+    while read -r mod pkg; do
+        case "$mod" in ''|'#'*) continue ;; esac
+        python3 -c "import $mod" >/dev/null 2>&1 </dev/null || printf ' %s' "$pkg"
+    done < "$PY_DEPS"
+}
+PYTHON_PKGS_NEEDED="$(missing_pkgs)"
 if [ -z "$PYTHON_PKGS_NEEDED" ]; then
-    pass "Pillow + pytest + pytest-xdist already installed"
+    pass "Python packages already installed: $ALL_PKGS"
 else
-    echo "  Installing: $PYTHON_PKGS_NEEDED..."
+    echo "  Installing:$PYTHON_PKGS_NEEDED..."
     # `python3 -m pip`, NOT bare `pip`. They are frequently different
     # interpreters — pyenv, homebrew, conda, and Debian's split packaging all
     # produce a `pip` whose site-packages `python3` cannot see. The checks
@@ -145,18 +155,15 @@ else
         # failure then surfaces four steps later as a sanity-test red that
         # blames MesenRunner and SDL2. Measured 2026-10-16: exactly that, on a
         # container whose /usr/bin/pip was not /usr/local/bin/python3's.
-        STILL_MISSING=""
-        python3 -c "from PIL import Image" >/dev/null 2>&1 || STILL_MISSING="Pillow"
-        python3 -c "import pytest" >/dev/null 2>&1 || STILL_MISSING="$STILL_MISSING pytest"
-        python3 -c "import xdist" >/dev/null 2>&1 || STILL_MISSING="$STILL_MISSING pytest-xdist"
+        STILL_MISSING="$(missing_pkgs)"
         if [ -z "$STILL_MISSING" ]; then
-            pass "Python dependencies installed ($PYTHON_PKGS_NEEDED)"
+            pass "Python dependencies installed ($PYTHON_PKGS_NEEDED )"
         else
             fail "pip reported success but python3 still cannot import:$STILL_MISSING"
             echo "         python3 is $(command -v python3) ($(python3 -V 2>&1))"
             echo "         pip     is $(command -v pip 2>/dev/null || echo 'not on PATH')"
             echo "         Install into THAT python3, e.g.:"
-            echo "           python3 -m pip install --user$(printf ' %s' $STILL_MISSING)"
+            echo "           python3 -m pip install --user$STILL_MISSING"
             echo "         (on a PEP 668 'externally managed' system, add"
             echo "          --break-system-packages, or use a venv.)"
         fi
@@ -165,20 +172,24 @@ else
     fi
 fi
 
-# --- 2a. Pillow inside pytest's uv-tool Python ------------------------------
+# --- 2a. The same packages inside pytest's uv-tool Python -------------------
 # When pytest comes from `uv tool install pytest` it runs in its own isolated
 # env. Asset generators invoked from tests use sys.executable — which under
-# pytest IS that env — so a missing Pillow there surfaces as a misleading
+# pytest IS that env — so a missing package there surfaces as a misleading
 # generator error rather than a test failure. `--reinstall` is required: uv
 # treats `--with` as a no-op when the tool is already installed.
 if command -v uv >/dev/null 2>&1; then
-    echo "2a. Ensuring Pillow in pytest's uv-tool Python..."
-    if uv tool install --with Pillow pytest --reinstall >/dev/null 2>&1; then
-        pass "Pillow installed in pytest's uv-tool Python"
+    echo "2a. Ensuring the Python packages in pytest's uv-tool Python..."
+    UV_WITH=""
+    for pkg in $ALL_PKGS; do
+        [ "$pkg" = pytest ] || UV_WITH="$UV_WITH --with $pkg"
+    done
+    if uv tool install $UV_WITH pytest --reinstall >/dev/null 2>&1; then
+        pass "Python packages installed in pytest's uv-tool Python"
     else
-        echo "  [WARN] uv tool install --with Pillow pytest --reinstall failed."
+        echo "  [WARN] uv tool install$UV_WITH pytest --reinstall failed."
         echo "         If pytest is uv-tool-managed, tests that shell out to the"
-        echo "         asset generators may fail with misleading PIL errors."
+        echo "         asset generators may fail with misleading import errors."
     fi
 fi
 

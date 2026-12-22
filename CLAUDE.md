@@ -23,7 +23,7 @@ address literal stops the build. Both are the point.
 ## Build & test
 
 ```bash
-bash tools/setup.sh                    # one-time: ca65/ld65, libSDL2, Mesen2 core, Pillow, pytest
+bash tools/setup.sh                    # one-time: ca65/ld65, libSDL2, Mesen2 core, Pillow, numpy, pytest, pyyaml
 make toy                               # the allocator spine + toy ROM (32,768 B)
 make microzero                         # the smallest complete game (524,288 B)
 make toy-bad                           # the collision gate: passes iff the ALLOCATOR refused the infeasible decl
@@ -71,6 +71,8 @@ single-expression not dataflow, so an address carried in through a module
 constant is invisible; it cannot tell whether a literal is CORRECT; and it
 reaches only committed files, so a scratch script — which is what produced the
 measured instance — is outside every gate there is) ·
+`make import-check` (every third-party Python import is one `tools/setup.sh`
+installs; the one list is `tools/python_deps.txt`) ·
 `make tick-check` (the FRAME-ASSUMPTION lint, the third sibling — the class
 the allocator cannot see: no NEW site that assumes ONE TICK IS ONE FRAME,
 override `TICK: ok — <reason>`, baseline holds 350 — docs/96. A finding is

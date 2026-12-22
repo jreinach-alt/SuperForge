@@ -23,6 +23,8 @@
 #                     only, so the documented front door did not run it. Its
 #                     baseline went to zero on 2026-09-05; this is what keeps
 #                     the third state (grandfathered) from coming back.
+#   make import-check every Python import is one tools/setup.sh installs. A
+#                     machine that already has the package cannot show it.
 #   make toy-bad      the allocator collision gate (exit 0 = refused correctly)
 #   make rom-unbacked the rom-claim BACKING gate, toy-bad's presence-side twin
 #                     and the same polarity (exit 0 = the gate refused the
@@ -66,7 +68,7 @@ cd "$TOPLEVEL" || {
 # code is checked individually ("never pipe a gate", CLAUDE.md via AGENTS.md:
 # a pipe replaces the gate's exit code with the last stage's, so the gate is
 # the exit code or it is nothing).
-for gate in register width-check time-check map-check toy-bad rom-unbacked; do
+for gate in register width-check time-check map-check import-check toy-bad rom-unbacked; do
     echo "pre-push: make $gate"
     make "$gate"
     st=$?
@@ -78,5 +80,5 @@ for gate in register width-check time-check map-check toy-bad rom-unbacked; do
     fi
 done
 
-echo "pre-push: register + width-check + time-check + map-check + toy-bad + rom-unbacked green — push proceeds"
+echo "pre-push: register + width-check + time-check + map-check + import-check + toy-bad + rom-unbacked green — push proceeds"
 exit 0

@@ -1,0 +1,10 @@
+# The Python packages this repo needs, and the ONE place they are listed.
+# tools/setup.sh installs them; `make import-check` (tools/import_check.py)
+# refuses a third-party import that is not here.
+#
+# <import name>  <pip name>
+PIL     Pillow
+numpy   numpy
+pytest  pytest
+xdist   pytest-xdist
+yaml    pyyaml

@@ -32,7 +32,7 @@ LD65    := ld65
 # `microzero` in the repo root would have made `make microzero` a silent
 # no-op. The other three are the same shape and are fixed alongside it.
 .PHONY: all toy alloc no-literals toy-bad rom-unbacked clean test width-check \
-	map-check \
+	map-check import-check \
 	cleanroom print-width-targets \
 	time-check tick-check tick-census falsify determinism \
 	probe-colmap probe-pfs probe-objview microzero room probes measure \
@@ -851,7 +851,10 @@ msu1-busysim: $(BUILD)/msu1_demo_busysim.sfc
 # in docs/104 §8: a WAV recorded from this tree's own SPC song and frames
 # captured from this tree's own rails (tools/gen_msu1_content.py records
 # both, then tools/gen_msu1.py packs them).
-msu1-content: $(BUILD)/msu1_demo.sfc
+# The rails it films are prerequisites, so one command works on a fresh clone.
+msu1-content: $(BUILD)/msu1_demo.sfc $(BUILD)/mode7_flight.sfc \
+		$(BUILD)/racer.sfc $(BUILD)/platformer_stream.sfc \
+		$(BUILD)/railshooter.sfc
 	$(PY) tools/gen_msu1_content.py --rom $(BUILD)/msu1_demo.sfc
 
 # ---- msu1_fmv_demo: 8bpp FMV in a forced-blank letterbox (docs/105) -
@@ -905,7 +908,11 @@ msu1-fmv-busysim: $(BUILD)/msu1_fmv_demo_busysim.sfc
 # --- the CONTENT: the film and its soundtrack, beside build/msu1_fmv_demo.sfc.
 # Generated, large, never committed (docs/105 §8); needs the filmed rails
 # built (the tool says which).
-msu1-fmv-content: $(BUILD)/msu1_fmv_demo.sfc
+# Films eight rails, and records its music from msu1_demo's SPC song.
+msu1-fmv-content: $(BUILD)/msu1_fmv_demo.sfc $(BUILD)/msu1_demo.sfc \
+		$(BUILD)/mode7_flight.sfc $(BUILD)/microzero.sfc \
+		$(BUILD)/heathaze.sfc $(BUILD)/railshooter.sfc $(BUILD)/aurora.sfc \
+		$(BUILD)/platformer_stream.sfc $(BUILD)/mill.sfc $(BUILD)/lakeside.sfc
 	$(PY) tools/gen_msu1_fmv_content.py --rom $(BUILD)/msu1_fmv_demo.sfc
 
 # --- the mtap probe: the input stack composed ALONE (tests/test_mtap.py) ---
@@ -3901,6 +3908,7 @@ gates: | $(BUILD)
 	}; \
 	run cleanroom; \
 	run map-check; \
+	run import-check; \
 	run toy; run toy-bad; run rom-unbacked; run width-check; run time-check; \
 	run register; \
 	run rail-registered; run measure; \
@@ -4286,6 +4294,13 @@ MAP_LINT_BASELINE := reports/map_lint_baseline.json
 
 map-check:
 	@$(MAP_LINT) $(MAP_LINT_TARGETS) --baseline $(MAP_LINT_BASELINE) --summary
+
+# ---- import-check: every Python import is one setup.sh installs -----------
+# A new dependency passes every other gate on a machine that already has it:
+# bare-check clones the tree, not the Python. So this reads the imports, and
+# tools/python_deps.txt is the one list both it and tools/setup.sh use.
+import-check:
+	@$(PY) tools/import_check.py
 
 # ---- tick-check: the FRAME-ASSUMPTION gate (docs/96) ----------------------
 # The third sibling of width-check and time-check, for the class the

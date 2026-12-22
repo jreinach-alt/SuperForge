@@ -99,7 +99,7 @@ test-writing and debugging disciplines; the `.claude/hooks/` lint gate fires
 width-check + time-check on edits automatically.)
 
 ```bash
-bash tools/setup.sh          # once: ca65/ld65, libSDL2, MesenCore.so, Pillow, pytest
+bash tools/setup.sh          # once: ca65/ld65, libSDL2, MesenCore.so, Pillow, numpy, pytest, pyyaml
 make toy                     # the allocator spine: allocator + gates + toy ROM (32,768 B)
 make microzero               # the smallest complete game (524,288 B)
 make toy-bad                 # the collision gate: passes iff the ALLOCATOR refused
@@ -114,6 +114,8 @@ make time-check              # the TIME-COUPLING lint (docs/45): wall-clock wait
                              # EMPTY. Override with
                              # `# WALL-CLOCK: ok — <reason>`; a bare stamp is
                              # itself a finding.
+make import-check            # every third-party Python import is one setup.sh
+                             # installs (the list: tools/python_deps.txt)
 make cleanroom               # the name tripwire: no committed file may carry a
                              # retail game / company / brand name except through
                              # an allowlisted entry with a written reason.
