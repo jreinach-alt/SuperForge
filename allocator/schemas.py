@@ -2507,6 +2507,12 @@ class GameManifest:
     # one source tree builds as either cart.
     cart: str | None = None
     boost: bool | None = None
+    # `[channels]`: claims.hdma name -> channel, for THIS game only. A pin in
+    # a feature.toml moves every game that composes the feature; this one
+    # moves one ROM (allocate.pin_game_channels applies and checks it). A game
+    # that lays out its channels may also leave gaps in the NMI re-arm span
+    # for own_channel claims (allocate._own_above_rearm).
+    channels: tuple[tuple[str, int], ...] = ()
 
 
 def load_manifest(path: str | Path) -> GameManifest:
@@ -2515,11 +2521,17 @@ def load_manifest(path: str | Path) -> GameManifest:
         d = tomllib.load(f)
     where = str(path)
     _table(d, where, {"scene": list},
-           {"globals": list, "edge": list, "cart": str, "boost": bool})
+           {"globals": list, "edge": list, "cart": str, "boost": bool,
+            "channels": dict})
     cart = d.get("cart")
     if cart is not None and cart not in CART_KINDS:
         raise SchemaError(
             f"{where}: cart '{cart}' is not one of {sorted(CART_KINDS)}")
+    chans = d.get("channels", {})
+    for k, v in chans.items():
+        if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 7:
+            raise SchemaError(f"{where} [channels]: {k} = {v!r} is not a DMA "
+                              f"channel number (0..7)")
     globals_ = tuple(d.get("globals", []))
     if not all(isinstance(g, str) for g in globals_):
         raise SchemaError(f"{where}: globals must be a list of feature names")
@@ -2551,4 +2563,5 @@ def load_manifest(path: str | Path) -> GameManifest:
         edges.append(EdgeDecl(src=t["from"], dst=t["to"], style=t["style"],
                               budget_bytes=t.get("budget_bytes")))
     return GameManifest(globals_=globals_, scenes=tuple(scenes), edges=tuple(edges),
-                        cart=cart, boost=d.get("boost"))
+                        cart=cart, boost=d.get("boost"),
+                        channels=tuple(chans.items()))

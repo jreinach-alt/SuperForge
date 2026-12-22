@@ -1022,3 +1022,71 @@ def test_own_channel_is_vblank_only(tmp_path):
         feature(tmp_path, "bad",
                 '[[claims.hdma]]\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
                 'own_channel = true\n')
+
+
+# --- the game's own `[channels]` table (gsu_copytest, 2026-12-21) ---------------------
+# A pin in a feature.toml moves every game that composes the feature. A pin in
+# the game's manifest moves that game alone, and lets its own_channel GP-DMAs
+# sit in the gaps below its pinned HDMA (the re-arm writes only the mask).
+
+_ACT2 = ('[[claims.hdma]]\nname = "wob"\nregisters = ["BG1HOFS"]\nband = [0, 224]\n'
+         '[[claims.hdma]]\nname = "wav"\nregisters = ["BG1VOFS"]\nband = [0, 224]\n')
+_UPN = _UPA.replace("[[claims.hdma]]\n", '[[claims.hdma]]\nname = "upq"\n')
+
+
+def _pinned_game(tmp_path, table, act=_ACT2, upa=_UPN):
+    feats = {"act": feature(tmp_path, "act", act),
+             "upa": feature(tmp_path, "upa", upa)}
+    man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ["act", "upa"]\n'
+                   + ("[channels]\n" + table if table else ""))
+    return allocate(SUB, feats, NO_STATE, man)
+
+
+def test_game_channels_pin_that_game_and_leave_the_mask_to_the_hdma(tmp_path):
+    from allocate import verify
+    alloc = _pinned_game(tmp_path, "wob = 6\nwav = 7\nupq = 1\n")
+    assert {c.name: c.channel for c in alloc.scenes["s"].channels} == {
+        "wob": 6, "wav": 7, "upq": 1}
+    verify(alloc)
+    emit(alloc, tmp_path / "out")
+    ginc = (tmp_path / "out" / "engine_state_globals.inc").read_text()
+    assert "ES_SM_REARM_MASK = $C0" in ginc      # upq's channel is not re-armed
+    assert "ES_SM_HDMA_REARM_BYTES = 128" in ginc
+
+
+def test_the_same_features_without_the_table_do_not_move(tmp_path):
+    alloc = _pinned_game(tmp_path, "")
+    assert {c.name: c.channel for c in alloc.scenes["s"].channels} == {
+        "wav": 0, "wob": 1, "upq": 2}
+
+
+def test_an_unpinned_own_channel_uses_a_gap_only_under_the_table(tmp_path):
+    """HDMA pinned on 6-7: nothing is above the span. With the game's table
+    the GP-DMA takes a gap; the same layout from feature pins still refuses
+    (test_own_channel_with_no_room_above_the_span_is_refused)."""
+    alloc = _pinned_game(tmp_path, "wob = 6\nwav = 7\n")
+    ch = {c.name: c.channel for c in alloc.scenes["s"].channels}
+    assert ch["upq"] not in (6, 7)
+
+
+def test_game_channels_refuse_an_own_channel_on_an_hdma_channel(tmp_path):
+    with pytest.raises(AllocationError, match="takes no HDMA"):
+        _pinned_game(tmp_path, "wob = 6\nupq = 6\n")
+
+
+def test_game_channels_refuse_a_name_nothing_claims(tmp_path):
+    with pytest.raises(AllocationError, match=r"no composed feature.*nosuch"):
+        _pinned_game(tmp_path, "nosuch = 3\n")
+
+
+def test_game_channels_refuse_to_fight_a_feature_pin(tmp_path):
+    with pytest.raises(AllocationError, match="pins it to ch5 itself"):
+        _pinned_game(tmp_path, "upq = 1\n", upa=_UPN + "channel = 5\n")
+
+
+@pytest.mark.parametrize("bad", ["upq = 8\n", "upq = -1\n", 'upq = "1"\n',
+                                 "upq = true\n"])
+def test_game_channels_must_be_channel_numbers(tmp_path, bad):
+    from schemas import SchemaError
+    with pytest.raises(SchemaError, match="not a DMA channel number"):
+        _pinned_game(tmp_path, bad)

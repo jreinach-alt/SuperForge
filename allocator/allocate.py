@@ -31,7 +31,7 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -2814,7 +2814,8 @@ def _prearmed_vs_indirect(global_channels, scenes) -> None:
             "them to another channel")
 
 
-def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
+def _own_above_rearm(sub, global_channels, scenes, scene_hdma,
+                     gaps: bool = False) -> None:
     """own_channel vs the GLOBAL re-arm span (gsu_v2 audit-2 N1).
 
     The NMI core re-arms channels 0..top every frame, top being the last
@@ -2827,12 +2828,24 @@ def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
     floor, so no HDMA channel moves and the span does not change); what
     still lands inside (a pinned or global own_channel claim, or no channel
     left above) is refused.
+
+    `gaps` (the game has a `[channels]` table): a channel inside the span
+    that carries no active claim in ANY scene is allowed. The re-arm writes
+    only ES_SM_REARM_MASK's channels, so it never touches such a gap; a game
+    that pins its HDMA high and its GP-DMA low is made of them. Without the
+    table nothing changes: no existing game's channels move.
     """
     chans = [*global_channels, *(c for sm in scenes.values()
                                  for c in sm.channels)]
     top = max((c.channel for c in chans if c.phase == "active"), default=-1)
+    active = {c.channel for c in chans if c.phase == "active"}
+
+    def inside(c) -> bool:
+        return c.own and c.channel <= top and not (
+            gaps and c.channel not in active)
+
     for sid, sm in scenes.items():
-        if any(c.own and c.channel <= top for c in sm.channels):
+        if any(inside(c) for c in sm.channels):
             try:
                 sm.channels = assign_channels(scene_hdma[sid], sid, sub,
                                               global_channels,
@@ -2852,7 +2865,7 @@ def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
                       *((f"scene '{sid}'", sm.channels)
                         for sid, sm in scenes.items())]:
         for c in cs:
-            if c.own and c.channel <= top:
+            if inside(c):
                 raise AllocationError(
                     f"{scope}: {c.name} ({c.consumer}) is own_channel on "
                     f"ch{c.channel}, inside the NMI re-arm span (channels "
@@ -2870,6 +2883,37 @@ def _own_above_rearm(sub, global_channels, scenes, scene_hdma) -> None:
 # the allocator
 # --------------------------------------------------------------------------
 
+def pin_game_channels(manifest: GameManifest, feats) -> dict:
+    """The game's `[channels]` table applied to the features it composes:
+    {feature name: declaration with those claims' `channel` set}. Per GAME,
+    so one ROM can move a shared feature's channel without moving it in
+    every other game. A name no composed claim has, or a claim the feature
+    pins itself, is refused: a pin that does nothing would read as done."""
+    pins = dict(manifest.channels)
+    if not pins:
+        return {}
+    out, seen = {}, set()
+    for f in feats:
+        new = []
+        for c in f.hdma:
+            if c.name in pins:
+                if c.channel is not None and c.channel != pins[c.name]:
+                    raise AllocationError(
+                        f"game.toml [channels]: {c.name} = {pins[c.name]}, but "
+                        f"{f.name} pins it to ch{c.channel} itself")
+                seen.add(c.name)
+                c = replace(c, channel=pins[c.name])
+            new.append(c)
+        if any(c.name in pins for c in new):
+            out[f.name] = replace(f, hdma=tuple(new) if isinstance(
+                f.hdma, tuple) else new)
+    if missing := sorted(set(pins) - seen):
+        raise AllocationError(
+            f"game.toml [channels]: no composed feature has a claims.hdma "
+            f"claim named {missing}")
+    return out
+
+
 def allocate(sub: Substrate, features: dict[str, FeatureDecl],
              state: StateDecl, manifest: GameManifest) -> Allocation:
     # -- 0. the board as a project setting (docs/sa1_boost.md) -------------
@@ -2885,6 +2929,12 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         expanded = resolve_features(sc.features, features, f"scene '{sc.id}'")
         scene_feats[sc.id] = [f for f in expanded
                               if f.name not in {g.name for g in global_feats}]
+    repin = pin_game_channels(manifest, {
+        f.name: f for fs in [global_feats, *scene_feats.values()]
+        for f in fs}.values())
+    global_feats = [repin.get(f.name, f) for f in global_feats]
+    scene_feats = {sid: [repin.get(f.name, f) for f in fs]
+                   for sid, fs in scene_feats.items()}
 
     # scene-var scope check
     for sid in state.scene_vars:
@@ -3255,7 +3305,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
 
     global_channels, share_why = _avoid_time_shares(
         sub, ghdma, global_channels, scenes, scene_hdma)
-    _own_above_rearm(sub, global_channels, scenes, scene_hdma)
+    _own_above_rearm(sub, global_channels, scenes, scene_hdma,
+                     gaps=bool(manifest.channels))
     _gate_needs_short_rearm(global_channels, scenes)
     _prearmed_vs_indirect(global_channels, scenes)
     _charge_scene_mgr(sub, global_feats, scene_feats, global_channels, scenes)
