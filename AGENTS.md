@@ -64,6 +64,10 @@ Practical consequences, and they are not optional:
   the emitted symbol. HDMA channels come from `ES_H_<CLAIM>_CH`. BG register
   encodings come from emitted `_SC_BASE` / `_NBA` symbols — do not hand-narrate
   a VRAM base into a register value in ASM.
+- **No GP-DMA on channel 5.** It hung a real console and no emulator shows it.
+  The allocator, `no_literals` and `tools/mdmaen_census.py` refuse it; HDMA may
+  use the channel, and channel 6 is the last choice for a GP-DMA (docs/01,
+  "Erratum: GP-DMA on channel 5").
 - **Adding state means editing a `.toml`, then rebuilding**, not finding a free
   byte. If the allocator refuses, the design is over budget — fix the design.
 - **Every `feature.toml` declares a `role`**, and the build refuses an unknown

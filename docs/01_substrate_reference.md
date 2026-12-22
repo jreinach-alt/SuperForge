@@ -156,6 +156,52 @@ file:line.
   starts mid-frame from whatever A2A/NLTR it last held (`fullsnes` "starting
   HDMA midframe") for that one frame; the next line 0 inits it properly.
 
+### Erratum: GP-DMA on channel 5 — never use it (measured on a real console)
+
+**What happened.** On a 1992 NTSC SNES (CPU rev 2) with an FXPak Pro flash cart,
+a general-purpose DMA (`MDMAEN`, `$420B`) on **channel 5** never returned. It
+was the first such copy, 4 KB from ROM to VRAM, with the SuperFX idle; the
+machine stopped there. The same copy on channel 4 had just run 30 times, so
+the channel was the only difference (`game/gsu_copytest`, tests 4 and 5,
+2026-12-21). It is also what stopped `gsu_m7_demo` with a black screen; with
+the copy on channel 1 that demo runs on the same console. **HDMA on channel 5
+works there.** No emulator shows the fault.
+
+**The rule.** `allocator/substrate.toml` states it once, as data
+(`[[channels.gp_dma_errata]]`), and everything below reads that:
+
+| channel | GP-DMA | HDMA |
+|---|---|---|
+| 0-4, 7 | yes | yes |
+| 5 | **refused** | yes |
+| 6 | **not proven**: nobody has tried it on that console. Allowed, but the allocator's last choice, after time-sharing a proven channel | yes |
+
+- The allocator never places a GP-DMA on channel 5 and refuses a pin there:
+  `phase = "vblank"` claims (with or without `own_channel`), `phase = "blank"`
+  claims (the forced-blank bands of docs/105), pre-armed seam GP-DMAs
+  (`prearmed_gpdma`) and `dma_init`, in a `feature.toml` or in a game's
+  `[channels]` table. `verify` checks the finished map again.
+- `no_literals`, which every rail runs, checks the emitted `symbol_map.json`
+  and every hand-written `$420B` mask it can read: a literal with bit 5 set, or
+  `1 << ES_H_<CLAIM>_CH` of an HDMA claim that sits on channel 5.
+  `; CHANNEL-LINT: ok` does not excuse it.
+- **What the gates cannot see:** a mask loaded from memory or computed, and
+  code outside the scanned files. `python3 tools/mdmaen_census.py <rom>...`
+  reads the built ROM, any project's, lists the channels each `$420B` store
+  fires, and prints the ones it cannot resolve.
+- A ROM whose purpose is to fire the bad channel names the claim and the reason
+  in `game.toml`'s `[gp_dma_fault_test]`. Only `gsu_copytest` does. The claim must also be pinned there.
+- A full pool: pin an HDMA claim to channel 5 to free a channel for a GP-DMA.
+
+**What is not known.** One console and one cart were measured, so the cause may
+be that console's CPU, that cart, or something wider. Public hardware
+documentation lists no fault tied to one channel. The known CPU rev 2 DMA
+erratum is a different fault: after an HDMA to `$2100` with BBAD = `$00`, a
+GP-DMA silently does nothing and the program carries on. Neither ROM here runs
+such an HDMA. At least one commercial game copies to VRAM by GP-DMA on
+channel 5, so a fault in every console is unlikely. The rule costs one
+channel out of eight for one kind of use, and needs no answer to that question.
+
 ### GP-DMA cost — **8 master cycles / byte, fixed** `fullsnes:747`
 - Cartridge/WRAM bytes transfer at a fixed 8 MC/byte. This is *the* bandwidth
   constant for the VBlank budget below.

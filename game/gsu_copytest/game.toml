@@ -40,3 +40,8 @@ m7ab = 4
 m7cd = 5
 bgm = 6
 tmi = 7
+
+# Tests 5 and 6 fire the channel under test. Every other game is refused this
+# (allocator/substrate.toml channels.gp_dma_errata, docs/01).
+[gp_dma_fault_test]
+ct_c5 = "tests 5 and 6 ask the console whether a GP-DMA on channel 5 returns; it did not"

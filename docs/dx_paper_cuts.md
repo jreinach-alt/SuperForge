@@ -2855,3 +2855,16 @@ which difference from `gsu_demo`'s copy it is.
   tests/test_gsu_copytest.py).
 - **clunky, LOW:** `make` while a test run holds the same ROM replaces it under
   the test. Run lint targets only, or wait.
+
+## The channel 5 rule (2026-12-21)
+
+A console finding turned into an allocator rule (docs/01 "Erratum: GP-DMA on
+channel 5").
+
+- **surprise, MEDIUM:** a diagnostic that keeps a bad layout by leaving its
+  claims unpinned depends on the allocator never improving. The first
+  diagnostic's channel 5 was a by-product of placement order. Pin whatever a
+  diagnostic exists to reproduce.
+- **clunky, LOW:** two tests in tests/test_allocator.py pinned the exact channel
+  an unpinned claim lands on (5 and 6) where the property was "above the
+  re-arm span". Any placement rule breaks them.

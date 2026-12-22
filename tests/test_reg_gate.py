@@ -201,7 +201,7 @@ GFIX_COV_MAP = {
         # them were missing: identical writes, nothing claimed.
         "s11": {
             "placements": [],
-            "channels": [{"name": "cov_cgd", "ch": 5, "registers": ["CGDATA"],
+            "channels": [{"name": "cov_cgd", "ch": 4, "registers": ["CGDATA"],
                           "band": [0, 224], "phase": "vblank", "bbad": 0x22,
                           "dmap": 0, "consumer": "engine:rgfx_cov"}],
             "dma_init": [], "reg": [],

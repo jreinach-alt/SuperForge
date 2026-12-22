@@ -102,6 +102,11 @@ class ChannelAssign:
     own: bool = False   # an own_channel claim (never on an HDMA channel)
     prearmed: bool = False  # a prearmed_gpdma claim (seam GP-DMA, DAS re-armed)
 
+    @property
+    def gp_dma(self) -> bool:
+        """Fired by MDMAEN ($420B), not run by HDMA (HdmaClaim.gp_dma)."""
+        return self.phase != "active" or self.prearmed
+
 
 @dataclass
 class SceneMap:
@@ -167,6 +172,9 @@ class Allocation:
     # otherwise {"on": bool, "page_cpu": D on the S-CPU, "page_sa1": D on the
     # SA-1, "db": the update's data bank}.
     boost: dict | None = None
+    # The game's `[gp_dma_fault_test]`, {claim: reason}: the claims whose pin
+    # on an errata-refused GP-DMA channel stands (a console diagnostic).
+    gp_dma_fault_test: dict[str, str] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------
@@ -2439,6 +2447,49 @@ def place_rom(claims, scope, windows: list[FreeList], sub: Substrate,
     return out
 
 
+def gp_dma_refusal(sub: Substrate, name: str, ch: int, scope: str) -> str:
+    """Why no GP-DMA may use `ch`: the substrate's erratum, in its words."""
+    return (f"{scope}: {name} is a GP-DMA (fired by MDMAEN, $420B) on ch{ch}, "
+            f"which the hardware errata refuse: {sub.gp_dma_refused[ch]}. "
+            f"HDMA may still use ch{ch}. Pin the GP-DMA elsewhere, or leave "
+            f"the pin off")
+
+
+def check_gp_dma_pins(sub: Substrate, feats, fault_test: dict) -> None:
+    """Refuse every GP-DMA claim PINNED to a channel the errata refuse:
+    vblank claims (own_channel or not), pre-armed seam GP-DMAs and
+    forced-blank dma_init. assign_channels never places one there itself, so
+    the pins are the whole remaining way in; verify() re-checks the finished
+    map, and no_literals the emitted one. `fault_test` (game.toml) names the
+    claims of a ROM that exists to fire the bad channel; an entry that excuses
+    nothing is refused, because it would read as a rule being switched off."""
+    used = set()
+    for f, scope in feats:
+        pins = [(c.name, range(c.channel, c.channel + c.channels))
+                for c in f.hdma if c.gp_dma and c.channel is not None]
+        pins += [(c.name, (c.channel,)) for c in f.dma_init]
+        for name, chs in pins:
+            for ch in chs:
+                if ch not in sub.gp_dma_refused:
+                    continue
+                if name not in fault_test:
+                    raise AllocationError(gp_dma_refusal(
+                        sub, f"{name} ({f.name})", ch, scope))
+                used.add(name)
+    if idle := sorted(set(fault_test) - used):
+        raise AllocationError(
+            f"game.toml [gp_dma_fault_test]: {idle} is not a composed GP-DMA "
+            f"claim PINNED to a refused channel "
+            f"({sorted(sub.gp_dma_refused)}), so the entry excuses nothing. "
+            f"Pin the claim (`[channels]`) or drop the entry")
+
+
+def _gp_dma_uses(chans, dma_inits):
+    """(claim name, channel, consumer) of everything MDMAEN fires."""
+    return [*((c.name, c.channel, c.consumer) for c in chans if c.gp_dma),
+            *((d.name, d.channel, who) for d, _, who in dma_inits)]
+
+
 def _time_shares(occ, phase: str) -> bool:
     """Would a claim in `phase` time-share a channel with these occupants —
     an ACTIVE (HDMA) claim and a VBLANK GP-DMA on one channel number?"""
@@ -2464,6 +2515,10 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
     `vblank_high` searches an unpinned VBLANK claim's channel from the top of
     the pool down (HDMA claims still fill from the bottom), so GP-DMA and
     HDMA meet only when the pool really is full — _avoid_time_shares' retry.
+
+    GP-DMA ERRATA (substrate `channels.gp_dma_errata`): an unpinned GP-DMA is
+    never placed on a refused channel, and on an unproven one only when no
+    proven channel is left, time-shared or not. HDMA ignores both.
     """
     # register-level conflicts first — a channel shuffle cannot fix these
     # own_channel claims go LAST: they must see every active claim's channel
@@ -2569,7 +2624,15 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
             order = (range(sub.channel_count - 1, -1, -1)
                      if vblank_high and c.phase == "vblank"
                      else range(sub.channel_count))
-            for strict in (True, False):
+            tiers = [order]
+            if c.gp_dma:
+                order = [ch for ch in order if ch not in sub.gp_dma_refused]
+                proven = [ch for ch in order if ch not in sub.gp_dma_unproven]
+                # each tier: unshared first, then shared
+                tiers = [proven, proven + [ch for ch in order
+                                           if ch not in proven]]
+            for order, strict in [(t, s) for t in tiers
+                                  for s in (True, False)]:
                 got = []
                 for ch in order:
                     if len(got) == need:
@@ -2588,7 +2651,13 @@ def assign_channels(claims: list[tuple[HdmaClaim, str]], scope: str,
                     f"HDMA channels over capacity in scene '{scope}': {c.name} "
                     f"({who}) needs {need} channel(s) in band {c.band[0]}-"
                     f"{c.band[1]} phase '{c.phase}' but the pool of "
-                    f"{sub.channel_count} is exhausted ({usage})")
+                    f"{sub.channel_count} is exhausted ({usage})"
+                    + (f"; a GP-DMA may not use "
+                       f"{', '.join(f'ch{ch}' for ch in sub.gp_dma_refused)} "
+                       f"(hardware errata, substrate "
+                       f"channels.gp_dma_errata; HDMA may, so pinning an "
+                       f"HDMA claim there frees a channel)"
+                       if c.gp_dma and sub.gp_dma_refused else ""))
         got.sort()
         for ch in got:
             occupancy[ch].append((c.band, c.phase, c.name))
@@ -2663,7 +2732,17 @@ def _avoid_time_shares(sub, ghdma, global_channels, scenes, scene_hdma):
                          if c.channel is not None and c.phase == "active"
                          and set(range(c.channel, c.channel + c.channels))
                          & set(chs)})
-        if hdma + gp - len(chs) >= sub.channel_count:
+        # channels the errata keep this scene's GP-DMAs off, and that no HDMA
+        # claim fills: idle by rule, not by a poor placement
+        idle = sorted((set(sub.gp_dma_refused) | set(sub.gp_dma_unproven))
+                      - {c.channel for c in cs})
+        if idle and hdma + gp - len(chs) + len(idle) >= sub.channel_count:
+            why.append(f"scene '{sid}': {hdma} HDMA channels + {gp} vblank "
+                       f"GP-DMA claims fill every channel a GP-DMA may use; "
+                       f"{', '.join(f'ch{ch}' for ch in idle)} is idle "
+                       f"because of the GP-DMA errata (substrate "
+                       f"channels.gp_dma_errata)")
+        elif hdma + gp - len(chs) >= sub.channel_count:
             why.append(f"scene '{sid}': the pool is full — {hdma} HDMA "
                        f"channels + {gp} vblank GP-DMA claims, one channel "
                        f"each, in {sub.channel_count}")
@@ -2935,6 +3014,12 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     global_feats = [repin.get(f.name, f) for f in global_feats]
     scene_feats = {sid: [repin.get(f.name, f) for f in fs]
                    for sid, fs in scene_feats.items()}
+
+    fault_test = dict(manifest.gp_dma_fault_test)
+    check_gp_dma_pins(sub, [
+        *((f, "global") for f in global_feats),
+        *((f, f"scene '{sid}'") for sid, fs in scene_feats.items()
+          for f in fs)], fault_test)
 
     # scene-var scope check
     for sid in state.scene_vars:
@@ -3347,7 +3432,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        edge_styles=edge_styles,
                        blend_edge_warnings=blend_warns,
                        blend_edges_checked=blend_edges,
-                       share_why=share_why, cart=cart, boost=boost_info)
+                       share_why=share_why, cart=cart, boost=boost_info,
+                       gp_dma_fault_test=fault_test)
     if boost_info is not None and not boost_info["on"]:
         check_boost_bank(alloc, bsplit)
     if gsu_map:
@@ -3543,6 +3629,14 @@ def verify(alloc: Allocation):
                     raise AssertionError(
                         f"VERIFY: channel {ch} double-booked in '{sid}' phase "
                         f"{phase}: {n1} {b1} vs {n2} {b2}")
+        # GP-DMA errata, on the finished map: whatever placed or pinned it,
+        # no MDMAEN channel is one the substrate refuses.
+        for name, ch, who in _gp_dma_uses(
+                [*alloc.global_channels, *sm.channels],
+                [*alloc.global_dma_inits, *sm.dma_inits]):
+            if ch in sub.gp_dma_refused and name not in alloc.gp_dma_fault_test:
+                raise AssertionError("VERIFY: " + gp_dma_refusal(
+                    sub, f"{name} ({who})", ch, f"scene '{sid}'"))
         # register-level, across the global+scene UNION: two claims driving
         # the same register in overlapping bands of the same ACTIVE band
         # conflict regardless of channel numbering (F2 — the class split-mode
@@ -4360,6 +4454,14 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                 rep.append(f"    ch{ca.channel} {ca.name:24} "
                            f"{','.join(ca.registers):18} band {ca.band[0]:3}-"
                            f"{ca.band[1]:3} {ca.phase}")
+        for name, ch, who in _gp_dma_uses(
+                chans, [*alloc.global_dma_inits, *sm.dma_inits]):
+            if ch in sub.gp_dma_refused:
+                rep.append(f"  GP-DMA FAULT TEST: {name} ({who}) fires ch{ch} "
+                           f"— {alloc.gp_dma_fault_test[name]}")
+            elif ch in sub.gp_dma_unproven:
+                rep.append(f"  GP-DMA NOT PROVEN: {name} ({who}) fires ch{ch} "
+                           f"— {sub.gp_dma_unproven[ch]}")
         # C4: CPU-written register ownership. Emits no symbol (the VALUE comes
         # from elsewhere — an emitted _OBSEL_BASE, a game constant), so the
         # report IS the deliverable: who owns which port, visible at a glance.
@@ -4527,6 +4629,9 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         # what the ASM resolves against; this is the machine-readable copy, so
         # a test can assert the ROM's rendered transition against the DECLARED
         # style rather than against a constant it re-types.
+        # claims whose pin on an errata-refused GP-DMA channel stands, with
+        # the game's reason (a console diagnostic); no_literals reads it
+        "gp_dma_fault_test": dict(alloc.gp_dma_fault_test),
         "edges": [{"src": src, "dst": dst, "style": style,
                    "dst_scene_index": idx}
                   for src, dst, style, idx in alloc.edge_styles],
@@ -4547,7 +4652,8 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                                        # docs/105: present only on a gate,
                                        # so every other map is unchanged
                                        **({"gate_of": c.gate_of}
-                                          if c.gate_of else {})}
+                                          if c.gate_of else {}),
+                                       "gp_dma": c.gp_dma}
                                       for c in [*alloc.global_channels,
                                                 *sm.channels]],
                          # forced_blank phase: enter-time GP-DMA, declared so

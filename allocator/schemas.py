@@ -129,6 +129,10 @@ class Substrate:
     # the frame table HERE, once, so callers do not name a region's table
     # (tick-lint's tick-substrate rule). None where the substrate lacks it.
     band_bytes_per_line: int | None = None
+    # GP-DMA errata by channel, {channel: why} (channels.gp_dma_errata):
+    # refused = no GP-DMA claim may use it, unproven = placed there last.
+    gp_dma_refused: dict[int, str] = field(default_factory=dict)
+    gp_dma_unproven: dict[int, str] = field(default_factory=dict)
 
     @property
     def vblank_budget(self) -> int:
@@ -152,6 +156,26 @@ def _measure_or_int(v, where: str) -> int | None:
     if isinstance(v, int):
         return v
     raise SchemaError(f"{where}: expected an integer or 'MEASURE', got {v!r}")
+
+
+GP_DMA_VERDICTS = ("refuse", "unproven")
+
+
+def _gp_dma_errata(channels: dict, verdict: str, where: str) -> dict[int, str]:
+    """{channel: why} for the `channels.gp_dma_errata` rows of one verdict."""
+    out = {}
+    for i, t in enumerate(channels.get("gp_dma_errata", [])):
+        w = f"{where} [[channels.gp_dma_errata]] #{i}"
+        _table(t, w, {"channel": int, "verdict": str, "why": str}, {})
+        if t["verdict"] not in GP_DMA_VERDICTS:
+            raise SchemaError(f"{w}: verdict '{t['verdict']}' not in "
+                              f"{GP_DMA_VERDICTS}")
+        if not 0 <= t["channel"] < channels["count"]:
+            raise SchemaError(f"{w}: channel {t['channel']} out of range "
+                              f"0..{channels['count'] - 1}")
+        if t["verdict"] == verdict:
+            out[t["channel"]] = t["why"]
+    return out
 
 
 def load_substrate(path: str | Path) -> Substrate:
@@ -203,6 +227,9 @@ def load_substrate(path: str | Path) -> Substrate:
             **{k: d.get("measured", {}).get("vblank", {}).get(k, 0)
                for k in ("sm_core_mc", "sm_rearm_fixed_mc", "sm_rearm_word_mc",
                          "sm_rearm_byte_mc", "refresh_mc_per_line")},
+            gp_dma_refused=_gp_dma_errata(d["channels"], "refuse", str(path)),
+            gp_dma_unproven=_gp_dma_errata(d["channels"], "unproven",
+                                           str(path)),
         )
     except KeyError as e:
         raise SchemaError(f"{path}: missing substrate key {e}") from None
@@ -784,6 +811,12 @@ class HdmaClaim:
     # pre-armed GP-DMA in another: the re-arm is one code path for every
     # scene and cannot both write and spare that channel's DAS.
     prearmed_gpdma: bool = False
+
+    @property
+    def gp_dma(self) -> bool:
+        """Is this claim's channel fired by MDMAEN ($420B), not run by HDMA?
+        Any phase but `active`, so a phase added later counts by default."""
+        return self.phase != "active" or self.prearmed_gpdma
 
     @property
     def bbad(self) -> int:
@@ -2513,6 +2546,11 @@ class GameManifest:
     # that lays out its channels may also leave gaps in the NMI re-arm span
     # for own_channel claims (allocate._own_above_rearm).
     channels: tuple[tuple[str, int], ...] = ()
+    # `[gp_dma_fault_test]`: claim name -> reason, for a ROM whose PURPOSE is
+    # to fire a GP-DMA on a channel the substrate's errata refuse (a console
+    # diagnostic). It lets that claim's own PIN stand; the allocator still
+    # never places one there (allocate.check_gp_dma_pins).
+    gp_dma_fault_test: tuple[tuple[str, str], ...] = ()
 
 
 def load_manifest(path: str | Path) -> GameManifest:
@@ -2522,11 +2560,17 @@ def load_manifest(path: str | Path) -> GameManifest:
     where = str(path)
     _table(d, where, {"scene": list},
            {"globals": list, "edge": list, "cart": str, "boost": bool,
-            "channels": dict})
+            "channels": dict, "gp_dma_fault_test": dict})
     cart = d.get("cart")
     if cart is not None and cart not in CART_KINDS:
         raise SchemaError(
             f"{where}: cart '{cart}' is not one of {sorted(CART_KINDS)}")
+    fault_test = d.get("gp_dma_fault_test", {})
+    for k, v in fault_test.items():
+        if not isinstance(v, str) or not v.strip():
+            raise SchemaError(f"{where} [gp_dma_fault_test]: {k} needs the "
+                              f"reason, in words, this ROM fires a GP-DMA on "
+                              f"a channel the hardware errata refuse")
     chans = d.get("channels", {})
     for k, v in chans.items():
         if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 7:
@@ -2564,4 +2608,5 @@ def load_manifest(path: str | Path) -> GameManifest:
                               budget_bytes=t.get("budget_bytes")))
     return GameManifest(globals_=globals_, scenes=tuple(scenes), edges=tuple(edges),
                         cart=cart, boost=d.get("boost"),
-                        channels=tuple(chans.items()))
+                        channels=tuple(chans.items()),
+                        gp_dma_fault_test=tuple(fault_test.items()))

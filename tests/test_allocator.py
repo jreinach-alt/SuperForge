@@ -971,7 +971,8 @@ def test_own_channel_clears_another_scenes_hdma_span(tmp_path):
                    '[[scene]]\nid = "s2"\nfeatures = ["big"]\n')
     alloc = allocate(SUB, {"act": act, "big": big, "upa": upa}, NO_STATE, man)
     top, owned = _own_span_check(alloc, tmp_path)
-    assert top == 4 and [c.channel for c in owned] == [5]
+    # not ch5 (GP-DMA refused there) nor ch6 (unproven, last): docs/01
+    assert top == 4 and [c.channel for c in owned] == [7]
     # the floor moves only the own_channel claim: s1's HDMA stays on 0-1
     assert sorted(c.channel for c in alloc.scenes["s1"].channels
                   if c.phase == "active") == [0, 1]
@@ -989,7 +990,8 @@ def test_own_channel_clears_a_pinned_hdma_channel(tmp_path):
     man = manifest(tmp_path, '[[scene]]\nid = "s"\nfeatures = ["act", "upa"]\n')
     alloc = allocate(SUB, {"act": act, "upa": upa}, NO_STATE, man)
     top, owned = _own_span_check(alloc, tmp_path)
-    assert top == 5 and [c.channel for c in owned] == [6]
+    # ch7, not ch6: a GP-DMA on ch6 is unproven on hardware (docs/01)
+    assert top == 5 and [c.channel for c in owned] == [7]
 
 
 def test_own_channel_pinned_inside_the_span_is_refused(tmp_path):

@@ -67,6 +67,13 @@ Ruleset (documented precision/recall trade, per finding class):
   legal: its provenance is the shadow, which the paragraph above now really
   does police. `stz` is legal everywhere (it disarms).
 
+  GP-DMA ERRATA.  substrate.toml `channels.gp_dma_errata` lists channels a
+  real console cannot run a GP-DMA on (docs/01). Two checks read it: the
+  emitted map may hold no GP-DMA claim there (scan_gp_dma_map), and no
+  immediate feeding `$420B` may name such a channel, by literal or through an
+  HDMA claim's `ES_H_<CLAIM>_CH` (scan_gp_dma_masks). `; CHANNEL-LINT: ok`
+  does not excuse either; the game's `[gp_dma_fault_test]` does.
+
   CHANNEL ENCODING (DMAP / BBAD).  A claim's channel register file holds
   the transfer's shape at +0 (DMAP) and its destination port at +1 (BBAD).
   The allocator emits both bytes from the declaration
@@ -798,6 +805,89 @@ def scan_enables(path: Path, lines: list[str]) -> list[Finding]:
                 f"names allocated channels. Use `lda #(1 << ES_H_<CLAIM>_CH)` "
                 f"(or ES_D_ for a dma_init claim) so enabling a channel goes "
                 f"through its declaration"))
+    return findings
+
+
+# --- GP-DMA errata ($420B on a channel the substrate refuses) ---------------
+_INT_LIT_RE = re.compile(r"\$[0-9a-f]+|%[01]+|\d+", re.I)
+_CH_CLAIM_RE = re.compile(r"\bES_([HD])_(\w+)_CH\b")
+
+
+def _map_channels(raw_map: dict) -> dict[tuple[str, str], set[int]]:
+    """{(H|D, CLAIM): channels} over every scene of the emitted map — what an
+    `ES_H_<CLAIM>_CH` / `ES_D_<CLAIM>_CH` symbol can be in this ROM."""
+    out: dict[tuple[str, str], set[int]] = {}
+    for sc in raw_map.get("scenes", {}).values():
+        for k, key in (("H", "channels"), ("D", "dma_init")):
+            for c in sc.get(key, []):
+                out.setdefault((k, c["name"].upper()), set()).add(c["ch"])
+    return out
+
+
+def scan_gp_dma_map(raw_map: dict, map_path: Path) -> list[Finding]:
+    """The emitted map itself: no GP-DMA on a channel the errata refuse.
+
+    Independent of the allocator that wrote it: the rule comes from
+    substrate.toml, the placement from the JSON. An entry in the map's
+    `gp_dma_fault_test` (game.toml's) is the one way past it."""
+    refused = _substrate().gp_dma_refused
+    ok = raw_map.get("gp_dma_fault_test", {})
+    findings = []
+    for sid, sc in raw_map.get("scenes", {}).items():
+        gp = [c for c in sc.get("channels", [])
+              if c.get("gp_dma") or c.get("phase") != "active"]
+        for c in [*gp, *sc.get("dma_init", [])]:
+            if c["ch"] in refused and c["name"] not in ok:
+                findings.append(Finding(
+                    map_path, 0, "gp-dma",
+                    f"scene '{sid}': {c['name']} ({c.get('consumer')}) is a "
+                    f"GP-DMA on ch{c['ch']}, which the hardware errata "
+                    f"refuse: {refused[c['ch']]}"))
+    return findings
+
+
+def scan_gp_dma_masks(path: Path, lines: list[str],
+                      raw_map: dict) -> list[Finding]:
+    """Hand-written MDMAEN masks that fire a refused channel.
+
+    The map check sees only claims. This sees the store: `lda #(1 <<
+    ES_H_M7CD_CH) / sta a:$420B` names an allocated channel, so the channel-
+    mask rule accepts it, and fires a GP-DMA on the channel an HDMA claim
+    legitimately holds. Literals are evaluated too, and `; CHANNEL-LINT: ok`
+    does NOT excuse either: that override says the mask is the right one, not
+    that the channel works. A mask loaded from memory is not evaluated
+    (tools/mdmaen_census.py lists those sites from the built ROM)."""
+    refused = _substrate().gp_dma_refused
+    if not refused:
+        return []
+    chans = _map_channels(raw_map)
+    ok = {k.upper() for k in raw_map.get("gp_dma_fault_test", {})}
+    aliases = _enable_aliases(lines)
+    findings = []
+    for i, raw in enumerate(lines, start=1):
+        m = STORE_RE.match(_strip(raw))
+        if not m or m.group("op").lower() in ("stz", "trb"):
+            continue
+        port, _ = _enable_port(m.group("dest"), aliases)
+        if port != "$420B":
+            continue
+        op = m.group("op").lower()
+        imms, _ = _provenance(lines, i - 1,
+                              "a" if op == "tsb" else _REG_OF.get(op, "a"))
+        for ln, v in imms:
+            if re.match(r"\s*and\b", _strip(lines[ln - 1]), re.I):
+                continue                  # clears bits, never sets one
+            hit = {ch: f"ES_{k}_{n}_CH" for k, n in _CH_CLAIM_RE.findall(v)
+                   if n not in ok for ch in chans.get((k, n), ())
+                   if ch in refused}
+            if _INT_LIT_RE.fullmatch(v):
+                mask = _lit_value(v)[0]
+                hit.update({ch: f"#{v}" for ch in refused if mask >> ch & 1})
+            for ch, what in sorted(hit.items()):
+                findings.append(Finding(
+                    path, ln, "gp-dma",
+                    f"{what} fires a GP-DMA on ch{ch} (MDMAEN, line {i}), "
+                    f"which the hardware errata refuse: {refused[ch]}"))
     return findings
 
 
@@ -3478,6 +3568,7 @@ def scan_file(path: Path, io, placements, raw_map: dict | None = None,
                                        stats, dp_syms=_map_dp_syms(raw_map))
         # docs/104 §3: the MSU-1 data port's READ side, by the same ownership
         findings += scan_msu1_reads(path, lines, ctx, raw_map)
+        findings += scan_gp_dma_masks(path, lines, raw_map)
         # item 5: independent of the write-site pass, and deliberately so —
         # it asks about the DECLARATION, not about any one write, so it must
         # not be gated on a context resolving or on a site firing.
@@ -3627,7 +3718,7 @@ def main(argv=None) -> int:
         return 2
     io, placements, raw_map = load_map(map_path)
 
-    all_findings: list[Finding] = []
+    all_findings: list[Finding] = scan_gp_dma_map(raw_map, map_path)
     stats = new_stats()
     paths: list[Path] = []
     for f in args.files:
@@ -3664,13 +3755,16 @@ def main(argv=None) -> int:
             parts.append(f"{n_chunk} narrated chunk count(s)")
         if n_tmpl:
             parts.append(f"{n_tmpl} blanket rom template(s)")
-        rest = len(all_findings) - n_rom - n_chunk - n_tmpl
+        n_gp = sum(1 for f in all_findings if f.cls == "gp-dma")
+        if n_gp:
+            parts.append(f"{n_gp} GP-DMA on a refused channel")
+        rest = len(all_findings) - n_rom - n_chunk - n_tmpl - n_gp
         if rest:
             parts.append(f"{rest} raw-address")
         # the original wording is kept for the raw-address-only case, which
         # is what every pre-existing consumer of this line reads
         what = (f"{len(all_findings)} raw-address finding(s)"
-                if not (n_rom or n_chunk or n_tmpl)
+                if not (n_rom or n_chunk or n_tmpl or n_gp)
                 else f"{len(all_findings)} finding(s) ({', '.join(parts)})")
         print(f"NO-LITERALS FAILED: {what} — "
               f"the map is derived, never narrated", file=sys.stderr)
