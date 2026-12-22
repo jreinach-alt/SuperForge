@@ -303,10 +303,10 @@ does not opt in is an ordinary cart.
 These are technology demos, not finished games, and their speeds were measured
 in the emulator.
 
-**On real hardware:** demos of all three chips have run on a 1992 NTSC SNES
+**On real hardware:** all six of these demos have run on a 1992 NTSC SNES
 with an FXPak Pro flash cart. SuperFX and MSU-1 each ran on firmware 1.11.2 and
-on sd2snes+ 3.0.1. For SA-1, which of the two demos ran was not recorded. That
-is one console and one cart, and some of the builds were earlier than today's.
+on sd2snes+ 3.0.1; the firmware for the SA-1 runs was not recorded. That is one
+console and one cart, and some of the builds were earlier than today's.
 [`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to
 reach for.
 

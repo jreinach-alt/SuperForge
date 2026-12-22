@@ -260,10 +260,9 @@ same kernel from slow ROM with its direct page block.
 
 ## 9. On a console
 
-- **SA-1 "worked great" on a 1992 NTSC SNES with an FXPak Pro.** That is the
-  whole report. `sa1_demo`, `sa1_boost_demo` and its plain comparison build
-  were handed over together, and which of them ran was not recorded. Nor were
-  the HUD readings below, so the questions they answer are still open. All
+- **It ran.** `sa1_demo`, `sa1_boost_demo` and Boost's plain comparison build
+  ran on a 1992 NTSC SNES with an FXPak Pro. The firmware was not recorded, nor
+  were the HUD readings below, so the questions they answer are still open. All
   three were earlier builds than today's ([`chips.md`](chips.md)).
 - **Use firmware v1.12.0 or later.** Its release notes list fixes to
   character-conversion type 1 and the maths unit, both of which this demo

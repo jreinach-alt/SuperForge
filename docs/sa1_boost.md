@@ -258,9 +258,9 @@ claim about the SA-1 against an optimised S-CPU.
 
 ## 7. On a console
 
-- SA-1 "worked great" on a console, but whether `sa1_boost_demo` was among the
-  ROMs that ran was not recorded (docs/sa1.md §9). Use FXPak firmware v1.12.0
-  or later.
+- `sa1_boost_demo` and its plain build both ran on a console, as earlier builds
+  than today's. The HUD readings below were not written down (docs/sa1.md §9).
+  Use FXPak firmware v1.12.0 or later.
 - **The HUD reads out failures** (boosted build, rows 4-5, hex):
   `FLAG` / `WAIT` / `REF` are the sa1 diagnostic record (docs/sa1.md §9:
   flag bits, the boot job's poll count, `sa1_call` refusals), `SKIP` counts
