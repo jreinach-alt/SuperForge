@@ -19,17 +19,22 @@ def spark():
     for a in A: out.append(np.array([[0 if c=='.' else int(c,16) for c in r] for r in a],np.uint8))
     return out
 def steam():
+    """four ages of a puff: whole, then torn open by the same smooth noise - no checkerboard,
+    which composite video turns into a grey mesh"""
     out=[];ys,xs=np.mgrid[0:32,0:32]+.5
-    B=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])/16+1/32
+    g=np.random.RandomState(8).rand(10,10)
+    def nz(f):
+        u,v=xs/32*f,ys/32*f;i,j=u.astype(int),v.astype(int);a,b=u-i,v-j;a=a*a*(3-2*a);b=b*b*(3-2*b)
+        return (g[j,i]*(1-a)+g[j,i+1]*a)*(1-b)+(g[j+1,i]*(1-a)+g[j+1,i+1]*a)*b
+    n=nz(5)*.65+nz(8.9)*.35;n=(n-n.min())/(n.max()-n.min())
     for f in range(4):
-        rng=np.random.RandomState(3);R=[7,10,13,14][f];d=np.zeros((32,32));sh=np.zeros((32,32))
-        for i in range(9):
-            a=i*2.4;rr=R*0.55*math.sqrt((i+.5)/9);cx,cy=16+rr*math.cos(a),16+rr*math.sin(a);r=R*(.42+.2*rng.rand())
-            q=np.sqrt((xs-cx)**2+(ys-cy)**2)/r;h=np.clip(1-q*q,0,1);z=np.sqrt(h)
-            lit=np.clip(.45+.55*(-(xs-cx)/r*.5-(ys-cy)/r*.75+z*.4),0,1)
-            m=z>d;sh=np.where(m,lit,sh);d=np.maximum(d,z)
-        dens=[1.0,.9,.62,.34][f];al=(d>0.12)&((np.tile(B,(8,8))<dens*np.clip(d*2.6,0,1)))
-        v=np.clip(sh*[1,.92,.8,.66][f]*14+np.tile(B,(8,8))-.5,0,14).astype(int)+1
+        rng=np.random.RandomState(3);R=[7,10,13,14.5][f];d=np.zeros((32,32));sh=np.zeros((32,32))
+        for i in range(11):
+            a=i*2.4;rr=R*0.62*math.sqrt((i+.5)/11);cx,cy=16+rr*math.cos(a),16+rr*math.sin(a);r=R*(.36+.2*rng.rand())
+            q=np.sqrt((xs-cx)**2+(ys-cy)**2)/r;z=np.sqrt(np.clip(1-q*q,0,1))
+            lit=np.clip(.42+.58*(-(xs-cx)/r*.5-(ys-cy)/r*.75+z*.35),0,1);m=z>d;sh=np.where(m,lit,sh);d=np.maximum(d,z)
+        al=(d>.12)&(n*.75+d*.45>[0,.36,.62,.80][f])
+        v=np.clip(sh*[1,.9,.74,.56][f]*13+n*1.6-.8,0,14).astype(int)+1
         out.append(np.where(al,v,0).astype(np.uint8))
     return out
 MAN=["......77.....",".....7777....","....777777...","....155561...",".....55561...",".....6555....","....33e331...","...1334331...","...1334332...","...1333332...","...1233332...","....233321...","....233321...","....223221...","....118811...","....188.881..","....188.188..","...188...881.","...188...188.","...199...1991"]

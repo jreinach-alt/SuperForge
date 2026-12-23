@@ -12,7 +12,8 @@ zt = "u16@dp"            # ... where it is going
 ang = "u16@dp"           # the wheel's angle, 10.6: a turn is 65,536
 om = "u16@dp"            # its speed, ang units a frame, signed
 omt = "u16@dp"           # ... the speed it is driven toward
-omf = "u16@dp"           # its fraction, 8.8 low byte
+zv = "u16@dp"            # how fast it moves along the bore
+pino = "u16@dp"          # the pinion's teeth: which of 18 meets the wheel
 dock = "u16@dp"          # 1 = docked
 step = "u16@dp"          # the script's step
 t = "u16@dp"             # frames left in it. TICK: ok — stage 2 scales it

@@ -44,7 +44,7 @@ LD65    := ld65
 	m7x-assets mode7_explore pfs-assets platformer_stream scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
-	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo \
+	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo colossus \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	gsu_demo gsu_m7_demo gsu_copytest mtap-probe stomper scroll_run brawler \
@@ -3961,7 +3961,7 @@ gates: | $(BUILD)
 	run camera_follow; run maze; run jumper; run patrol; \
 	run sprite_game; \
 	run four_pads; \
-	run sa1_demo; run sa1_boost_demo; \
+	run sa1_demo; run sa1_boost_demo; run colossus; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
 	run gsu_demo; run gsu_m7_demo; run gsu_copytest; \
@@ -3986,7 +3986,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo colossus gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4162,7 +4162,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo colossus gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4416,7 +4416,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads colossus gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
 	msu1_fmv_demo \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

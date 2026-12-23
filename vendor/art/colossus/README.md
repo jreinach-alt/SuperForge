@@ -4,7 +4,8 @@ First-party. Every picture here is made from numbers: `src/scene_colossus.py`
 models and lights the machine in Blender 4.2 (Cycles) with no imported mesh,
 image or font; `src/sprites.py` draws the small sprites; `src/compose.py`
 turns the renders into SNES art (`src/quantize*.py`: palettes and tiles) and
-`src/export.py` writes the indexed PNGs kept here.
+`src/export.py` writes the indexed PNGs kept here. `src/mockups.py` and
+`src/moon.py` draw stage 1's three stills.
 
 | file | what |
 |---|---|
@@ -15,6 +16,10 @@ turns the renders into SNES art (`src/quantize*.py`: palettes and tiles) and
 | `sprites.png` | 320 OBJ names, 16 across: steam, the keeper, the bicycle, sparks |
 
 `tools/gen_colossus_assets.py` packs these into the ROM's blobs. To render again:
+
+The two scripts that run inside Blender are kept as `.py.txt`, because the
+tree's own Python checks expect every `.py` to run without it: copy `src/` to a
+scratch folder and drop the `.txt` first.
 
     blender -b --factory-startup -P src/scene_colossus.py -- out  3 64 wheel pinion
     blender -b --factory-startup -P src/scene_colossus.py -- out2 3 64 body front

@@ -17,13 +17,14 @@ JB_PANG  = 14     ; u16 the pinion's angle
 JB_PON   = 16     ; u16 0 = the pinion is not drawn this picture
 JB_MAP   = 18     ; u16 1 = write the wheel's tilemap for this radius too
 JB_MBASE = 20     ; u16 the map's tile number for tile 0
+JB_COUNT = 22     ; u16 the measuring build's pictures
 
 ; ---- the kernel's direct page ------------------------------------------------
 K_DU  = 0         ; s8.16 texture step per pixel across: frac16, int16
 K_DV  = 4
 K_EU  = 8         ; s8.16 ... per line down
 K_EV  = 12
-K_UA  = 16        ; the running texel along the line, 8.16
+K_UA  = 16        ; the running texel along the line, 8.8
 K_VA  = 20
 K_RU  = 24        ; the line's texel at the part's middle, 8.16
 K_RV  = 28
@@ -54,8 +55,10 @@ K_PIC = 96        ; the picture's first BW-RAM offset
 K_CEN = 98
 K_X   = 100       ; scratch, 4 bytes
 K_COL = 104       ; half the part's columns
-K_R   = 106
-.assert 108 <= ES_I_COLO_K_SIZE, error, "colo_kern: the direct page outgrew its claim"
+K_BL  = 106       ; the bank under the texture
+K_GU  = 108       ; the step across, 8.8
+K_GV  = 110
+.assert 112 <= ES_I_COLO_K_SIZE, error, "colo_kern: the direct page outgrew its claim"
 
 COLO_NB    = 96                 ; bytes in the widest line: 192 pixels
 COLO_BLK   = 9                  ; lda long,x (4) + ora long,x (4) + pha (1)
@@ -236,8 +239,22 @@ colo_job_draw:
     jsr ck_part
 @out:
     .a16
+.ifdef COLO_BENCH
+    ; the measuring build (docs/colossus.md §4): draw for ever, turning, and
+    ; count — while the S-CPU delivers and plays the show as always
+    stz a:ES_I_COLO_JOB + JB_MAP
+    inc a:ES_I_COLO_JOB + JB_COUNT
+    lda a:ES_I_COLO_JOB + JB_WANG
+    clc
+    adc #6
+    and #((4 << 8) - 1)
+    sta a:ES_I_COLO_JOB + JB_WANG
+    pld
+    jmp colo_job_draw
+.else
     pld
     rts
+.endif
 
 ; the pinion fills four 32x32 sprites: names 0-3, 4-7, 8-11, 12-15 across,
 ; four rows down. Its 8 bands of 8 tiles, as OBJ names:
@@ -321,6 +338,34 @@ ck_half:
     sta z:K_X + 2
     rts
 
+; --- CK_TEXEL: one texel address into the generated line, then step on --------
+; Y = the block. The carry tells which bank the sum fell in. Clobbers A.
+; WIDTH-RISK: entry A16/I16, exit A16/I16; A8 in between for the bank byte
+.macro CK_TEXEL ct_at, ct_copy
+    lda z:K_UA
+    xba
+    and #$00FF
+    sta z:K_T
+    lda z:K_VA
+    and #$FF00
+    ora z:K_T
+    clc
+    adc #((127 << 8) + 128)     ; - $8080, a bank up
+    sta a:ES_I_COLO_CODE + ct_at, y
+    sep #$20
+    lda z:K_BL
+    adc #ct_copy
+    sta a:ES_I_COLO_CODE + ct_at + 2, y
+    rep #$21                    ; A16, C clear
+    lda z:K_UA
+    adc z:K_GU
+    sta z:K_UA
+    lda z:K_VA
+    clc
+    adc z:K_GV
+    sta z:K_VA
+.endmacro
+
 ; --- ck_part: one part, from its inputs in the direct page --------------------
 ck_part:
     .a16
@@ -354,60 +399,37 @@ ck_part:
     ldy z:K_SY
     ldx #K_EU
     jsr ck_mul                  ; eu = -sy sin
-    ; ---- the line's first pixel: -N + 1/2, plus 1/2 texel for the rounding ---
+    ; ---- the line's first pixel: -N + 1/2, plus 1/2 texel for the rounding,
+    ; plus 128 so that both parts stay positive; 8.8 from here (the step's last
+    ; 8 bits are worth 0.2 texel at the line's end) ----------------------------
     ldx #K_DU
-    jsr ck_scale
-    jsr ck_half
-    lda z:K_X
-    clc
-    adc #$8000
+    jsr ck_first
     sta z:K_UA
-    lda z:K_X + 2
-    adc #0
-    sta z:K_UA + 2
     ldx #K_DV
-    jsr ck_scale
-    jsr ck_half
-    lda z:K_X
-    clc
-    adc #$8000
+    jsr ck_first
     sta z:K_VA
-    lda z:K_X + 2
-    adc #0
-    sta z:K_VA + 2
+    lda z:K_DU + 1
+    sta z:K_GU
+    lda z:K_DV + 1
+    sta z:K_GV
+    lda z:K_BNK                 ; an offset of 128 rows and columns too many:
+    dec a                       ;   start a bank lower, less $8080
+    sta z:K_BL
     ; ---- write the line, left to right (the code itself runs right to left) --
     ldy #((COLO_NB - 1) * COLO_BLK)
     ldx z:K_N
 @gen:
     .a16
-    phx
-    jsr ck_ofs                  ; the left pixel: the low-nibble copy
-    sta a:ES_I_COLO_CODE + 1, y
-    sep #$20
-    .a8
-    lda z:K_BNK
-    bcc :+
-    dec a                       ; a texel before the middle: the bank below
-:   sta a:ES_I_COLO_CODE + 3, y
-    rep #$20
-    .a16
-    jsr ck_ofs                  ; the right pixel: the high-nibble copy
-    sta a:ES_I_COLO_CODE + 5, y
-    sep #$20
-    .a8
-    lda z:K_BNK
-    bcs :+                      ; (bank below the high copy = the low copy's)
-    inc a
-:   sta a:ES_I_COLO_CODE + 7, y
-    rep #$20
-    .a16
+    CK_TEXEL 1, 0               ; the left pixel: the low-nibble copy
+    CK_TEXEL 5, 1               ; the right one: the high-nibble copy
     tya
     sec
     sbc #COLO_BLK
     tay
-    plx
     dex
-    bne @gen
+    beq :+
+    jmp @gen
+:
     ; ---- the first line's middle texel ----------------------------------------
     ldx #K_EU
     jsr ck_scale
@@ -611,33 +633,15 @@ ck_addr:
     adc #ES_I_COLO_CODE
     rts
 
-; --- ck_ofs: the running texel as an offset from the line's, then step on -----
-; out: A = v * 256 + u, signed; C = 1 when it is negative. Keeps Y
-ck_ofs:
+; --- ck_first: the line's first texel coordinate for step (X), 8.8 + 128.5 -----
+ck_first:
     .a16
     .i16
-    lda z:K_VA + 2
-    xba
-    and #$FF00
+    jsr ck_scale
+    jsr ck_half
+    lda z:K_X + 1
     clc
-    adc z:K_UA + 2
-    tax
-    lda z:K_UA
-    clc
-    adc z:K_DU
-    sta z:K_UA
-    lda z:K_UA + 2
-    adc z:K_DU + 2
-    sta z:K_UA + 2
-    lda z:K_VA
-    clc
-    adc z:K_DV
-    sta z:K_VA
-    lda z:K_VA + 2
-    adc z:K_DV + 2
-    sta z:K_VA + 2
-    txa
-    cmp #$8000
+    adc #((128 << 8) + 128)
     rts
 
 ; --- ck_map: the wheel's tilemap rows for this radius -------------------------

@@ -267,8 +267,73 @@ def ortho_part(name, fn, half, px):
     B.area(s, "f", (0, -half*3, 0), (0, 0, 0), (0.7, 0.85, 1.0), 9*half*half, size=half)
     B.render(s, f"{out}/{name}.png")
 
+def roof(s, M):
+    """stage 2's upper scene: the open roof, the hoist, the two chains, the moon's cradle. The
+    moon itself is a live part; here it stands in for the light it gives."""
+    stars = random.Random(9)
+    m_st = B.emission("st", (0.75, 0.88, 1.0), 5.0); m_sky = B.emission("sk", (0.006, 0.016, 0.050), 1.0)
+    B.plane("skyp", (0, 160, 0), (400, 300), m_sky, rot=(math.pi/2, 0, 0))
+    for i in range(90):
+        x, z = stars.uniform(-75, 90), stars.uniform(-50, 75); r = stars.choice((0.16, 0.2, 0.32))
+        B.ball(f"star{i}", (x, 150, z), (r, r, r), m_st)
+    # the dome: ribs that meet above, the slit open between them
+    tube("ring0", 11.6, 14.6, 1.0, 3.0, M["green"], 128, 0.12); tube("ring1", 11.4, 12.1, 0.3, 1.4, M["brass"], 128, 0.08)
+    tube("ring2", 13.9, 14.7, 0.2, 1.4, M["iron2"], 128, 0.08); bolts(56, 13.0, 0.95, 0.27, M["iron2"])
+    tube("ring3", 14.6, 34, 2.4, 3.4, M["iron"], 96, 0.05)
+    for k in range(28):
+        t = 2*math.pi*(k+.5)/28
+        B.box(f"rb{k}", (19*math.cos(t), 1.7, 19*math.sin(t)), (9.6, 1.2, 0.5), M["iron2"], rot=(0, -t, 0), bevel=0.08)
+        cylY("rr", 16.0*math.cos(t+.11), 16.0*math.sin(t+.11), 0.17, 2.1, 2.5, M["brass"], 8)
+    # the hoist: a beam across, two sheaves, two chains down to the wheel
+    B.box("beam", (0, -1.2, 9.9), (60, 1.6, 1.5), M["green"], bevel=0.12)
+    B.box("beamb", (0, -2.05, 9.35), (60, 0.25, 0.35), M["brass"], bevel=0.05); B.box("beamc", (0, -2.05, 10.5), (60, 0.25, 0.35), M["brass"], bevel=0.05)
+    for i in range(24): cylY("bb", -14+i*1.32, 9.93, 0.16, -2.2, -1.95, M["iron2"], 8)
+    for x in (-10.4, 10.4):
+        cylY("shv", x, 8.4, 1.75, -3.0, -2.1, M["iron2"], 40, 0.08); cylY("shv2", x, 8.4, 1.1, -3.25, -2.9, M["brass"], 32, 0.06); cylY("shv3", x, 8.4, 0.4, -3.5, -3.1, M["iron"], 20, 0.05)
+        for i in range(15):
+            z = 7.4-i*1.18
+            for sx in (-1, 1): B.box("ln", (x+sx*1.55+0.0, -2.6, z), (0.20 if i % 2 else 0.46, 0.46 if i % 2 else 0.20, 1.35), M["iron2"], bevel=0.07)
+    # the gantry before the moon, and its lamps
+    zt = -(64/PU)*(D-4.5)/D
+    B.box("gan", (0, -3.2, zt-0.35), (60, 2.9, 0.7), M["iron2"], bevel=0.05); B.box("ganf", (0, -4.6, zt-0.5), (60, 0.2, 0.5), M["brass"], bevel=0.04)
+    for i in range(12):
+        x = -14+i*2.9
+        B.box("tr", (x, -3.6, zt-2.1), (0.3, 0.5, 4.4), M["iron2"], rot=(0, 0.62 if i % 2 else -0.62, 0), bevel=0.04)
+    B.box("tr2", (0, -3.5, zt-3.8), (60, 0.8, 0.6), M["iron2"], bevel=0.05)
+    for i in range(7):
+        x = -11.2+i*4.2
+        B.ball("gl", (x, -4.9, zt-1.15), (0.24,)*3, M["lamp"]); lamp_pt(s, (x, -5.6, zt-1.1), WARM, 30, 0.15)
+    for x in (-9.2, 9.6):
+        cylY("lh", x, 5.6, 0.5, -3.6, -2.7, M["iron2"], 20, 0.05); B.ball("lb", (x, -3.7, 5.6), (0.38,)*3, M["lamp"]); lamp_pt(s, (x, -5.2, 5.6), WARM, 300)
+    gear("topw", 72, 14.0, 0.36, 0.4, 12.0, 0.2, 1.0, M["iron2"]).location = (0, 0, -20.4)
+    lamp_pt(s, (0, 1.2, 0.0), (0.72, 0.86, 1.0), 9000, 6.5); B.area(s, "mfill", (0, -26, 8), (0, 0, 0), (0.45, 0.62, 1.0), 4200, size=14); B.area(s, "mkey", (-14, -16, 14), (0, 0, 3), (1.0, 0.78, 0.55), 2600, size=7)
+
+def moon(M):
+    """a cratered ball under straight light: the live part's texture"""
+    import mathutils
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=256, ring_count=128, radius=80/PU); o = bpy.context.active_object
+    r = random.Random(4); cr = []
+    for i in range(130):
+        v = mathutils.Vector((r.gauss(0, 1), -abs(r.gauss(0, 1)), r.gauss(0, 1))).normalized(); cr.append((v, r.choice((.05, .06, .08, .1, .13, .2)), r.uniform(.5, 1)))
+    for v in o.data.vertices:
+        n = v.co.normalized(); d = 0
+        for c, w, h in cr:
+            q = (n-c).length/w
+            if q < 1.35: d += h*w*(-0.30*(1-q*q) if q < 1 else 0.22*(1.35-q))
+        v.co = v.co*(1+d*0.55)
+    for p in o.data.polygons: p.use_smooth = True
+    m = B.mat("moon", (0.80, 0.80, 0.74), rough=0.95, metal=0.0, spec=0.1); nt = m.node_tree
+    tc = nt.nodes.new("ShaderNodeTexCoord"); n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 0.23; n.inputs["Detail"].default_value = 5
+    cr2 = nt.nodes.new("ShaderNodeValToRGB"); cr2.color_ramp.elements[0].position = .42; cr2.color_ramp.elements[1].position = .60
+    cr2.color_ramp.elements[0].color = (0.22, 0.27, 0.36, 1); cr2.color_ramp.elements[1].color = (0.90, 0.88, 0.78, 1)
+    nt.links.new(tc.outputs["Object"], n.inputs["Vector"]); nt.links.new(n.outputs["Fac"], cr2.inputs["Fac"]); nt.links.new(cr2.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    o.data.materials.append(m)
+
 for j in JOBS:
-    if j == "wheel": ortho_part("wheel", wheel, 128/PU, 256)
+    if j == "moon": ortho_part("moon", moon, 128/PU, 256)
+    elif j == "roof":
+        s = base(); M = mats(); roof(s, M); cam(s); B.render(s, f"{out}/roof.png")
+    elif j == "wheel": ortho_part("wheel", wheel, 128/PU, 256)
     elif j == "pinion": ortho_part("pinion", pinion, 64/PU, 128)
     elif j in ("body", "front", "all"):
         s = base(); M = mats(); machine(s, M); tower(s, M); nb = set(o.name for o in s.objects)

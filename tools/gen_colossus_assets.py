@@ -140,11 +140,11 @@ def zoom():
 
 def shade(step):
     """COLDATA by line: what the dark takes from the wheel. The light falls from above."""
-    out = bytearray([12, 0x60 | step, 0x80 | step])
+    out = bytearray([12, 0x60, 0x80])
     for e in range(50):
         t = min(1.0, max(0.0, (e * 4 - 30) / 140))
-        a = min(31, round(t * 4 + step * 0.9))
-        b = min(31, round(t * 3 + step * 0.72))
+        a = min(31, round(t * 4 + step * 0.62))
+        b = min(31, round(t * 3 + step * 0.5))
         out += bytes([4, 0x60 | a, 0x80 | b])
     return bytes(out + b"\0").ljust(160, b"\0")
 

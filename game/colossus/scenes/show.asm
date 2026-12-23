@@ -18,6 +18,8 @@
 OM_RUN   = 192                  ; full speed: 3 angle units a frame, ~5.7 s a turn
 OM_CREEP = 64
 Z_DOCK   = 255 << 8
+Z_FAST   = 236                  ; 1/256 steps of the bore a frame
+Z_SLOW   = 60
 MAN_HOLD = 360
 PAL_LIT  = 15
 PAL_REST = 3
@@ -33,13 +35,14 @@ ST_SIZE = 10
 script:
     .word 100, 0,      24,       PAL_REST, 0 ; asleep: something turns far down
     .word 90,  0,      OM_CREEP, PAL_LIT,  1 ; the keeper cranks; the lamps come up
-    .word 420, Z_DOCK, 112,      PAL_LIT,  0 ; the wheel comes forward
+    .word 372, Z_DOCK, 112,      PAL_LIT,  0 ; the wheel comes forward
     .word 50,  Z_DOCK, 0,        PAL_LIT,  0 ; docked: stillness
     .word 600, Z_DOCK, OM_RUN,   PAL_LIT,  1 ; the pinion bites; up to speed
     .word 130, Z_DOCK, 0,        PAL_LIT,  2 ; the brake
     .word 40,  Z_DOCK, 0,        PAL_LIT,  1
-    .word 330, 0,      .loword(-80),   PAL_REST, 0 ; back into the bore, lamps down
-STEPS = 8
+    .word 230, 0,      .loword(-80), PAL_LIT,  0 ; back into the bore
+    .word 150, 0,      .loword(-80), PAL_REST, 0 ; lamps down
+STEPS = 9
 
 enter:
     .a16
@@ -55,7 +58,8 @@ enter:
     stz z:US_ANG
     stz z:US_OM
     stz z:US_OMT
-    stz z:US_OMF
+    stz z:US_ZV
+    stz z:US_PINO
     stz z:US_DOCK
     stz z:US_STEP
     stz z:US_T
@@ -67,6 +71,14 @@ enter:
     stz z:US_SPK
     stz z:US_STM
     stz z:US_FRAME
+.ifdef COLO_BENCH
+.ifndef COLO_BENCH_Z
+COLO_BENCH_Z = 255
+.endif
+    lda #(COLO_BENCH_Z << 8)
+    sta z:US_ZPOS
+    sta z:US_ZT
+.endif
     lda #1
     sta z:US_BUF                ; so the first picture is number 0
     dec z:US_MAPR0
@@ -128,7 +140,7 @@ set_step:
     sta z:US_PALT
     lda f:script + ST_EV, x
     beq :+
-    ldx #(6 << 8)               ; a breath of steam from the boiler
+    ldx #(1 << 8)               ; a breath of steam from the boiler
     ldy #(78 << 8)
     jsr puff
 :   rts
@@ -163,7 +175,7 @@ run_script:
     and #JOY_A
     beq :+
     stz z:US_OMT                ; the valve: the brake, and steam
-    ldx #(6 << 8)
+    ldx #(1 << 8)
     ldy #(78 << 8)
     jsr puff
     ldx #(206 << 8)
@@ -199,8 +211,10 @@ motion:
     ; ---- place: a 1/32 approach, at most 3/4 of a step a frame -----------------
     lda z:US_ZT
     cmp z:US_ZPOS
-    beq @placed
-    bcc @back
+    bne :+
+    stz z:US_ZV
+    bra @placed
+:   bcc @back
     sbc z:US_ZPOS
     jsr @pace
     clc
@@ -278,26 +292,33 @@ motion:
 @still:
     .a16
     rts
-; A = the way still to go -> this frame's share: 1/32, 4 .. 208
+; A = the way still to go -> this frame's share: it gathers speed, eases off
+; over the last stretch, and is still moving when it arrives
 @pace:
     .a16
-    cmp #(208 << 5)
+    sta z:US_TMP
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    cmp #Z_SLOW
+    bcs :+
+    lda #Z_SLOW
+:   cmp #Z_FAST
     bcc :+
-    lda #208
-    rts
-:   cmp #(5 << 5)
-    bcc @last
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    rts
-@last:
-    .a16
-    cmp #4
+    lda #Z_FAST
+:   sta z:US_TMP2
+    lda z:US_ZV
+    clc
+    adc #3
+    cmp z:US_TMP2
     bcc :+
-    lda #4
+    lda z:US_TMP2
+:   sta z:US_ZV
+    cmp z:US_TMP
+    bcc :+
+    lda z:US_TMP
 :   rts
 
 ; --- docked: the wheel meets its bearing ----------------------------------------
@@ -310,6 +331,7 @@ docked:
     lda #4
     sta z:ES_COLO_SHAKE
     stz z:US_OM
+    jsr pin_settle
     ldx #(30 << 8)
     ldy #(144 << 8)
     jsr puff
@@ -332,6 +354,55 @@ docked:
     bne :-
 @rts:
     .a16
+    rts
+
+; --- pin_settle: of the 18 ways the pinion's teeth can meet the wheel's, the one
+; nearest to how it stands: US_PINO, added to its angle from here on
+pin_settle:
+    .a16
+    .i16
+    jsr pin_angle
+    sta z:US_TMP                ; where the mesh would put it now
+    lda #COLO_TURN_MASK
+    sta z:US_TMP2               ; the least way so far
+    ldx #(17 * 2)
+@way:
+    .a16
+    lda f:pin_teeth, x
+    clc
+    adc z:US_TMP
+    sec
+    sbc a:ES_I_COLO_JOB + JB_PANG ; how it was last drawn
+    and #COLO_TURN_MASK
+    cmp #(COLO_TURN_MASK / 2)
+    bcc :+
+    eor #COLO_TURN_MASK
+:   cmp z:US_TMP2
+    bcs :+
+    sta z:US_TMP2
+    lda f:pin_teeth, x
+    sta z:US_PINO
+:   dex
+    dex
+    bpl @way
+    rts
+pin_teeth:                      ; k teeth of 18, in 1/1024 turns
+    .repeat 18, K
+    .word (K * (4 << 8) + 9) / 18
+    .endrepeat
+; the angle that meshes, before the choice of tooth: 4 times the wheel's, back
+pin_angle:
+    .a16
+    .i16
+    lda #0
+    sec
+    sbc z:US_ANG
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #COLO_PIN_PHASE
     rts
 
 ; --- lamps: the palette step follows its target; a waking lamp stutters ---------
@@ -382,6 +453,15 @@ pump:
     .i16
     lda z:US_BUSY
     beq @idle
+.ifdef COLO_BENCH
+    lda z:ES_COLO_PH            ; keep the delivery at its fullest
+    bne :+
+    lda #COLO_M_PIN
+    sta z:ES_COLO_MODE
+    lda #1
+    sta z:ES_COLO_PH
+:
+.endif
     jsr sa1_poll
     beq :+                      ; still drawing?
     rts
@@ -450,7 +530,13 @@ pump:
 :   sty a:ES_I_COLO_JOB + JB_MAP
     tya                         ; COLO_M_MAP = 1
     bne :+
-    lda z:US_DOCK               ; the pinion turns only when the wheel has it
+    lda z:US_FRAME              ; both its sets are drawn once at the start...
+    cmp #16
+    lda #1
+    bcc @pin
+    lda z:US_DOCK               ; ...then it turns only when the wheel has it
+@pin:
+    .a16
     asl a                       ; COLO_M_PIN = 2
 :   sta z:US_JMAP
     and #COLO_M_PIN
@@ -473,17 +559,21 @@ pump:
     lda z:US_TMP
     and #COLO_TURN_MASK
     sta a:ES_I_COLO_JOB + JB_WANG
-    lda #0
-    sec
-    sbc z:US_ANG
-    lsr a
-    lsr a
-    lsr a
-    lsr a
+    lda z:US_JMAP
+    cmp #COLO_M_PIN
+    bne :+                      ; not drawn: leave the angle it was drawn at
+    jsr pin_angle
     clc
-    adc #COLO_PIN_PHASE
+    adc z:US_PINO
     and #COLO_TURN_MASK
     sta a:ES_I_COLO_JOB + JB_PANG
+:
+.ifdef COLO_BENCH
+    ; docked, at speed, the pinion too: the most work a picture can be
+    lda #COLO_BENCH
+    sta a:ES_I_COLO_JOB + JB_PON
+    stz a:ES_I_COLO_JOB + JB_COUNT
+.endif
     lda #colo_job_draw
     jsr sa1_call
     bcs @rts
@@ -657,8 +747,17 @@ sparks:
     tax
     lda f:spark_look, x
     sta z:US_TMP2
-    pla
-    pha
+    plx
+    phx
+    lda f:US_SVX_LONG, x
+    bpl :+
+    lda #(1 << 14)              ; flying left: mirrored
+    tsb z:US_TMP2
+:   lda f:US_SVY_LONG, x
+    bmi :+
+    lda #(1 << 15)              ; falling: upside down
+    tsb z:US_TMP2
+:   txa
     asl a
     tax
     lda z:US_TMP
@@ -738,7 +837,7 @@ steam:
     ldx #(208 << 8)
     ldy #(130 << 8)
     bra @go
-:   ldx #(4 << 8)
+:   ldx #0
     ldy #(76 << 8)
 @go:
     .a16
