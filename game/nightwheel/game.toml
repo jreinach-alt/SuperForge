@@ -2,7 +2,8 @@
 # scaled LIVE by the SA-1 (docs/nightwheel.md). Stage 1: the prototype of one
 # full motion — the machine wakes, the wheel comes forward out of the bore,
 # docks, runs, brakes and goes back. The pad takes over whenever it is touched.
-globals = ["scene_mgr", "input", "fade", "sa1", "nw_rom", "nw_kern"]
+globals = ["scene_mgr", "input", "fade", "sa1", "nw_rom", "nw_kern",
+           "audio", "region"]
 
 [[scene]]
 id = "show"

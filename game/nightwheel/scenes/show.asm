@@ -26,6 +26,19 @@ PAL_LIT  = 15
 PAL_REST = 3
 TOP_T    = 120                  ; TICK: ok — stage 2 puts the script on the timebase
 
+; --- SND: ask for a sound. A16 I16 in and out; keeps X and Y ----------------------
+; WIDTH-RISK: entry A16/I16, exit A16/I16; A8 for the queue's call
+.macro SND snd_id
+    phx
+    phy
+    sep #$20
+    lda #snd_id
+    jsr sf_sfx_queue_c
+    rep #$30
+    ply
+    plx
+.endmacro
+
 ; --- the script: 6 words a step — frames, wheel's place, speed, lamps, camera, event
 ST_LEN = 0
 ST_Z   = 2
@@ -37,7 +50,7 @@ HALL = NW_CAM_HALL
 ROOF = NW_CAM_ROOF
 script:
     .word 200,  0,      24,       PAL_REST, HALL, 0 ; asleep: something turns far down
-    .word 200,  0,      OM_CREEP, PAL_LIT,  HALL, 1 ; the keeper cranks; the lamps come up
+    .word 200,  0,      OM_CREEP, PAL_LIT,  HALL, 0 ; the keeper cranks; the lamps come up
     .word 372,  Z_DOCK, 112,      PAL_LIT,  HALL, 0 ; the wheel comes forward
     .word 50,   Z_DOCK, 0,        PAL_LIT,  HALL, 0 ; docked: stillness
     .word 560,  Z_DOCK, OM_RUN,   PAL_LIT,  HALL, 1 ; the pinion bites; the chain runs
@@ -91,8 +104,12 @@ enter:
     stz z:US_KX
     stz z:US_FQN
     stz z:US_DARK
+    stz z:US_TEETH
+    stz z:US_LINKS
     lda #HALL
     sta z:US_CAMT
+    stz z:US_PALC
+    inc z:US_TITLE
 .ifdef NW_BENCH
 .ifndef NW_BENCH_Z
 NW_BENCH_Z = 255
@@ -116,9 +133,12 @@ NW_BENCH_Z = 255
     ldx #14
 :   lda #0
     sta f:US_PL_LONG, x
+    sta f:US_FQ_LONG, x
     dex
     dex
     bpl :-
+    ldx #.loword(b_title)
+    jsr bring
     ldx #0
     jmp set_step
 
@@ -132,20 +152,45 @@ tick:
     .i16
     inc z:US_FRAME
     jsr pump
+    jsr advance
+    lda z:ES_RGN_PAL            ; at 50 frames a second the show takes a sixth step
+    beq :+                      ;   in every five, and keeps its time
+    inc z:US_PALC
+    lda z:US_PALC
+    cmp #5
+    bcc :+
+    stz z:US_PALC
+    stz z:ES_INP_PRESS          ; (a press counts once)
+    inc z:US_FRAME
+    jsr advance
+:
+    jsr fixed_sprites
+    jsr words
+    jsr stars
+    jsr sounds
+    ; ---- all of OAM while words or stars are up, and 4 frames on: long enough
+    ; for a frame that may send it to put them away --------------------------------
+    ldx #4
+    lda z:US_TOLD
+    ora z:ES_NW_PLACE
+    bne :+
+    ldx z:ES_NW_OAMALL
+    beq :+
+    dex
+:   stx z:ES_NW_OAMALL
+    rts
+
+; --- advance: one sixtieth of a second of the show ---------------------------------
+advance:
+    .a16
+    .i16
     jsr run_script
     jsr motion
     jsr camera
     jsr keeper
     jsr lamps
     jsr sparks
-    jsr steam
-    jsr fixed_sprites
-    jsr words
-    jsr stars
-    lda z:US_TOLD
-    ora z:ES_NW_PLACE
-    sta z:ES_NW_OAMALL
-    rts
+    jmp steam
 
 ; --- set_step: X = the step ----------------------------------------------------
 set_step:
@@ -227,6 +272,7 @@ run_script:
     and #JOY_A
     beq :+
     stz z:US_OMT                ; the valve: the brake, and steam
+    SND SFX::valve
     ldx #(1 << 8)
     ldy #(78 << 8)
     jsr puff
@@ -295,6 +341,8 @@ run_script:
     stz z:US_DARK
     sep #$20
     .a8
+    lda #Song::nightwheel_song  ; the music starts over with the round
+    jsr Tad_LoadSong
     jsr fade_start_in
     rep #$20
     .a16
@@ -461,6 +509,7 @@ docked:
     lda z:US_DOCK
     bne @rts
     inc z:US_DOCK
+    SND SFX::dock
     lda #4
     sta z:ES_NW_SHAKE
     stz z:US_OM
@@ -563,6 +612,12 @@ lamps:
     beq @flick
     bcc :+
     inc z:ES_NW_PALK
+    lda z:ES_NW_PLACE
+    bne @flick
+    lda z:ES_NW_PALK
+    and #3
+    bne @flick
+    SND SFX::lamp
     bra @flick
 :   dec z:ES_NW_PALK
 @flick:
@@ -1081,6 +1136,10 @@ spark_look:
 puff:
     .a16
     .i16
+    lda z:US_TITLE              ; the title's letters are where steam is kept
+    beq :+
+    rts
+:
     phx
     ldx z:US_STM
     tya
@@ -1131,6 +1190,7 @@ steam:
 @go:
     .a16
     jsr puff
+    SND SFX::steam
 @rise:
     .a16
     ldx #((NW_PUFFS - 1) * 2)
@@ -1279,8 +1339,11 @@ camera:
 :   lda z:US_CAMT
     cmp z:ES_NW_CAMN
     bne @going
+    lda z:US_CV                 ; the lift comes to rest
+    beq :+
+    SND SFX::clunk
     stz z:US_CV
-    jmp @seen
+:   jmp @seen
 @going:
     .a16
     ldx z:ES_NW_CAMN
@@ -1493,11 +1556,18 @@ b_mount:  BRING 2, 4
 b_ride:   BRING 1, 5
           BRING 4, 6
           .word NW_NONE
+b_steam:  BRING 5, 14
+          BRING 6, 15
+          BRING 7, 16
+          BRING 8, 17
+          .word NW_NONE
 b_all:    BRING 0, 8
           BRING 1, 9
           BRING 2, 10
           BRING 3, 11
           BRING 4, 13
+b_title:  BRING 5, 18
+          BRING 6, 19
           .word NW_NONE
 bring:                          ; X = a list
     .a16
@@ -1539,9 +1609,15 @@ keeper:
     clc
     adc #192
     cmp #208
-    bcc :+
-    lda #256                    ; the bicycle's own place
-:   sta z:ES_NW_FRAMET
+    bcc @name
+    bne :+
+    lda #256                    ; 4, the bicycle's own place
+    bra @name
+:   sec                         ; 5-8, the steam's
+    sbc #(212 - 128)
+@name:
+    .a16
+    sta z:ES_NW_FRAMET
     ldx #0
 :   lda f:US_FQ_LONG + 2, x
     sta f:US_FQ_LONG, x
@@ -1618,7 +1694,11 @@ k_crank:
     sta z:US_TMP2
     lda z:US_CAMT
     cmp #HALL
-    bne @go
+    beq :+
+    lda z:US_FQN                ; (once the steam is in)
+    ora z:US_TITLE
+    beq @go
+:
     lda z:US_CRANK
     xba
     and #3
@@ -1785,6 +1865,8 @@ k_back:
     jsr bring
     lda #K_BACK + 1
     sta z:US_KS
+    lda #1
+    sta z:US_TITLE
 :   rts
 
 k_none:
@@ -1808,6 +1890,7 @@ settled:
     .a16
     lda #K_LIFT
     sta z:US_KS
+    SND SFX::clunk
     rts
 @back2:
     .a16
@@ -1832,10 +1915,65 @@ settled:
     .a16
     lda #K_RIDE
     sta z:US_KS
+    SND SFX::bicycle
     lda #(BIKE_X << 8)
     sta z:US_KX
     ldx #.loword(b_ride)
     jmp bring
+
+; --- sounds: what the machine says as it runs: every other tooth, iron on every
+; eighth; from the shaft up, the chain; the brake as long as it bites ----------------
+sounds:
+    .a16
+    .i16
+    lda z:US_DOCK
+    bne :+
+    rts
+:   lda z:US_OM
+    bpl :+
+    eor #$FFFF
+    inc a
+:   sta z:US_TMP
+    cmp #20
+    bcs :+
+    rts                         ; as good as still
+:   lda z:US_DROP
+    cmp #170
+    bcs @chain
+    lda z:US_TMP
+    clc
+    adc z:US_TEETH
+    sta z:US_TEETH
+    and #$1FFF
+    cmp z:US_TMP
+    bcs :+
+    SND SFX::iron               ; nine teeth on
+    rts
+:   and #$07FF
+    cmp z:US_TMP
+    bcs :+
+    SND SFX::tooth
+    rts
+:   lda z:US_OMT                ; asked to stop, and not yet stopped
+    bne @rts
+    lda z:US_FRAME
+    and #15
+    bne @rts
+    SND SFX::brake
+@rts:
+    .a16
+    rts
+@chain:
+    .a16
+    lda z:US_TMP
+    clc
+    adc z:US_LINKS
+    sta z:US_LINKS
+    and #$0FFF                  ; about four links a second at speed
+    cmp z:US_TMP
+    bcs :+
+    SND SFX::link
+:   rts
 
 ; --- stars: small lights behind the moon, over the open roof -------------------------------------
 stars:
@@ -1911,27 +2049,27 @@ stars:
 .endmacro
 star_field:
     STAR 62, 40, 3
-    STAR 88, 31, 7
+    STAR 88, 31, 6
     STAR 117, 27, 3
     STAR 149, 33, 6
-    STAR 171, 29, 7
+    STAR 171, 29, 6
     STAR 188, 45, 3
-    STAR 203, 71, 7
+    STAR 203, 71, 6
     STAR 199, 99, 3
     STAR 206, 121, 3
-    STAR 52, 63, 7
+    STAR 52, 63, 6
     STAR 49, 92, 3
-    STAR 57, 118, 7
+    STAR 57, 118, 6
     STAR 77, 57, 3
-    STAR 101, 48, 7
+    STAR 101, 48, 6
     STAR 133, 52, 3
-    STAR 158, 62, 7
+    STAR 158, 62, 6
     STAR 178, 77, 3
     STAR 67, 83, 6
     STAR 92, 96, 3
-    STAR 143, 90, 7
+    STAR 143, 90, 6
     STAR 121, 118, 3
-    STAR 168, 125, 7
+    STAR 168, 125, 6
 .assert * - star_field = NW_STARS * 4, error, "the star count"
 ; --- words: the ending's plain account of the round ---------------------------------
 ; Letters are sprites, set once when the words change. Select, held during the
@@ -1949,6 +2087,33 @@ words:
     lda #3
     bra @set
 @alive:
+    .a16
+    lda z:US_TITLE
+    beq @untitled
+    lda z:US_MAN                ; the title goes at a touch, or as the lamps come up
+    bne @over
+    lda z:US_STEP
+    bne @over
+    lda z:US_FQN                ; (its letters are still coming in)
+    bne @none
+    lda z:US_T
+    cmp #176
+    bcs @none
+    cmp #12
+    bcc @none
+    lda #4
+    bra @set
+@over:
+    .a16
+    lda z:US_KS                 ; steam where the letters were
+    bne @none
+    lda z:US_FQN
+    bne @none
+    stz z:US_TITLE
+    ldx #.loword(b_steam)
+    jsr bring
+    bra @none
+@untitled:
     .a16
     lda z:US_STEP
     cmp #ST_END
@@ -2016,37 +2181,103 @@ words:
     bra @line
 @done:
     .a16
+    lda z:US_TOLD
+    cmp #4
+    beq big_title
     rts
 @pages:
-    .word 0, page_smooth, page_figures, page_stopped
+    .word 0, page_smooth, page_figures, page_stopped, page_title
+; --- big_title: NIGHTWHEEL, ten letters of 16x16 from four sprites each -------------
+big_title:
+    .a16
+    .i16
+    ldx #0                      ; X = the letter
+    ldy #((NW_O_TEXT + 24) * 4)
+@letter:
+    .a16
+    phx
+    txa
+    asl a
+    asl a
+    asl a
+    asl a
+    sta z:US_TMP
+    txa
+    asl a
+    asl a
+    adc z:US_TMP
+    adc #(((92 + NW_Y0) << 8) + 29)
+    sta z:US_TMP                ; its corner: 20 lines from letter to letter
+    lda f:title_tiles, x
+    and #$00FF
+    ora #((3 << 12) | (3 << 9))
+    tyx
+    ldy #0
+@quarter:
+    .a16
+    sta f:ES_NW_OAM_LONG + 2, x
+    pha
+    lda z:US_TMP
+    clc
+    adc quarter_at, y
+    sta f:ES_NW_OAM_LONG, x
+    pla
+    clc
+    adc quarter_tile, y
+    inx
+    inx
+    inx
+    inx
+    iny
+    iny
+    cpy #8
+    bcc @quarter
+    txy
+    plx
+    inx
+    cpx #10
+    bcc @letter
+    rts
+quarter_at:
+    .word 0, 8, 8 << 8, (8 << 8) + 8
+quarter_tile:                   ; from each to the next
+    .word 1, 15, 1, 0
+title_tiles:                    ; N I G H T W H E E L in the blocks at 128 and 132
+    .byte 128, 130, 160, 162, 132, 134, 162, 164, 164, 166
 figures:                        ; most lines a picture took, half pictures sent again,
     .a16                        ; the longest first-tile wait, the windows' last lines
     lda f:ES_NW_DIAG_LONG + NW_D_USED
     sta f:US_NUM_LONG + 0
-    lda f:ES_NW_DIAG_LONG + NW_D_AGAIN
+    lda z:ES_NW_LINES
+    asl a
     sta f:US_NUM_LONG + 2
+    lda f:ES_NW_DIAG_LONG + NW_D_AGAIN
+    sta f:US_NUM_LONG + 4
     lda a:ES_SA1_DIAG + 6
     clc
     adc a:ES_SA1_DIAG + 8
-    sta f:US_NUM_LONG + 4
-    lda f:ES_NW_DIAG_LONG + NW_D_W2
     sta f:US_NUM_LONG + 6
-    lda f:ES_NW_DIAG_LONG + NW_D_W3
+    lda f:ES_NW_DIAG_LONG + NW_D_W2
     sta f:US_NUM_LONG + 8
+    lda f:ES_NW_DIAG_LONG + NW_D_W3
+    sta f:US_NUM_LONG + 10
     rts
 ; # = the next number; a line starts with its height on the picture
 page_smooth:
-    .byte 74, "IT RAN SMOOTHLY", 0
-    .byte 90, "ALL PICTURES CAME ON TIME", 0
+    .byte 74, "THE MOON IS UP", 0
+    .byte 90, "EVERY PICTURE CAME ON TIME", 0
     .byte 114, "PRESS LEFT OR RIGHT TO DRIVE", 0
     .byte 0
 page_late:
-    .byte 74, "IT LOST ITS STEP", 0
+    .byte 74, "THE MOON IS UP", 0
     .byte 90, "# OF # PICTURES CAME LATE", 0
     .byte 114, "PRESS LEFT OR RIGHT TO DRIVE", 0
     .byte 0
+page_title:
+    .byte 116, "IT HAULS UP THE MOON", 0
+    .byte 0
 page_figures:
-    .byte 74, "USED # OF 524", 0
+    .byte 74, "USED # OF #", 0
     .byte 90, "AGAIN #   WAIT #", 0
     .byte 106, "ENDS # AND #", 0
     .byte 0
@@ -2146,7 +2377,7 @@ set_line:
     phx
     lda f:US_NUM_LONG + 0
     pha
-    .repeat 4, N
+    .repeat 5, N
     lda f:US_NUM_LONG + N * 2 + 2
     sta f:US_NUM_LONG + N * 2
     .endrepeat

@@ -712,7 +712,9 @@ CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/irq \
 		-I engine/features/blank_bands -I engine/features/sa1 \
-		-I engine/features/nw_kern -I engine/features/nw_scr
+		-I engine/features/nw_kern -I engine/features/nw_scr \
+		-I engine/features/region \
+		-I vendor/tad -I assets/audio/nightwheel/export
 CO_BLOBS := $(addprefix $(BUILD)/assets/nw_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
 		slo0.bin slo1.bin shi0.bin shi1.bin mlo0.bin mlo1.bin mhi0.bin mhi1.bin \
 		rows0.bin rows1.bin rows2.bin cells.bin hall.bin roof.bin chain.bin keep.bin \
@@ -729,14 +731,25 @@ $(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
 $(CO_BLOBS) &: tools/gen_nightwheel_assets.py vendor/fonts/unscii-8.hex $(wildcard vendor/art/nightwheel/*.png) | $(BUILD)
 	$(PY) tools/gen_nightwheel_assets.py $(BUILD)/assets
 
-$(BUILD)/nightwheel.sfc: $(CO_ASM) $(CO)/nightwheel.inc \
+# --- its own audio: the project, song and sounds are assets/audio/nightwheel
+$(BUILD)/nw_tad_wrapper.o: engine/features/audio/tad_wrapper.asm \
+		vendor/tad/tad-audio.s vendor/tad/tad-audio.inc \
+		$(CO_MAP)/engine_state_globals.inc | $(BUILD)
+	$(CA65) -I $(CO_MAP) -I vendor/tad -o $@ $<
+
+$(BUILD)/nw_tad_data.o: assets/audio/nightwheel/export/tad_audio_data.asm \
+		assets/audio/nightwheel/export/tad_audio_data.bin | $(BUILD)
+	$(CA65) --bin-include-dir assets/audio/nightwheel/export -o $@ $<
+CO_TAD  := $(BUILD)/nw_tad_wrapper.o $(BUILD)/nw_tad_data.o
+
+$(BUILD)/nightwheel.sfc: $(CO_TAD) $(CO_ASM) $(CO)/nightwheel.inc \
 		$(CO_MAP)/engine_state_globals.inc $(CO_BLOBS) \
 		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
 		$(VROM)/sa1_2m.cfg | $(BUILD)
 	$(PY) allocator/no_literals.py --map $(CO_MAP)/symbol_map.json $(CO_ASM)
 	$(CA65) $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(BUILD)/nightwheel.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel.o
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel.o $(CO_TAD)
 	$(PY) tools/fix_checksum.py $@
 
 # The strained twin: a chip that is often too slow and windows that open late or
@@ -744,7 +757,7 @@ $(BUILD)/nightwheel.sfc: $(CO_ASM) $(CO)/nightwheel.inc \
 $(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
 	$(CA65) -D NW_STRAIN $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(BUILD)/nightwheel_strain.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel_strain.o
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel_strain.o $(CO_TAD)
 	$(PY) tools/fix_checksum.py $@
 
 nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc

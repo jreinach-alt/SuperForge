@@ -24,7 +24,7 @@
 # console; character conversion inside them has not.
 name = "nw_scr"
 role = "game_logic"
-depends = ["nw_kern", "blank_bands", "irq"]
+depends = ["nw_kern", "blank_bands", "irq", "region"]
 
 [[claims.hdma]]
 name = "nw_bq"                 # tiles, tilemap rows: the bands
@@ -185,6 +185,10 @@ bytes = 2                # ... and the OBJ name it goes to
 [[claims.dp]]
 name = "nw_fresh"
 bytes = 2                # 1 = the next picture is a scene's first
+
+[[claims.dp]]
+name = "nw_lines"
+bytes = 2                # scanlines a frame: 262, or 312 on a PAL console
 
 [[claims.dp]]
 name = "nw_place"

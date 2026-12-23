@@ -87,7 +87,7 @@ PAIRS = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
 T_DOWN, T_UP, T_BLANK = 186, 188, 191
 LITERAL = 0x8000                # a cell that names one of those (V-flip is never used)
 CLEAR = 0xFFFF                  # a cell with nothing in it
-CHAIN_PAL = 3
+CHAIN_PAL = 4
 # the chain's channels: columns, tower rows, which way it runs
 CHAINS = [((29, 30), range(4, 21), T_DOWN), ((1, 2), range(4, 21), T_UP),
           ((29, 30), range(27, 48), T_DOWN), ((29, 30), range(50, 79), T_DOWN)]
@@ -186,14 +186,9 @@ def light():
 
 
 def moon_light():
-    """the moon's shadowed side: palettes 0-2 by cell, the light from the upper right"""
-    out = []
-    for r in range(2 * MOON_UP):
-        for c in range(32):
-            y, x = (r - MOON_UP + .5) * 8, (c - HUB[0] // 8 + .5) * 8 / ASPECT
-            t = (-x * 0.86 + y * 0.51) / MOON_R
-            out.append((0 if t < 0.30 else 1 if t < 0.62 else 2) << 10)
-    return words(out)
+    """the moon is full: one palette. (A shadowed side by cells was tried: its edge is a
+    staircase of 8-line steps on so large and smooth a thing)"""
+    return bytes(1280)
 
 
 def moon_zoom():
@@ -244,8 +239,8 @@ def shade(step):
     """COLDATA by line: what the dark takes from the wheel. The light falls from above."""
     out = bytearray([12, 0x60, 0x80])
     for e in range(50):
-        t = min(1.0, max(0.0, (e * 4 - 30) / 140))
-        a = min(31, round(t * 4 + step * 0.62))
+        t = min(1.0, max(0.0, (e * 4 - 20) / 150))
+        a = min(31, round(t * 5 + step * 0.62))
         b = min(31, round(t * 3 + step * 0.5))
         out += bytes([4, 0x60 | a, 0x80 | b])
     return bytes(out + b"\0").ljust(160, b"\0")
@@ -275,6 +270,49 @@ def lettering(spr):
                 spr.putpixel(((slot & 15) * 8 + x, (slot >> 4) * 8 + y), v)
         table[ord(ch) - 32] = slot - 256
     return bytes(table)
+
+
+TITLE = "NIGHTWEL"              # the title's letters, in the order of its tiles
+
+
+def title():
+    """the title's 8 letters, 16x16, as two 32x32 blocks of four: the face doubled with
+    its corners cut, brass, lit from above, a dark edge below"""
+    face = {}
+    for line in (ART.parent.parent / "fonts" / "unscii-8.hex").read_text().split():
+        code, bits = line.split(":")
+        if len(bits) == 16:
+            face[int(code, 16)] = bytes.fromhex(bits)
+    out = b""
+    for block in (TITLE[:4], TITLE[4:]):
+        px = [[0] * 32 for _ in range(32)]
+        for k, ch in enumerate(block):
+            g = face[ord(ch)]
+
+            def on(x, y):
+                return bool(0 <= x < 8 and 0 <= y < 8 and g[y] >> (7 - x) & 1)
+            big = set()
+            for y in range(8):
+                for x in range(8):
+                    p, a, b, c, d = on(x, y), on(x, y - 1), on(x + 1, y), on(x - 1, y), on(x, y + 1)
+                    q = [p, p, p, p]
+                    if c == a and c != d and a != b:
+                        q[0] = a
+                    if a == b and a != c and b != d:
+                        q[1] = b
+                    if d == c and d != b and c != a:
+                        q[2] = c
+                    if b == d and b != a and d != c:
+                        q[3] = d
+                    big |= {(x * 2 + i % 2, y * 2 + i // 2) for i in range(4) if q[i]}
+            ox, oy = k % 2 * 16, k // 2 * 16
+            for y in range(16):
+                for x in range(16):
+                    near = {(x - 1, y - 1), (x, y - 1), (x - 1, y)} & big
+                    px[oy + y][ox + x] = (3 if y < 6 else 2) if (x, y) in big else 1 if near else 0
+        out += b"".join(tile4([px[r * 8 + y][c * 8 + x] for y in range(8) for x in range(8)])
+                        for r in range(4) for c in range(4))
+    return out
 
 
 def main():
@@ -308,6 +346,9 @@ def main():
     blobs["nw_ochr"] = b"".join(tile4(cut(spr, (n & 15) * 8, (n >> 4) * 8)) for n in range(128, 320))
     keep = img("keeper")
     blobs["nw_keep"] = b"".join(tile4(cut(keep, c * 8, r * 8)) for r in range(keep.size[1] // 8) for c in range(4))
+    # ...then the four ages of steam, and the title's letters, which take turns in VRAM
+    blobs["nw_keep"] += b"".join(tile4(cut(spr, (f * 4 + c) * 8, (8 + r) * 8))
+                                 for f in range(4) for r in range(4) for c in range(4)) + title()
     obj = palette(spr, 128)
     own = set(range(128, 144)) | set(range(160, 192))  # sparks, the keeper and the words have their own light
     for place, back in (("hall", low), ("roof", roof)):

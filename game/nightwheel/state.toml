@@ -33,10 +33,14 @@ moon = "u16@dp"          # how far the moon has come, 8.8
 ks = "u16@dp"            # the keeper: K_*
 kx = "u16@dp"            # where he is, 8.8
 fqn = "u16@dp"           # his pictures still to bring in
+teeth = "u16@dp"         # how far the wheel has run since its last sounding tooth
+links = "u16@dp"         # ... and the chain since its last link; 8.8
 dark = "u16@dp"          # 1 = the round is over, wait for him in the dark
 told = "u16@dp"          # what the words on screen say: 0 none, 1 the ending, 2 its
                          # figures, 3 the chip never answered
-num = "u16[5]"           # numbers for the words, in reading order
+num = "u16[6]"           # numbers for the words, in reading order
+title = "u16@dp"         # 1 = the title's letters are where the steam's tiles go
+palc = "u16@dp"          # PAL: frames since the show last took a step more
 fq = "u16[8]"            # the pictures: which, and which place * 256
 line = "u8[40]"          # a line being set
 frame = "u16@dp"         # TICK: ok — a plain counter for flicker and rhythm

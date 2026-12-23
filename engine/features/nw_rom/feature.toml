@@ -177,7 +177,7 @@ dma_source = true
 
 [[claims.rom]]
 name = "nw_keep"
-bytes = 7168              # 14 pictures of the keeper x 16 tiles
+bytes = 10240             # 14 pictures of the keeper, 4 of steam, 2 of the title's letters, x 16 tiles
 dma_source = true
 
 [[claims.rom]]

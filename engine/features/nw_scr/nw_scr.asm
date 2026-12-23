@@ -128,6 +128,11 @@ nw_arm:
     stz z:ES_NW_WATCH
     stz z:ES_NW_ENTRY
     stz z:ES_NW_PLACE
+    lda #262                    ; lines a frame, for the clock
+    ldx z:ES_RGN_PAL
+    beq :+
+    lda #312
+:   sta z:ES_NW_LINES
     lda #1
     sta z:ES_NW_FRESH
     stz z:ES_NW_CHAINP
@@ -1170,7 +1175,7 @@ nw_answer:
     dex
     bmi :+
     clc
-    adc #262
+    adc z:ES_NW_LINES
     bra @frame
 :   cmp f:ES_NW_DIAG_LONG + NW_D_USED
     bcc :+

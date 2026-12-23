@@ -16,6 +16,10 @@ SF_IRQ_VECTOR = nightwheel_irq
 .include "init.inc"                 ; RESET: native, A16/I16, forced blank, SEI
 .include "sf_asm.inc"
 
+.include "tad-audio.inc"            ; vendor/tad — the TAD API
+.import sf_sfx_reset, sf_sfx_queue_c, sf_audio_tick
+.include "tad_audio_enums.inc"      ; GENERATED — Song:: / SFX:: ids
+
 .segment "CODE"
 
 NMI_STUB:
@@ -30,19 +34,12 @@ nightwheel_irq:
 .include "input.asm"
 .include "fade.asm"
 .include "irq.asm"
+.include "region.asm"
 .include "sa1.asm"
 .include "nw_kern.asm"
 
 ; --- ROM blobs, in the allocator's packing order ----------------------------
 .segment "BANK1"
-nw_hall_bin:
-    .incbin "nw_hall.bin"
-.assert ^nw_hall_bin = ES_R_NW_HALL_BANK, error, "nw_hall bank drifted from the allocator's claim"
-.assert .loword(nw_hall_bin) = ES_R_NW_HALL_ADDR, error, "nw_hall address drifted from the allocator's claim"
-nw_roof_bin:
-    .incbin "nw_roof.bin"
-.assert ^nw_roof_bin = ES_R_NW_ROOF_BANK, error, "nw_roof bank drifted from the allocator's claim"
-.assert .loword(nw_roof_bin) = ES_R_NW_ROOF_ADDR, error, "nw_roof address drifted from the allocator's claim"
 nw_keep_bin:
     .incbin "nw_keep.bin"
 .assert ^nw_keep_bin = ES_R_NW_KEEP_BANK, error, "nw_keep bank drifted from the allocator's claim"
@@ -51,19 +48,15 @@ nw_ochr_bin:
     .incbin "nw_ochr.bin"
 .assert ^nw_ochr_bin = ES_R_NW_OCHR_BANK, error, "nw_ochr bank drifted from the allocator's claim"
 .assert .loword(nw_ochr_bin) = ES_R_NW_OCHR_ADDR, error, "nw_ochr address drifted from the allocator's claim"
-nw_light_bin:
-    .incbin "nw_light.bin"
-.assert ^nw_light_bin = ES_R_NW_LIGHT_BANK, error, "nw_light bank drifted from the allocator's claim"
-.assert .loword(nw_light_bin) = ES_R_NW_LIGHT_ADDR, error, "nw_light address drifted from the allocator's claim"
-nw_glyph_bin:
-    .incbin "nw_glyph.bin"
-.assert ^nw_glyph_bin = ES_R_NW_GLYPH_BANK, error, "nw_glyph bank drifted from the allocator's claim"
-.assert .loword(nw_glyph_bin) = ES_R_NW_GLYPH_ADDR, error, "nw_glyph address drifted from the allocator's claim"
-nw_hid_bin:
-    .incbin "nw_hid.bin"
-.assert ^nw_hid_bin = ES_R_NW_HID_BANK, error, "nw_hid bank drifted from the allocator's claim"
-.assert .loword(nw_hid_bin) = ES_R_NW_HID_ADDR, error, "nw_hid address drifted from the allocator's claim"
 .segment "BANK2"
+nw_hall_bin:
+    .incbin "nw_hall.bin"
+.assert ^nw_hall_bin = ES_R_NW_HALL_BANK, error, "nw_hall bank drifted from the allocator's claim"
+.assert .loword(nw_hall_bin) = ES_R_NW_HALL_ADDR, error, "nw_hall address drifted from the allocator's claim"
+nw_roof_bin:
+    .incbin "nw_roof.bin"
+.assert ^nw_roof_bin = ES_R_NW_ROOF_BANK, error, "nw_roof bank drifted from the allocator's claim"
+.assert .loword(nw_roof_bin) = ES_R_NW_ROOF_ADDR, error, "nw_roof address drifted from the allocator's claim"
 nw_cells_bin:
     .incbin "nw_cells.bin"
 .assert ^nw_cells_bin = ES_R_NW_CELLS_BANK, error, "nw_cells bank drifted from the allocator's claim"
@@ -76,10 +69,23 @@ nw_zoom_bin:
     .incbin "nw_zoom.bin"
 .assert ^nw_zoom_bin = ES_R_NW_ZOOM_BANK, error, "nw_zoom bank drifted from the allocator's claim"
 .assert .loword(nw_zoom_bin) = ES_R_NW_ZOOM_ADDR, error, "nw_zoom address drifted from the allocator's claim"
+nw_glyph_bin:
+    .incbin "nw_glyph.bin"
+.assert ^nw_glyph_bin = ES_R_NW_GLYPH_BANK, error, "nw_glyph bank drifted from the allocator's claim"
+.assert .loword(nw_glyph_bin) = ES_R_NW_GLYPH_ADDR, error, "nw_glyph address drifted from the allocator's claim"
+nw_hid_bin:
+    .incbin "nw_hid.bin"
+.assert ^nw_hid_bin = ES_R_NW_HID_BANK, error, "nw_hid bank drifted from the allocator's claim"
+.assert .loword(nw_hid_bin) = ES_R_NW_HID_ADDR, error, "nw_hid address drifted from the allocator's claim"
+.segment "BANK3"
 nw_hw_bin:
     .incbin "nw_hw.bin"
 .assert ^nw_hw_bin = ES_R_NW_HW_BANK, error, "nw_hw bank drifted from the allocator's claim"
 .assert .loword(nw_hw_bin) = ES_R_NW_HW_ADDR, error, "nw_hw address drifted from the allocator's claim"
+nw_light_bin:
+    .incbin "nw_light.bin"
+.assert ^nw_light_bin = ES_R_NW_LIGHT_BANK, error, "nw_light bank drifted from the allocator's claim"
+.assert .loword(nw_light_bin) = ES_R_NW_LIGHT_ADDR, error, "nw_light address drifted from the allocator's claim"
 nw_sin_bin:
     .incbin "nw_sin.bin"
 .assert ^nw_sin_bin = ES_R_NW_SIN_BANK, error, "nw_sin bank drifted from the allocator's claim"
@@ -270,6 +276,18 @@ MAIN:
     jsr sm_init
     jsr input_init
     jsr fade_init
+    jsr region_init
+    ; ---- the audio chip, while interrupts are off (tad-audio.inc) ------------
+    sep #$20
+    .a8
+    jsl Tad_Init
+    jsr sf_sfx_reset
+    lda #TadAudioMode::STEREO
+    sta Tad_audioMode
+    lda #Song::nightwheel_song
+    jsr Tad_LoadSong
+    rep #$20
+    .a16
     jsr sa1_boot
     lda #nw_job_boot
     jsr sa1_call
@@ -292,5 +310,10 @@ MAIN:
     jsr input_read
     jsr sm_tick
     jsr fade_tick
+    sep #$20
+    .a8
+    jsr sf_audio_tick           ; one sound a frame, then the driver
+    rep #$20
+    .a16
     jsr show::nw_sync
     bra @loop

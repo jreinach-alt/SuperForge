@@ -1,0 +1,112 @@
+#Title Nightwheel
+#Composer SuperForge (procedural)
+#Tempo 60
+#ZenLen 192
+#EchoLength 128
+#EchoVolume 26
+#EchoFeedback 52
+#FirFilter 72 34 14 4 0 0 0 0
+
+; One round of the show, 22 bars of four seconds, in step with it from the lamps
+; to the ride home (docs/nightwheel.md §8). D minor while iron is moving; D major
+; from the moment the moon shows. Slow all through: what gives it drive is the
+; clockwork (ticks, iron, the wheel's weight), not notes. Nothing sits above a
+; soft bell's fifth octave.
+;
+;  1-2  asleep, the lamps    3-4  the wheel comes, docks    5-6  it runs
+;  7-8  the climb            9-14 the moon                  15   it hangs
+;  16-17 down                18-19 the wheel goes back      20-21 home    22 dark
+
+@c celesta
+@p pad
+@b bass
+@a anvil
+@t tick
+@k boom
+
+; the clock: a soft tick and a softer answer
+!t1 v5 o4 c%48 v3 o3 a%48 v4 o4 c%48 v3 o3 a%48
+!t2 v6 o4 c%24 v3 c%24 v4 o3 a%24 v3 o4 c%24 v5 c%24 v3 c%24 v4 o3 a%24 v3 o4 c%24
+; the wheel: iron on the first beat and just before the third
+!w  v7 o3 d%144 v5 o3 a%48 v6 o3 d%144 v4 o3 a%48
+!h  v9 o2 c%192 v6 o2 c%192
+
+A L @c E1 Q8 p64 v8 l4
+A r1 r1
+A r1 r1
+A r1 r1
+A r1 r2. o4 a4
+A o4 d4 f+8 a8 >d2 | o4 b4 >c+8 d8 <f+2
+A o5 d4 <b8 g8 b4. a8 | o4 e4 f+8 g8 a2
+A o4 a4 >d8 e8 f+4 e8 d8 | o5 d2. r4
+A o5 f+4 e8 d8 <a2
+A o4 b4 g8 b8 a4 f+4 | v6 o4 e4. f+8 d2
+A r1 r1
+A v7 l8 o4 d f+ a4 b a f+4 | o4 e g b4 a2
+A v5 o4 d1
+
+B L @p E1 Q8 p44 v0 l1
+B r1 r1
+B v3 o3 d1 | v4 o3 d2. r4
+B r1 r1
+B v5 o3 f1 | o3 g1
+B v6 o3 f+1 | o3 f+1
+B o3 g1 | o3 g2 a2
+B o3 f+2 g2 | v7 o3 a1
+B o3 a1
+B v5 o3 g1 | v4 o3 g1
+B v3 o3 f1 | o3 e1
+B v4 o3 f+1 | o3 g2 e2
+B v3 o3 d1
+
+D L @p E1 Q8 p84 v0 l1
+D r1 r1
+D v3 o3 a1 | v4 o3 a2. r4
+D r1 r1
+D v5 o3 b-1 | o4 c1
+D v6 o3 a1 | o3 b1
+D o3 b1 | o4 c+1
+D o4 d2 d2 | v7 o4 f+1
+D o4 d1
+D v5 o3 b1 | v4 o3 b1
+D v3 o3 a1 | o3 a1
+D v4 o3 a1 | o3 b2 a2
+D v3 o3 a1
+
+C L @b E0 Q7 p64 v9
+C v7 o1 d1 | o1 d1
+C v8 o1 d2 f2 | o1 d2 r4 d8 e8
+C v10 o1 d4. d8 a4 d4 | o1 f4. f8 g4 a4
+C o1 b-4. b-8 f4 b-4 | o2 c4. c8 <g4 a4
+C v9 o1 d2 a2 | o1 b2 f+2
+C o1 g2 >d2 | <a2 >c+4 <a4
+C o1 f+2 g2 | o1 d2 a4 >d4
+C <d1
+C v8 o1 g1 | o1 e1
+C v7 o1 d1 | o1 a1
+C o1 d2 f+2 | o1 g2 a2
+C v6 o1 d1
+
+E L @t E0 p72
+E r1 | !t1
+E !t1 | r1
+E [!t2 ]2
+E [!t2 ]2
+E [!t1 ]6
+E !t1
+E [!t1 ]2
+E [!t1 ]2
+E [!t1 ]2
+E r1
+
+F L @k E1 p64
+F !h
+F v11 o2 c%192 | r1
+F @a !w
+F !w
+F @k [v7 o2 c%192 v5 o2 c%192 ]3
+F v6 o2 c%192
+F r1 r1
+F !h
+F r1 r1
+F v5 o2 c%192

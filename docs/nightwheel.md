@@ -1,13 +1,15 @@
 # Nightwheel — one enormous machine, turning live
 
-> Status: STAGE 1, a running prototype (`game/nightwheel`, `make nightwheel`,
-> `tests/test_nightwheel.py`). Stage 2 is §7. Built on the SA-1 board
-> ([`sa1.md`](sa1.md)). Not yet run on a console (§6).
+> Status: STAGE 2 (`game/nightwheel`, `make nightwheel`, `tests/test_nightwheel.py`).
+> Built on the SA-1 board ([`sa1.md`](sa1.md)). An earlier build, without the
+> climb, the moon and the sound, was prepared for a first console run; no result
+> is recorded here yet (§6).
 
 A great wheel comes forward out of the dark until it fills the screen, docks on
-its bearing, takes up a pinion and runs, throwing sparks. The wheel and the
-pinion are not stored frames: the SA-1 turns and scales their textures, every
-picture, at whatever angle and size the show asks for.
+its bearing, takes up a pinion and runs. A chain runs up the tower; the view
+follows the keeper's lift to the open roof, and the moon is hauled up into it.
+The wheel, the pinion and the moon are not stored frames: the SA-1 turns and
+scales their textures, every picture, at whatever angle and size the show asks.
 
 ## 1. The machine, and its 90 seconds
 
@@ -16,29 +18,27 @@ keeper tends it; he comes to work on a bicycle.
 
 | s | what happens | what is live |
 |---|---|---|
-| 0-6 | **Asleep.** Lamps out. The keeper leans on a crank. Something turns, far down a bore | wheel, 0.36 size |
-| 6-10 | **Wakes.** The lamps come up; steam | wheel |
-| 10-20 | **Unfolds.** The wheel comes down the bore to the front, still turning, and docks: the picture jumps, steam bursts from the deck. Stillness | wheel, 0.36 to 1.0 |
-| 20-35 | **Works.** The pinion bites; the wheel gathers speed; sparks fountain from the teeth and bounce on the deck | wheel + pinion |
-| 35-65 | **Shows its scale.** The view climbs the chains to the open roof. The moon comes up behind the gantry, growing, slowly turning, until the keeper is a speck against it | the moon, 0.2 to 1.0 |
-| 65-80 | **Holds.** The brake: a shower of sparks. The moon hangs in the roof and lights everything blue | moon, wheel |
-| 80-90 | **Settles.** The view goes down; the lamps die; the wheel rolls back into the bore | wheel |
-
-Stage 1 runs rows 1-4, the brake and the way back, as one 29-second loop, on its
-own shorter clock.
+| 0-7 | **Asleep.** The title. Something turns, far down a bore; the lamps come up; the keeper cranks | wheel, 0.36 size |
+| 7-14 | **Unfolds.** The wheel comes down the bore and docks: the picture jumps, steam bursts from the deck. Stillness | wheel, 0.36 to 1.0 |
+| 14-23 | **Works.** The pinion bites, the chain runs, sparks fountain and bounce on the deck | wheel + pinion |
+| 23-31 | **The climb.** Up the tower with the keeper on his lift, 464 lines | wheel, sinking away |
+| 31-55 | **The moon** comes up behind the gantry, growing and turning, and its light spreads over the iron | moon, 0.3 to 1.0 |
+| 55-61 | **It hangs.** The chain stops; he looks at it | moon |
+| 61-75 | **Down again**, and the wheel rolls back into its bore | wheel |
+| 75-82 | **He rides home.** Lamps down; he walks to his bicycle, rings the bell and goes | wheel |
+| 82-87 | **The ending**, in two lines of words: the moon is up, and whether every picture came on time | - |
 
 **Why it reads as heavy.** Big things are slow (a turn takes 5.7 s; speed is
 gained over 6 s) and small things are fast (sparks live half a second). A man
 20 lines tall and his bicycle stand before a wheel 192 lines tall. The deck
 hides the wheel's lowest part, so it goes on below the floor.
 
-**The player.** It plays by itself. Touch the pad and the machine is yours: up
-and down bring the wheel forward and send it back, left and right drive it
-either way, A opens the valve (the brake, with steam). Six seconds after the
-last touch the show carries on.
-
-**Names.** *Moonhaul*, *Nightwheel*, *The Keeper's Engine*. (`nightwheel` is the
-working name of the rail.)
+**The player.** It plays by itself. Touch the pad and the machine is yours. Left and
+right drive the wheel either way: in the hall it throws sparks, under the roof it
+hauls the moon up or lets it down. Up brings the wheel forward and, once it is
+docked, climbs to the roof; down comes back, and then sends the wheel into its
+bore. A opens the valve (the brake, with steam). Six seconds after the last touch
+the show carries on from where things stand.
 
 ## 2. What is on the screen
 
@@ -46,17 +46,30 @@ Mode 1; 200 lines of picture between two 12-line black bands.
 
 | layer | what |
 |---|---|
-| BG1 | the wheel: 384 live 4bpp tiles, double-buffered, each buffer with its own tilemap |
-| BG2 | the body: 768 tiles, drawn once. Tiles that stand before the wheel have the priority bit |
-| OBJ | the live pinion (64 tiles, double-buffered); sparks, steam, the keeper, the bicycle |
-| colour math | an amount per line taken from BG1 alone |
+| BG1 | the live part: up to 346 tiles, double-buffered, each buffer with its own tilemap |
+| BG2 | the tower, 256 x 664, of which the camera shows 200 lines. Tiles that stand before the live part have the priority bit |
+| OBJ | the live pinion (44 tiles, double-buffered); sparks, steam, stars, the keeper, his bicycle, the words |
+| colour math | an amount per line taken from the wheel (its light) or, under the roof, from the sky (the night) |
 
-**The light stands still while the wheel turns.** The texture is drawn under
-light that is the same from every side. The lamp's side is added on the screen:
-each 8x8 cell takes one of three palettes (lit, half, shade) by where it is, and
-an HDMA table takes more light away further down. A stored, pre-lit frame cannot
-do this at any angle; a texture with its light baked in would carry its
-highlight round.
+**The tower.** BG1 and BG2 share one 48 KB tile space: two live sets of 352, then 26
+blocks of 32 tiles. A tower row keeps its tiles in block *row mod 26* and its map
+words in map row *row mod 32*, so the row coming in always takes the place of one
+that has just gone out of sight. One row (1,024 B and 64 B of map) comes in per 8
+lines of climb, in a top band the live part does not need; if there is none, the
+camera waits a frame. Halfway up only wall shows, drawn in two palettes both scenes
+share: there the live part, the other palettes and the light change over.
+
+**The light stands still while the wheel turns.** The texture is drawn under light
+that is the same from every side. An HDMA table then takes more light from the
+wheel further down the screen, and three palettes chosen by screen cell add a
+slight warm-to-cool step from left to right, kept so small that no cell's edge
+shows. The moon has one palette: a shadowed side by cells was tried, and its edge
+was a staircase.
+
+**Edges.** The textures' edges fall off into the dark behind them within the art, and
+their wear is smoothed (`vendor/art/nightwheel/src/soft.py`). On a sharp scaler this
+did far more than exact arithmetic would: measured against a 36-sample ideal, the
+rounding error costs 22.2 against 19.8 for a perfectly placed nearest texel.
 
 **Round on a television.** The console's pixels are 8:7 wide. The parts are
 scaled by 7/8 across, so they are round on the screen, not on a square-pixel
@@ -74,21 +87,28 @@ straight-line code, for each pair of pixels
     pha                             ; two pixels into BW-RAM
 
 and runs it once per line, with X the line's texel and the stack pointer its
-place in BW-RAM. That is 14 cycles for two pixels, with no arithmetic per
-pixel. Only tiles the circle covers are drawn (a table of half-widths per
-radius), packed one after another.
+place in BW-RAM: 14 cycles for two pixels, with no arithmetic per pixel. At full
+size 93 % of the pairs are neighbours in the texture (75 % at the worst angle), so
+the ROM holds the wheel's sheet eight more times, each texel with one neighbour in
+its high nibble: for those pairs one read does it, 9 cycles. Only tiles the circle
+covers are drawn, and none that the bearing post hides.
 
-**The delivery** (`engine/features/nw_scr`). 14,336 B a picture, over two
-display frames, by character conversion, in three forced-blank windows a frame:
+**The delivery** (`engine/features/nw_scr`), by character conversion, over two
+display frames, in three forced-blank windows a frame:
 
-| window | carries | bytes |
+| window | first frame | second frame |
 |---|---|---|
-| bottom band, IRQ at line 213 | OAM, one row of 32 wheel tiles | 544 + 1,024 |
-| VBlank | five rows of wheel | 5,120 |
-| top band, IRQ at line 1 | a row of pinion; or, while the wheel changes size, half its tilemap and a palette step | 1,024 / 1,152 |
+| bottom band, IRQ at line 213 | a row of 32 live tiles; sprites; the chain | the pinion's second row; sprites; the chain; a tower row's map words |
+| VBlank | five rows | five rows |
+| top band, IRQ at line 0 | the pinion's first row, or half the tilemap while the part changes size | the flip; a tower row, or a palette step, or a picture of the keeper |
 
-The flip (BG1's tilemap, the pinion's sprite names) is in the second top band,
-so no line ever shows two pictures.
+**Late, never wrong.** Each window says whether it carried its share whole (the
+DMA's byte counter at zero, VBlank not over). The top band moves on only if both
+others did and it started in time; otherwise the same half is sent again, into
+tiles nobody sees. A picture the SA-1 has not finished is not sent at all. So a
+slow chip or a late interrupt costs frames, not picture. `nightwheel_strain.sfc`
+is a build with a chip up to twice too slow, late bands and missing VBlanks; the
+test holds every frame of it to one whole picture.
 
 ## 4. Numbers
 
