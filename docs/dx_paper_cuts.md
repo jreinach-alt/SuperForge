@@ -2952,3 +2952,7 @@ channel 5").
   gate says a claim is unbacked but not where in the list it belongs.
 - **easy, LOW:** a film of every frame plus the job each frame was drawn from made
   later questions (is it right, is it late, does the music fit) answerable offline.
+- **surprise, MEDIUM:** a feature that names an SA-1 port without `cart = "sa1"` in
+  its toml builds in its own game and stops every game on a plain cart, because each
+  rail lints every feature. Only building another rail shows it: build one after
+  adding a feature for a board.

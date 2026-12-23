@@ -23,6 +23,7 @@
 # first drawn line. The windows are msu1_fmv2's (docs/105), which ran on a
 # console; character conversion inside them has not.
 name = "nw_scr"
+cart = "sa1"              # it watches the SA-1's message port ($2300)
 role = "game_logic"
 depends = ["nw_kern", "blank_bands", "irq", "region"]
 
