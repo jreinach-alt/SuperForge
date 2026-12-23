@@ -82,6 +82,8 @@ In the emulator, with the finished files, from power-on:
   the fault totals were checked, not the pixels;
 - every fault total (short transfers, order, late pictures, re-seeks,
   overruns, late bands) stays at zero throughout;
+- the console's sound output is off mute at every display frame (read from
+  the S-DSP: FLG = $A0, all four volumes 0);
 - at cuts from the first to the last, the sound sits the same distance from
   the picture: 11.7 ms at the first, 11.6 ms at the last, under one display
   frame.
@@ -90,5 +92,10 @@ The tests (`tests/test_last_light.py`) prove the player on a 12 picture film,
 so they need none of the big files. They also play a PAL stream; the finished film's own has
 not been played.
 
-**Not yet run on a console.** The player it is built on has been
-([`chips.md`](chips.md)). No PAL console has run either of them.
+**On a console** the first build showed the picture and played **no sound**
+(2026-12-22). The emulator had played the sound, and could not have shown the
+fault: the ROM never took the console's sound chip off mute, and that mute
+silences the cartridge too ([`104`](104_msu1.md) §9). `apu_unmute` now does it
+at boot. That is very likely the whole cause, but **the fixed build has not
+run on a console yet**. Until it has, the sound is proven in the emulator
+only. The `.msu` and `.pcm` did not change. No PAL console has run the film.

@@ -303,8 +303,9 @@ does not opt in is an ordinary cart.
 These are technology demos, not finished games, and their speeds were measured
 in the emulator.
 
-**On real hardware:** every demo here but `last_light`, which is newer, has
-run on a 1992 NTSC SNES with an FXPak Pro flash cart. SuperFX and MSU-1 each ran on firmware 1.11.2 and
+**On real hardware:** every demo here has run on a 1992 NTSC SNES with an
+FXPak Pro flash cart. `last_light` showed its picture but played no sound; a fix
+is in, and has not run on a console yet. SuperFX and MSU-1 each ran on firmware 1.11.2 and
 on sd2snes+ 3.0.1; the firmware for the SA-1 runs was not recorded. That is one
 console and one cart, and some of the builds were earlier than today's.
 [`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to

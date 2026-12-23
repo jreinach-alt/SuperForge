@@ -1603,6 +1603,34 @@ def check_msu1_exclusivity(global_feats, scene_feats
     return owner
 
 
+def check_msu1_sound_path(global_feats, scene_feats, spc_owner) -> None:
+    """docs/104 §9: MSU-1 sound needs somebody to take the console off mute.
+
+    The S-DSP resets with its MUTE bit set, and that line silences the
+    cartridge's sound input as well as the console's own. Whoever holds the
+    sound CPU ([[claims.spc]]) clears it: a sound driver does so as it
+    starts, `apu_unmute` does only that. With no holder the game plays its
+    tracks into a muted amplifier - silent on a console, perfect in every
+    emulator, so nothing downstream of the build can be trusted to notice.
+
+    STATED LIMIT: it proves the holder is COMPOSED, not that the boot calls
+    it. That is read from the DSP itself (tests/test_apu_unmute.py).
+    """
+    if spc_owner is not None:
+        return
+    for scope, feats in [("globals", global_feats), *scene_feats.items()]:
+        for f in feats:
+            if any(c.sound for c in f.msu1):
+                raise AllocationError(
+                    f"{f.name} ({scope}) plays MSU-1 sound, but nothing in "
+                    f"this game takes the console's sound output off mute: on "
+                    f"a console it would play in SILENCE (an emulator plays it "
+                    f"anyway). Add one of these to the game's globals: `audio` "
+                    f"(the sound driver, if the game also has its own music or "
+                    f"effects) or `apu_unmute` (if all its sound is MSU-1). "
+                    f"docs/104 §9.")
+
+
 def place_sram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
     """C2: battery-backed cart RAM — the first PROGRAM-wide region PACKER.
 
@@ -3044,6 +3072,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     spc_owner = check_spc_exclusivity(global_feats, scene_feats)
     # docs/104 MSU-1 occupancy — program-wide, the same early position.
     msu1_owner = check_msu1_exclusivity(global_feats, scene_feats)
+    # ...and its sound needs a holder of the sound CPU to unmute the console.
+    check_msu1_sound_path(global_feats, scene_feats, spc_owner)
 
     # C2 SRAM — the program-wide packer, same early position for the same
     # reason: it runs over the resolved closures (globals + every scene,

@@ -2911,6 +2911,14 @@ channel 5").
 
 ## LAST LIGHT, the film ROM (2026-12-22)
 
+- **surprise, HIGH:** the film played on a console with NO SOUND, after a sync
+  proof to a tenth of a millisecond in the emulator. The S-DSP resets muted,
+  its mute line also silences the cartridge's sound, and a game without the
+  sound driver never clears it. No emulator models that, so a recording could
+  not fail. `msu1_fmv_demo` had the same hole and its console report never
+  mentioned sound: when a person reports "it played fine", ask about each
+  thing it was meant to do. `apu_unmute` fixes it, the allocator refuses the
+  composition without it, and the tests read the DSP.
 - **easy, LOW:** `msu1_fmv2` needed no change to loop. `mfv2_play` from DONE
   keeps the last picture up until the first one replaces it, so the seam has
   no black frame, and the rail is two short scenes.

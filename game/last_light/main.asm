@@ -39,6 +39,7 @@ NMI:
 .include "bg_text.asm"
 .include "msu1.asm"
 .include "msu1_av.asm"
+.include "apu_unmute.asm"
 .include "irq.asm"
 
 
@@ -98,6 +99,8 @@ MAIN:
     jsr fade_init
     jsr text_dp_init
     jsr msu1_init               ; detect the chip ("S-MSU1"), park it
+    jsr apu_unmute              ; no sound driver here: open the amplifier for
+                                ;   the cart (NMI and IRQ are still off)
     stz z:US_STARTS
     ldx #(LL_R_WORDS * 2 - 2)
 :   lda #0

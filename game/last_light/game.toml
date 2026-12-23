@@ -14,7 +14,7 @@
 # plain sentence saying what to do. Each owns its whole display: the film's
 # picture needs all of CGRAM and most of VRAM.
 globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr",
-           "msu1"]
+           "msu1", "apu_unmute"]
 
 [[scene]]
 id = "film"

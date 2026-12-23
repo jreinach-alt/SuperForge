@@ -871,7 +871,8 @@ MFD_ASM  := $(MFD)/main.asm $(wildcard $(MFD)/scenes/*.asm) \
 MFD_INC  := -I $(MFD_MAP) -I $(VROM) -I $(MFD) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/bg_text \
-		-I engine/features/msu1 -I engine/features/msu1_fmv2 \
+		-I engine/features/msu1 -I engine/features/apu_unmute \
+		-I engine/features/msu1_fmv2 \
 		-I engine/features/blank_bands -I engine/features/irq
 
 $(MFD_MAP)/engine_state_globals.inc $(MFD_MAP)/symbol_map.json: \
@@ -928,7 +929,8 @@ LL_ASM   := $(LL)/main.asm $(wildcard $(LL)/scenes/*.asm) \
 LL_INC   := -I $(LL_MAP) -I $(VROM) -I $(LL) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/bg_text \
-		-I engine/features/msu1 -I engine/features/msu1_fmv2 \
+		-I engine/features/msu1 -I engine/features/apu_unmute \
+		-I engine/features/msu1_fmv2 \
 		-I engine/features/blank_bands -I engine/features/irq
 
 $(LL_MAP)/engine_state_globals.inc $(LL_MAP)/symbol_map.json: \
