@@ -45,7 +45,8 @@ COLO_LOOK_PIN   = (3 << 12) | (4 << 9)
 COLO_LOOK_SPARK = (3 << 12) | (1 << 8) | 4
 COLO_SPARKS  = 32
 COLO_PUFFS   = 8
-COLO_Y0      = 11               ; picture line p is OAM y = p + 11
+COLO_Y0      = 12               ; picture line p is OAM y = p + 12
+COLO_FEET    = 135              ; the keeper's and the bicycle's top line
 COLO_MESH_X  = 185              ; where the wheel and the pinion bite
 COLO_MESH_Y  = 66
 

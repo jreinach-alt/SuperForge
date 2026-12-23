@@ -552,6 +552,7 @@ pump:
     and #$00FF
     sta z:US_TMP                ; ang >> 6, 0-1023
     lda z:US_ANG
+    xba                         ; the low byte's top two bits follow
     asl a
     rol z:US_TMP
     asl a
@@ -925,7 +926,7 @@ fixed_sprites:
     and #$00FF
     xba
     sta z:US_TMP                ; the throw, in OAM's y byte
-    lda #(((139 + COLO_Y0 - 3) << 8) | 44)
+    lda #(((COLO_FEET + COLO_Y0) << 8) | 44)
     sec
     sbc z:US_TMP
     sta f:ES_COLO_OAM_LONG + COLO_O_MAN * 4
@@ -936,7 +937,7 @@ fixed_sprites:
     asl a
     ora #COLO_LOOK_MAN          ; palette 2
     sta f:ES_COLO_OAM_LONG + COLO_O_MAN * 4 + 2
-    lda #(((139 + COLO_Y0 - 3) << 8) | 146)
+    lda #(((COLO_FEET + COLO_Y0) << 8) | 146)
     sec
     sbc z:US_TMP
     sta f:ES_COLO_OAM_LONG + COLO_O_BIKE * 4

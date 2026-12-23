@@ -2908,3 +2908,30 @@ channel 5").
 - **clunky, LOW:** capping the debugger's stray stops made a test red on a busy
   machine and proved nothing. Require what must be there (one real store in
   every frame), not how much noise there may be.
+
+## Colossus stage 1 (2026-12-22)
+
+- **surprise, MEDIUM:** `Machine.take_screenshot` spends a frame, so a loop of
+  `advance(1)` + screenshot films every SECOND frame. A 30 fps picture then
+  looks like 60 fps and a half-speed show looks right. The docstring says it;
+  a "film every frame" helper would make it impossible to get wrong.
+- **surprise, MEDIUM:** importing numpy before `machine` makes the emulator
+  core's load segfault, with no message. `mesen_runner` explains it for scipy.
+  In a test file, import `machine` first and numpy after it.
+- **easy, LOW:** a measuring build that lets the SA-1 draw without waiting while
+  the S-CPU plays the whole show gave the true spare time (7 %). A sleeping
+  S-CPU flatters it: the first kernel took 1.62 frames beside one and 1.65
+  beside nothing more than a 7 KB transfer a frame.
+- **surprise, MEDIUM:** a picture test that reads the angle from the job block
+  cannot see that the angle itself is wrong. The low two bits of the wheel's
+  angle came from the wrong byte, every picture was exact, and the turn
+  jittered. The sequence of angles showed it, not the pixels.
+- **clunky, LOW:** scripts that run inside Blender cannot be kept as `.py`:
+  `import-check` rejects `bpy`. They are `.py.txt` here.
+- **clunky, LOW:** two routines in one file that both use `@row` are one label to
+  `width-check` when a macro stands between them.
+- **easy, LOW:** the letterbox windows of `msu1_fmv2` (blank_bands, irq,
+  own_channel) carried over to a different kind of transfer unchanged, and the
+  allocator's band budget caught nothing wrong because it could not: the
+  overrun was CPU time between transfers, seen as a missing sprite corner. A
+  `vblank_cpu_mc` for the bands would have caught it.

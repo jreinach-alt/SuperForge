@@ -110,7 +110,7 @@ class Reference:
                 x, y = o[e * 4], o[e * 4 + 1]
                 if y < 224:
                     z = 32 if 32 <= e < 48 else 8
-                    yy, xx = y + 1 - BAND - y0, x - x0
+                    yy, xx = y - BAND - y0, x - x0
                     m[max(0, yy - pad):max(0, yy + z + pad), max(0, xx):max(0, xx + z)] = False
         return m
 

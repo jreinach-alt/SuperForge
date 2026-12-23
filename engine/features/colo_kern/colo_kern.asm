@@ -408,9 +408,17 @@ ck_part:
     ldx #K_DV
     jsr ck_first
     sta z:K_VA
+    lda z:K_DU                  ; the steps to 8.8, to the nearest
+    and #$0080
+    cmp #$0080                  ; C = the first bit dropped
     lda z:K_DU + 1
+    adc #0
     sta z:K_GU
+    lda z:K_DV
+    and #$0080
+    cmp #$0080
     lda z:K_DV + 1
+    adc #0
     sta z:K_GV
     lda z:K_BNK                 ; an offset of 128 rows and columns too many:
     dec a                       ;   start a bank lower, less $8080

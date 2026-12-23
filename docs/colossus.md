@@ -123,9 +123,17 @@ work; the two 12-line bands add about 3 KB. So:
 The 60 and 20 fps rows of this second table are worked out from the measured
 rates; the 60 fps drawing times above are measured, a 60 fps show was not built.
 
-**The show, over a whole loop** (1,790 display frames): every picture took two
-display frames, 892 of them, after the first; none was late. The VBlank window
-ends on line 258 of 261, the top band's on line 11 of 12.
+**The show, over a whole loop** (1,790 display frames): after the first, every
+one of the 891 pictures took exactly two display frames; none was late. The
+VBlank window ends on line 258 of 261, the top band's on line 11 of 12.
+
+**Is the picture right?** 1,749 consecutive screenshots of that loop (567
+wheel angles, 182 sizes from 0.36 to 1.0, 299 pinion angles) were compared pixel
+by pixel with an independent floating-point rotation of the source art: 44.4
+million wheel pixels and 2.9 million pinion pixels, none wrong. "Right" allows
+the texel beside the exact one, because the ROM rounds twice; 93 % of the pixels
+have the exact texel's colour. (The wheel's own check covers the light, the
+body in front of it, the scaling and the flip, so a torn frame would fail it.)
 
 ## 5. Which part suits which method
 
