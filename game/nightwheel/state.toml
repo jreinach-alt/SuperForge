@@ -1,5 +1,5 @@
-# colossus user state. TICK: ok throughout — the prototype runs per display
-# frame on NTSC; the timebase is stage 2's (docs/colossus.md §7).
+# nightwheel user state. TICK: ok throughout — the prototype runs per display
+# frame on NTSC; the timebase is stage 2's (docs/nightwheel.md §7).
 [scene.show]
 busy = "u16@dp"          # the SA-1 is drawing a picture
 ready = "u16@dp"         # a picture is drawn and waits for the delivery

@@ -1,9 +1,9 @@
 ; =============================================================================
-; colo_kern.asm — turn and scale a round part, live, on the SA-1
+; nw_kern.asm — turn and scale a round part, live, on the SA-1
 ; =============================================================================
 ; See feature.toml for the idea. Everything here runs ON THE SA-1;
-; the S-CPU's side is one sa1_call(colo_job_draw) with the picture's
-; inputs in ES_I_COLO_JOB (layout JB_*).
+; the S-CPU's side is one sa1_call(nw_job_draw) with the picture's
+; inputs in ES_I_NW_JOB (layout JB_*).
 
 ; ---- the job block (I-RAM, written by the S-CPU) ----------------------------
 JB_BUF   = 0      ; u16 0/1: which BW-RAM picture to draw
@@ -65,50 +65,50 @@ K_BK  = 120       ; the neighbour sheet's bank
 K_PAIR = 122      ; 1 = the part has neighbour sheets
 K_CNT = 124       ; bytes of the line written
 K_ADR = 128       ; 25 words: where the code left of each tile column starts
-.assert K_ADR + 50 <= ES_I_COLO_K_SIZE, error, "colo_kern: the direct page outgrew its claim"
+.assert K_ADR + 50 <= ES_I_NW_K_SIZE, error, "nw_kern: the direct page outgrew its claim"
 
-COLO_NB    = 96                 ; bytes in the widest line: 192 pixels
-COLO_BLK   = 9                  ; lda long,x (4) + ora long,x (4) + pha (1)
-COLO_ROWB  = 128                ; bytes from one line to the next (32 tiles)
-COLO_SHORT = 5                  ; lda long,x + pha: a pair in one read
-COLO_ENDJ  = ES_I_COLO_CODE + COLO_NB * COLO_BLK ; the code's last instruction
-.assert COLO_NB * COLO_BLK + 3 <= ES_I_COLO_CODE_SIZE, error, "colo_kern: generated line outgrew its claim"
-COLO_QUARTER = 2 << 8          ; a quarter turn in the sine table, bytes
-COLO_WIN   = 3 << 13             ; the SA-1's BW-RAM window: 8 KiB, bank $00
-COLO_WBANDS = COLO_UP + COLO_DN ; the wheel's bands
-COLO_PIN_TILE = COLO_SET             ; the pinion's first tile in a picture
-COLO_MAP_OFS  = (COLO_SET + 64) * 32        ; the tilemap rows after the pixels
-.assert COLO_MAP_OFS + COLO_WBANDS * 64 <= ES_B_COLO_PIC0_SIZE, error, "colo_kern: a picture outgrew its claim"
-.assert (ES_B_COLO_PIC0_OFS & $1FFF) = 0 && (ES_B_COLO_PIC1_OFS & $1FFF) = 0, error, "colo_kern: pictures start on the 8 KiB window"
-.assert (ES_I_COLO_K_OFS & $FF) = 0, error, "colo_kern: the direct page is page-aligned"
+NW_NB    = 96                 ; bytes in the widest line: 192 pixels
+NW_BLK   = 9                  ; lda long,x (4) + ora long,x (4) + pha (1)
+NW_ROWB  = 128                ; bytes from one line to the next (32 tiles)
+NW_SHORT = 5                  ; lda long,x + pha: a pair in one read
+NW_ENDJ  = ES_I_NW_CODE + NW_NB * NW_BLK ; the code's last instruction
+.assert NW_NB * NW_BLK + 3 <= ES_I_NW_CODE_SIZE, error, "nw_kern: generated line outgrew its claim"
+NW_QUARTER = 2 << 8          ; a quarter turn in the sine table, bytes
+NW_WIN   = 3 << 13             ; the SA-1's BW-RAM window: 8 KiB, bank $00
+NW_WBANDS = NW_UP + NW_DN ; the wheel's bands
+NW_PIN_TILE = NW_SET             ; the pinion's first tile in a picture
+NW_MAP_OFS  = (NW_SET + 64) * 32        ; the tilemap rows after the pixels
+.assert NW_MAP_OFS + NW_WBANDS * 64 <= ES_B_NW_PIC0_SIZE, error, "nw_kern: a picture outgrew its claim"
+.assert (ES_B_NW_PIC0_OFS & $1FFF) = 0 && (ES_B_NW_PIC1_OFS & $1FFF) = 0, error, "nw_kern: pictures start on the 8 KiB window"
+.assert (ES_I_NW_K_OFS & $FF) = 0, error, "nw_kern: the direct page is page-aligned"
 
-; --- colo_job_boot: the generated line's fixed bytes, the line loop -----------
-; CONTRACT colo_job_boot
+; --- nw_job_boot: the generated line's fixed bytes, the line loop -----------
+; CONTRACT nw_job_boot
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
 ;   out:      the generated line's closing jmp, the line loop's copy; character conversion type 1 armed
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  RUNS ON THE SA-1 (an sa1_call target)
 ;   tail:     rts
-colo_job_boot:
+nw_job_boot:
     .a16
     .i16
-    SF_ASSERT_WIDTH 16, 16, "colo_job_boot"
+    SF_ASSERT_WIDTH 16, 16, "nw_job_boot"
     sep #$20
     .a8
     lda #$4C                    ; jmp abs
-    sta a:COLO_ENDJ
+    sta a:NW_ENDJ
     rep #$20
     .a16
-    lda #COLO_BACK
-    sta a:COLO_ENDJ + 1
+    lda #NW_BACK
+    sta a:NW_ENDJ + 1
     ldx #0
     sep #$20
     .a8
 @row:
     .a8
     lda a:ck_row, x
-    sta a:ES_I_COLO_ROW, x
+    sta a:ES_I_NW_ROW, x
     inx
     cpx #(ck_row_end - ck_row)
     bcc @row
@@ -119,15 +119,15 @@ colo_job_boot:
     lda #0
 @clear:
     .a16
-    sta f:ES_B_COLO_PIC0_LONG + COLO_PIN_TILE * 32, x
-    sta f:ES_B_COLO_PIC1_LONG + COLO_PIN_TILE * 32, x
+    sta f:ES_B_NW_PIC0_LONG + NW_PIN_TILE * 32, x
+    sta f:ES_B_NW_PIC1_LONG + NW_PIN_TILE * 32, x
     dex
     dex
     bpl @clear
     jsr sa1x_cc1_arm
     rts
 
-; --- the line loop: runs from ES_I_COLO_ROW, never from here ------------------
+; --- the line loop: runs from ES_I_NW_ROW, never from here ------------------
 ; WIDTH-RISK: S is the pixel pointer and the code between the jmp and
 ; ck_back is generated; it is A8/I16 throughout. Y = 14 .. 0,
 ; the lines from the top (K_XT holds them last first).
@@ -135,12 +135,12 @@ ck_row:
     .a16
     .i16
     tsc
-    adc #COLO_ROWB              ; patched per piece: to the next line's right end
+    adc #NW_ROWB              ; patched per piece: to the next line's right end
     tcs                         ; (C stays 0: nothing in a line carries)
     ldx z:K_XT, y
     sep #$20
     .a8
-    jmp (ES_I_COLO_K_OFS + K_ENT) ; -> the generated line -> ck_back
+    jmp (ES_I_NW_K_OFS + K_ENT) ; -> the generated line -> ck_back
 ck_back:
     rep #$20
     .a16
@@ -149,29 +149,29 @@ ck_back:
     bpl ck_row
     jmp ck_piece_done
 ck_row_end:
-.assert ck_row_end - ck_row <= ES_I_COLO_ROW_SIZE, error, "colo_kern: the line loop outgrew its claim"
-COLO_BACK = ES_I_COLO_ROW + (ck_back - ck_row)
-COLO_STEP = ES_I_COLO_ROW + 2   ; the adc's operand
+.assert ck_row_end - ck_row <= ES_I_NW_ROW_SIZE, error, "nw_kern: the line loop outgrew its claim"
+NW_BACK = ES_I_NW_ROW + (ck_back - ck_row)
+NW_STEP = ES_I_NW_ROW + 2   ; the adc's operand
 
-; --- colo_job_draw: one whole picture -----------------------------------------
-; CONTRACT colo_job_draw
+; --- nw_job_draw: one whole picture -----------------------------------------
+; CONTRACT nw_job_draw
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
-;   in:       ES_I_COLO_JOB (JB_*)
+;   in:       ES_I_NW_JOB (JB_*)
 ;   out:      the wheel's tiles, and the pinion's when JB_PON, in BW-RAM
 ;             picture JB_BUF; its tilemap rows when JB_MAP
 ;   clobbers: A, X, Y, N, Z, C, V
 ;   assumes:  RUNS ON THE SA-1 with interrupts masked (S points into BW-RAM
-;             while lines are drawn: nothing may push). colo_job_boot ran
+;             while lines are drawn: nothing may push). nw_job_boot ran
 ;   tail:     rts
-colo_job_draw:
+nw_job_draw:
     .a16
     .i16
-    SF_ASSERT_WIDTH 16, 16, "colo_job_draw"
-.ifdef COLO_STRAIN
-    ; the strained build (tests/test_colossus.py): a chip that is sometimes far
+    SF_ASSERT_WIDTH 16, 16, "nw_job_draw"
+.ifdef NW_STRAIN
+    ; the strained build (tests/test_nightwheel.py): a chip that is sometimes far
     ; too slow - 0 to 3 thirds of a frame more, by the picture's angle
-    lda a:ES_I_COLO_JOB + JB_WANG
+    lda a:ES_I_NW_JOB + JB_WANG
     lsr a
     lsr a
     and #3
@@ -184,33 +184,33 @@ colo_job_draw:
     bne :--
 .endif
     phd
-    lda #ES_I_COLO_K_OFS        ; REG-LINT: ok — D moves into SA-1 I-RAM
+    lda #ES_I_NW_K_OFS        ; REG-LINT: ok — D moves into SA-1 I-RAM
     tcd
-    lda #ES_B_COLO_PIC0_OFS
-    ldx a:ES_I_COLO_JOB + JB_BUF
+    lda #ES_B_NW_PIC0_OFS
+    ldx a:ES_I_NW_JOB + JB_BUF
     beq :+
-    lda #ES_B_COLO_PIC1_OFS
+    lda #ES_B_NW_PIC1_OFS
 :   sta z:K_PIC
     ; ---- the wheel ---------------------------------------------------------
-    lda a:ES_I_COLO_JOB + JB_WANG
+    lda a:ES_I_NW_JOB + JB_WANG
     sta z:K_ANG
-    lda a:ES_I_COLO_JOB + JB_WSX
+    lda a:ES_I_NW_JOB + JB_WSX
     sta z:K_SX
-    lda a:ES_I_COLO_JOB + JB_WSY
+    lda a:ES_I_NW_JOB + JB_WSY
     sta z:K_SY
-    lda a:ES_I_COLO_JOB + JB_WTEX
+    lda a:ES_I_NW_JOB + JB_WTEX
     sta z:K_CEN
-    lda a:ES_I_COLO_JOB + JB_WBANK
+    lda a:ES_I_NW_JOB + JB_WBANK
     sta z:K_BNK
-    lda #COLO_NB
+    lda #NW_NB
     sta z:K_N
-    lda #COLO_UP
+    lda #NW_UP
     sta z:K_UP
-    lda #COLO_WBANDS
+    lda #NW_WBANDS
     sta z:K_BE
     lda #12
     sta z:K_COL
-    lda a:ES_I_COLO_JOB + JB_WR
+    lda a:ES_I_NW_JOB + JB_WR
     asl a
     asl a
     sta z:K_T
@@ -224,26 +224,26 @@ colo_job_draw:
     sta z:K_HID
     stz z:K_PAIR
     lda z:K_BNK
-    cmp #COLO_WTEX_BANK
+    cmp #NW_WTEX_BANK
     bne :+
     inc z:K_PAIR
 :
     jsr ck_part
-    lda a:ES_I_COLO_JOB + JB_MAP
+    lda a:ES_I_NW_JOB + JB_MAP
     beq :+
     jsr ck_map
 :   ; ---- the pinion --------------------------------------------------------
-    lda a:ES_I_COLO_JOB + JB_PON
+    lda a:ES_I_NW_JOB + JB_PON
     beq @out
-    lda a:ES_I_COLO_JOB + JB_PANG
+    lda a:ES_I_NW_JOB + JB_PANG
     sta z:K_ANG
-    lda #COLO_PIN_SX
+    lda #NW_PIN_SX
     sta z:K_SX
-    lda #COLO_PIN_SY
+    lda #NW_PIN_SY
     sta z:K_SY
-    lda #COLO_PIN_CEN
+    lda #NW_PIN_CEN
     sta z:K_CEN
-    lda #COLO_PIN_BANK
+    lda #NW_PIN_BANK
     sta z:K_BNK
     lda #32
     sta z:K_N
@@ -252,7 +252,7 @@ colo_job_draw:
     sta z:K_COL
     lda #8
     sta z:K_BE
-    lda #(97 * COLO_WBANDS)     ; the pinion's row follows the 97 radii
+    lda #(97 * NW_WBANDS)     ; the pinion's row follows the 97 radii
     sta z:K_HWP
     lda #ck_pin_tiles
     sta z:K_TMP
@@ -261,18 +261,18 @@ colo_job_draw:
     jsr ck_part
 @out:
     .a16
-.ifdef COLO_BENCH
-    ; the measuring build (docs/colossus.md §4): draw for ever, turning, and
+.ifdef NW_BENCH
+    ; the measuring build (docs/nightwheel.md §4): draw for ever, turning, and
     ; count — while the S-CPU delivers and plays the show as always
-    stz a:ES_I_COLO_JOB + JB_MAP
-    inc a:ES_I_COLO_JOB + JB_COUNT
-    lda a:ES_I_COLO_JOB + JB_WANG
+    stz a:ES_I_NW_JOB + JB_MAP
+    inc a:ES_I_NW_JOB + JB_COUNT
+    lda a:ES_I_NW_JOB + JB_WANG
     clc
     adc #6
     and #((4 << 8) - 1)
-    sta a:ES_I_COLO_JOB + JB_WANG
+    sta a:ES_I_NW_JOB + JB_WANG
     pld
-    jmp colo_job_draw
+    jmp nw_job_draw
 .else
     pld
     rts
@@ -281,8 +281,8 @@ colo_job_draw:
 ; the pinion fills four 32x32 sprites: names 0-3, 4-7, 8-11, 12-15 across,
 ; four rows down. Its 8 bands of 8 tiles, as OBJ names:
 ck_pin_tiles:
-    .word COLO_PIN_TILE + 0, COLO_PIN_TILE + 16, COLO_PIN_TILE + 32, COLO_PIN_TILE + 48
-    .word COLO_PIN_TILE + 8, COLO_PIN_TILE + 24, COLO_PIN_TILE + 40, COLO_PIN_TILE + 56
+    .word NW_PIN_TILE + 0, NW_PIN_TILE + 16, NW_PIN_TILE + 32, NW_PIN_TILE + 48
+    .word NW_PIN_TILE + 8, NW_PIN_TILE + 24, NW_PIN_TILE + 40, NW_PIN_TILE + 56
 
 ; --- ck_mul: (X) = A * Y >> 7 as s8.16. A = s1.15 sine, Y = u8.8 step ---------
 ck_mul:
@@ -323,7 +323,7 @@ ck_scale:
     bne :-
     sta z:K_X + 2
     lda z:K_N
-    cmp #COLO_NB
+    cmp #NW_NB
     bne @done                   ; 32
     lda z:K_X
     sta z:K_T
@@ -393,9 +393,9 @@ ck_part:
     lda z:K_ANG
     asl a
     tax
-    lda f:colo_sin_bin, x
+    lda f:nw_sin_bin, x
     sta z:K_S
-    lda f:colo_sin_bin + COLO_QUARTER, x
+    lda f:nw_sin_bin + NW_QUARTER, x
     sta z:K_C
     ldy z:K_SX
     ldx #K_DU
@@ -437,7 +437,7 @@ ck_part:
     sta z:K_GV
     ; ---- write the line, left to right; the code itself runs right to left,
     ; so it is laid down backwards from its closing jmp ------------------------
-    ldy #COLO_ENDJ
+    ldy #NW_ENDJ
     sty z:K_ADR
     stz z:K_CNT
 @gen:
@@ -469,7 +469,7 @@ ck_part:
     pla
     tya
     sec
-    sbc #COLO_SHORT
+    sbc #NW_SHORT
     tay
     lda z:K_A1
     clc
@@ -492,7 +492,7 @@ ck_part:
     ; ---- two reads: the low-nibble copy, the high-nibble copy ----------------
     tya
     sec
-    sbc #COLO_BLK
+    sbc #NW_BLK
     tay
     lda z:K_A1
     clc
@@ -596,7 +596,7 @@ ck_band:
     clc
     adc z:K_BND
     tax
-    lda f:colo_hw_bin, x        ; the band's half width, tiles
+    lda f:nw_hw_bin, x        ; the band's half width, tiles
     and #$00FF
     bne :+
     jmp ck_bnext
@@ -614,7 +614,7 @@ ck_band:
     lda z:K_BND
     asl a
     tax
-    lda f:colo_hid_bin + 1, x
+    lda f:nw_hid_bin + 1, x
     and #$00FF
     sta z:K_RL
     lda z:K_L
@@ -625,7 +625,7 @@ ck_band:
     beq :+
     bcc :+
     sta z:K_RN                  ; something shows on the right
-:   lda f:colo_hid_bin + 0, x
+:   lda f:nw_hid_bin + 0, x
     and #$00FF
     sec
     sbc z:K_L                   ; columns left of the post
@@ -675,11 +675,11 @@ ck_piece:
     sta z:K_SAV
     lda a:1, x
     sta z:K_SAV + 1
-    lda #COLO_BACK
+    lda #NW_BACK
     sta a:1, x
     sep #$20
     .a8
-    lda #$4C                    ; jmp COLO_BACK over the next block
+    lda #$4C                    ; jmp NW_BACK over the next block
     sta a:0, x
     rep #$20
     .a16
@@ -703,14 +703,14 @@ ck_piece:
     asl a
     asl a
     adc z:K_T
-    adc #(COLO_WIN - 1)         ; the first line's last byte...
+    adc #(NW_WIN - 1)         ; the first line's last byte...
     sta z:K_SS
     lda z:K_W
     asl a
     asl a
     clc
-    adc #COLO_ROWB
-    sta a:COLO_STEP             ; ...and on to the next, past what was pushed
+    adc #NW_ROWB
+    sta a:NW_STEP             ; ...and on to the next, past what was pushed
     pla
     xba
     lsr a
@@ -726,11 +726,11 @@ ck_piece:
     .a16
     lda z:K_SS
     sec
-    sbc a:COLO_STEP
+    sbc a:NW_STEP
     tcs
     clc
     ldy #14
-    jmp ES_I_COLO_ROW
+    jmp ES_I_NW_ROW
 ck_piece_done:
     .a16
     .i16
@@ -787,9 +787,9 @@ ck_addr:
 
 ; the neighbour sheets by (dv + 1) * 4 + du + 1, 0 = none; the generator's PAIRS
 ck_pair_banks:
-    .byte COLO_PAIR_BANK + 7, COLO_PAIR_BANK + 3, COLO_PAIR_BANK + 6, 0
-    .byte COLO_PAIR_BANK + 2, 0, COLO_PAIR_BANK + 0, 0
-    .byte COLO_PAIR_BANK + 5, COLO_PAIR_BANK + 1, COLO_PAIR_BANK + 4, 0
+    .byte NW_PAIR_BANK + 7, NW_PAIR_BANK + 3, NW_PAIR_BANK + 6, 0
+    .byte NW_PAIR_BANK + 2, 0, NW_PAIR_BANK + 0, 0
+    .byte NW_PAIR_BANK + 5, NW_PAIR_BANK + 1, NW_PAIR_BANK + 4, 0
     .byte 0, 0, 0, 0
 
 ; --- ck_first: the line's first texel coordinate for step (X), 8.8 + 128.5 -----
@@ -812,14 +812,14 @@ ck_map:
     .a16
     .i16
     phb
-    lda a:ES_I_COLO_JOB + JB_MBASE
+    lda a:ES_I_NW_JOB + JB_MBASE
     sta z:K_TIL
     lda z:K_PIC
     clc
-    adc #COLO_MAP_OFS
+    adc #NW_MAP_OFS
     tay
     stz z:K_BND
-    SF_SET_DB ES_B_COLO_PIC0_BANK
+    SF_SET_DB ES_B_NW_PIC0_BANK
     ldx #0
 @maprow:
     .a16
@@ -832,12 +832,12 @@ ck_map:
     clc
     adc z:K_BND
     tax
-    lda f:colo_hw_bin, x
+    lda f:nw_hw_bin, x
     and #$00FF
     sta z:K_W
     lda 1, s
     clc
-    adc #(COLO_HUB_COL * 2)
+    adc #(NW_HUB_COL * 2)
     sec
     sbc z:K_W
     sec
@@ -852,10 +852,10 @@ ck_map:
     lda z:K_BND
     asl a
     tax
-    lda f:colo_hid_bin + 0, x
+    lda f:nw_hid_bin + 0, x
     jsr @hid
     sta z:K_RL
-    lda f:colo_hid_bin + 1, x
+    lda f:nw_hid_bin + 1, x
     jsr @hid
     sta z:K_RN
     plx
@@ -878,7 +878,7 @@ ck_map:
     jsr @blanks
     inc z:K_BND
     lda z:K_BND
-    cmp #COLO_WBANDS
+    cmp #NW_WBANDS
     bcc @maprow
     plb
     rts
@@ -890,13 +890,13 @@ ck_map:
     clc
     adc z:K_T
     sec
-    sbc #(64 - (COLO_HUB_COL - 12) * 2)
+    sbc #(64 - (NW_HUB_COL - 12) * 2)
     rts
 ; blank cells up to A
 @blanks:
     .a16
     sta z:K_X
-    lda #COLO_BLANK_TILE
+    lda #NW_BLANK_TILE
     bra :++
 :   sta a:0, y
     iny
@@ -911,7 +911,7 @@ ck_map:
     .a16
     sta z:K_X
     bra :++
-:   lda f:colo_light_bin, x
+:   lda f:nw_light_bin, x
     ora z:K_TIL
     sta a:0, y
     inc z:K_TIL

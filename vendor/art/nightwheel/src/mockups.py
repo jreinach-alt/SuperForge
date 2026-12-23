@@ -9,7 +9,7 @@ def spr(sp,n,w,h,pal,x,y):
     a=sh[(n>>4)*8:(n>>4)*8+h,(n&15)*8:(n&15)*8+w];sp.append((pal[a],a>0,x,y))
 def keep(sp,f=0): spr(sp,192+4*f,32,32,S.PMAN,44,136);spr(sp,256,32,32,S.PMAN,146,136)
 sys.path.insert(0,"../../../../tools")
-import gen_colossus_assets as G
+import gen_nightwheel_assets as G
 def lit(A,k):
     B=dict(A)
     def f(p,lamp=True): return np.array([G.dim(c,k,lamp and G.is_lamp(c)) for c in p.astype(int)]).clip(0,255).astype(np.uint8)

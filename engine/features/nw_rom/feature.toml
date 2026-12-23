@@ -1,172 +1,172 @@
-# colo_rom — colossus's ROM blobs, from tools/gen_colossus_assets.py (which
-# only packs art/colossus/, the converted Blender renders). Global: ROM is one
+# nw_rom — nightwheel's ROM blobs, from tools/gen_nightwheel_assets.py (which
+# only packs art/nightwheel/, the converted Blender renders). Global: ROM is one
 # window set for the whole composition.
 #
 # THE TEXTURES are read by the SA-1 through its linear ROM view ($C0 + n), where
 # two LoROM windows are one 64 KiB bank: hence the window pins, in pairs that
 # start on an even window (sheet s fills only its first half). Each sheet exists twice, its texels in the
 # low nibble and in the high one, so that two pixels merge with one `ora`.
-name = "colo_rom"
+name = "nw_rom"
 role = "blob"
 
 [[claims.rom]]
-name = "colo_wlo0"
+name = "nw_wlo0"
 bytes = 32768
 window = 8
 
 [[claims.rom]]
-name = "colo_wlo1"
+name = "nw_wlo1"
 bytes = 32768
 window = 9
 
 [[claims.rom]]
-name = "colo_whi0"
+name = "nw_whi0"
 bytes = 32768
 window = 10
 
 [[claims.rom]]
-name = "colo_whi1"
+name = "nw_whi1"
 bytes = 32768
 window = 11
 
 [[claims.rom]]
-name = "colo_slo0"
+name = "nw_slo0"
 bytes = 32768
 window = 12
 
 [[claims.rom]]
-name = "colo_shi0"
+name = "nw_shi0"
 bytes = 32768
 window = 14
 
 [[claims.rom]]
-name = "colo_bchr"
+name = "nw_bchr"
 bytes = 24576              # the body: 768 4bpp tiles, tile 0 blank
 dma_source = true
 
 [[claims.rom]]
-name = "colo_ochr"
+name = "nw_ochr"
 bytes = 6144              # OBJ names 128-319: steam, the keeper, the bicycle, sparks
 dma_source = true
 
 [[claims.rom]]
-name = "colo_pals"
+name = "nw_pals"
 bytes = 8192              # 16 brightness steps of all 256 colours: asleep .. lit
 dma_source = true
 
 [[claims.rom]]
-name = "colo_cold"
+name = "nw_cold"
 bytes = 2560              # 16 depths x a 160-B HDMA table: the light on the wheel
 
 [[claims.rom]]
-name = "colo_bmap"
+name = "nw_bmap"
 bytes = 2048              # the body's tilemap
 dma_source = true
 
 [[claims.rom]]
-name = "colo_sin"
+name = "nw_sin"
 bytes = 2560              # 1,280 x s1.15 sine, 1,024 to a turn
 
 [[claims.rom]]
-name = "colo_hw"
+name = "nw_hw"
 bytes = 1980              # half widths in tiles, 20 bands x 97 radii, the pinion's, padding
 
 [[claims.rom]]
-name = "colo_light"
+name = "nw_light"
 bytes = 1280             # tilemap words: the wheel palette the light gives each cell, 20 x 32
 
 [[claims.rom]]
-name = "colo_zoom"
+name = "nw_zoom"
 bytes = 2048              # 256 distances x 8 B: steps, radius, texture
 
 [[claims.rom]]
-name = "colo_glyph"
+name = "nw_glyph"
 bytes = 64               # OBJ name - 256 for characters 32-95, 0 = blank
 
 [[claims.rom]]
-name = "colo_hid"
+name = "nw_hid"
 bytes = 40               # 20 bands x the columns the bearing post hides
 
 # The wheel's sheet again, eight times: each texel with one of its 8 neighbours in
 # the high nibble. At full size 93 % of a turned line's pixel pairs are such
-# neighbours, and one read then fetches both (docs/colossus.md §3).
+# neighbours, and one read then fetches both (docs/nightwheel.md §3).
 
 [[claims.rom]]
-name = "colo_p00"
+name = "nw_p00"
 bytes = 32768
 window = 16
 
 [[claims.rom]]
-name = "colo_p01"
+name = "nw_p01"
 bytes = 32768
 window = 17
 
 [[claims.rom]]
-name = "colo_p10"
+name = "nw_p10"
 bytes = 32768
 window = 18
 
 [[claims.rom]]
-name = "colo_p11"
+name = "nw_p11"
 bytes = 32768
 window = 19
 
 [[claims.rom]]
-name = "colo_p20"
+name = "nw_p20"
 bytes = 32768
 window = 20
 
 [[claims.rom]]
-name = "colo_p21"
+name = "nw_p21"
 bytes = 32768
 window = 21
 
 [[claims.rom]]
-name = "colo_p30"
+name = "nw_p30"
 bytes = 32768
 window = 22
 
 [[claims.rom]]
-name = "colo_p31"
+name = "nw_p31"
 bytes = 32768
 window = 23
 
 [[claims.rom]]
-name = "colo_p40"
+name = "nw_p40"
 bytes = 32768
 window = 24
 
 [[claims.rom]]
-name = "colo_p41"
+name = "nw_p41"
 bytes = 32768
 window = 25
 
 [[claims.rom]]
-name = "colo_p50"
+name = "nw_p50"
 bytes = 32768
 window = 26
 
 [[claims.rom]]
-name = "colo_p51"
+name = "nw_p51"
 bytes = 32768
 window = 27
 
 [[claims.rom]]
-name = "colo_p60"
+name = "nw_p60"
 bytes = 32768
 window = 28
 
 [[claims.rom]]
-name = "colo_p61"
+name = "nw_p61"
 bytes = 32768
 window = 29
 
 [[claims.rom]]
-name = "colo_p70"
+name = "nw_p70"
 bytes = 32768
 window = 30
 
 [[claims.rom]]
-name = "colo_p71"
+name = "nw_p71"
 bytes = 32768
 window = 31

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""gen_colossus_assets.py — pack vendor/art/colossus into the colossus rail's ROM blobs.
+"""gen_nightwheel_assets.py — pack vendor/art/nightwheel into the nightwheel rail's ROM blobs.
 
-    gen_colossus_assets.py OUTDIR
+    gen_nightwheel_assets.py OUTDIR
 
-The pictures are converted Blender renders (vendor/art/colossus/README.md). This
+The pictures are converted Blender renders (vendor/art/nightwheel/README.md). This
 tool only packs them and computes the tables the SA-1 and the S-CPU read. No
 randomness, no numpy: the same bytes on every machine.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
-ART = Path(__file__).resolve().parent.parent / "vendor" / "art" / "colossus"
+ART = Path(__file__).resolve().parent.parent / "vendor" / "art" / "nightwheel"
 W, H = 256, 200                 # the picture
 HUB = (112, 104)                # the wheel's hub on it
 R = 96                          # the wheel's radius, lines, when docked
@@ -212,32 +212,32 @@ def main():
     assert len(lo) == 65536
     slo, shi = sheet([(w1, 0, 0), (pin.crop((16, 0, 112, 128)), 144, 0)])
     assert len(slo) == 32768
-    blobs = {f"colo_{n}{h}": d[h * 32768:h * 32768 + 32768] for n, d in (("wlo", lo), ("whi", hi)) for h in (0, 1)}
-    blobs |= {"colo_slo0": slo, "colo_shi0": shi}
+    blobs = {f"nw_{n}{h}": d[h * 32768:h * 32768 + 32768] for n, d in (("wlo", lo), ("whi", hi)) for h in (0, 1)}
+    blobs |= {"nw_slo0": slo, "nw_shi0": shi}
     for k, (du, dv) in enumerate(PAIRS):
         p = pair(w0, du, dv)
-        blobs |= {f"colo_p{k}{h}": p[h * 32768:h * 32768 + 32768] for h in (0, 1)}
-    blobs["colo_bchr"], blobs["colo_bmap"] = body(b, pri)
-    blobs["colo_glyph"] = lettering(spr)
-    blobs["colo_ochr"] = b"".join(tile4(cut(spr, (n & 15) * 8, (n >> 4) * 8)) for n in range(128, 320))
+        blobs |= {f"nw_p{k}{h}": p[h * 32768:h * 32768 + 32768] for h in (0, 1)}
+    blobs["nw_bchr"], blobs["nw_bmap"] = body(b, pri)
+    blobs["nw_glyph"] = lettering(spr)
+    blobs["nw_ochr"] = b"".join(tile4(cut(spr, (n & 15) * 8, (n >> 4) * 8)) for n in range(128, 320))
     pal = palette(b, 128) + palette(spr, 128)
     pal[177:180] = [(20, 10, 8), (208, 132, 48), (255, 222, 140)]   # the words
     #      # the wheel's three sit in the body's 0-2
     lamp = [is_lamp(c) and 48 <= i < 128 for i, c in enumerate(pal)]
     keep = set(range(128, 144)) | set(range(160, 192))  # sparks and the keeper have their own light
-    blobs["colo_pals"] = b"".join(
+    blobs["nw_pals"] = b"".join(
         words(rgb555(c) if i in keep else rgb555(dim(c, k, lamp[i])) for i, c in enumerate(pal))
         for k in range(16))
-    blobs["colo_cold"] = b"".join(shade(k) for k in range(16))
-    blobs["colo_sin"] = words(round(32767 * math.sin(2 * math.pi * i / 1024)) for i in range(1280))
-    blobs["colo_hw"] = half_widths()
-    blobs["colo_light"] = light()
-    blobs["colo_hid"] = hidden(b, pri)
-    cov, hid = half_widths()[R * 20:R * 20 + 20], blobs["colo_hid"]
+    blobs["nw_cold"] = b"".join(shade(k) for k in range(16))
+    blobs["nw_sin"] = words(round(32767 * math.sin(2 * math.pi * i / 1024)) for i in range(1280))
+    blobs["nw_hw"] = half_widths()
+    blobs["nw_light"] = light()
+    blobs["nw_hid"] = hidden(b, pri)
+    cov, hid = half_widths()[R * 20:R * 20 + 20], blobs["nw_hid"]
     need = sum(1 for k in range(20) for c in range(12 - cov[k], 12 + cov[k])
                if not hid[k * 2] <= c < hid[k * 2 + 1])
     assert need <= WHEEL_SET, f"the docked wheel needs {need} tiles"
-    blobs["colo_zoom"] = zoom()
+    blobs["nw_zoom"] = zoom()
     for n, d in blobs.items():
         (out / f"{n}.bin").write_bytes(d)
 

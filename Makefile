@@ -44,7 +44,7 @@ LD65    := ld65
 	m7x-assets mode7_explore pfs-assets platformer_stream scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
-	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo colossus \
+	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo nightwheel \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	gsu_demo gsu_m7_demo gsu_copytest mtap-probe stomper scroll_run brawler \
@@ -700,20 +700,20 @@ $(BUILD)/sa1_demo.lbl: $(BUILD)/sa1_demo.sfc
 
 sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
 
-# ---- colossus: a machine whose great parts turn and scale live (docs/colossus.md)
+# ---- nightwheel: a machine whose great parts turn and scale live (docs/nightwheel.md)
 # The SA-1 draws a 192-pixel wheel and a 64-pixel pinion from ROM textures at
 # any angle and size, 30 pictures a second; the S-CPU delivers them through
-# three windows a frame. The art is vendor/art/colossus (converted renders).
-CO      := game/colossus
-CO_MAP  := $(BUILD)/colossus
+# three windows a frame. The art is vendor/art/nightwheel (converted renders).
+CO      := game/nightwheel
+CO_MAP  := $(BUILD)/nightwheel
 CO_ASM  := $(CO)/main.asm $(wildcard $(CO)/scenes/*.asm) \
            $(wildcard engine/features/*/*.asm)
 CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/irq \
 		-I engine/features/blank_bands -I engine/features/sa1 \
-		-I engine/features/colo_kern -I engine/features/colo_scr
-CO_BLOBS := $(addprefix $(BUILD)/assets/colo_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
+		-I engine/features/nw_kern -I engine/features/nw_scr
+CO_BLOBS := $(addprefix $(BUILD)/assets/nw_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
 		slo0.bin shi0.bin bchr.bin bmap.bin ochr.bin pals.bin cold.bin sin.bin \
 		hw.bin light.bin zoom.bin hid.bin glyph.bin \
 		$(foreach k,0 1 2 3 4 5 6 7,p$(k)0.bin p$(k)1.bin))
@@ -725,28 +725,28 @@ $(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
 	$(PY) allocator/allocate.py --game $(CO) --features-dir engine/features \
 		--out $(CO_MAP)
 
-$(CO_BLOBS) &: tools/gen_colossus_assets.py vendor/fonts/unscii-8.hex $(wildcard vendor/art/colossus/*.png) | $(BUILD)
-	$(PY) tools/gen_colossus_assets.py $(BUILD)/assets
+$(CO_BLOBS) &: tools/gen_nightwheel_assets.py vendor/fonts/unscii-8.hex $(wildcard vendor/art/nightwheel/*.png) | $(BUILD)
+	$(PY) tools/gen_nightwheel_assets.py $(BUILD)/assets
 
-$(BUILD)/colossus.sfc: $(CO_ASM) $(CO)/colossus.inc \
+$(BUILD)/nightwheel.sfc: $(CO_ASM) $(CO)/nightwheel.inc \
 		$(CO_MAP)/engine_state_globals.inc $(CO_BLOBS) \
 		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
 		$(VROM)/sa1_1m.cfg | $(BUILD)
 	$(PY) allocator/no_literals.py --map $(CO_MAP)/symbol_map.json $(CO_ASM)
 	$(CA65) $(CO_INC) --bin-include-dir $(BUILD)/assets \
-		-o $(BUILD)/colossus.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/colossus.o
+		-o $(BUILD)/nightwheel.o $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/nightwheel.o
 	$(PY) tools/fix_checksum.py $@
 
 # The strained twin: a chip that is often too slow and windows that open late or
 # not at all. Nothing wrong may show; pictures only come later
-$(BUILD)/colossus_strain.sfc: $(BUILD)/colossus.sfc
-	$(CA65) -D COLO_STRAIN $(CO_INC) --bin-include-dir $(BUILD)/assets \
-		-o $(BUILD)/colossus_strain.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/colossus_strain.o
+$(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
+	$(CA65) -D NW_STRAIN $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/nightwheel_strain.o $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/nightwheel_strain.o
 	$(PY) tools/fix_checksum.py $@
 
-colossus: $(BUILD)/colossus.sfc $(BUILD)/colossus_strain.sfc
+nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc
 
 # ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
 # ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:
@@ -3970,7 +3970,7 @@ gates: | $(BUILD)
 	run camera_follow; run maze; run jumper; run patrol; \
 	run sprite_game; \
 	run four_pads; \
-	run sa1_demo; run sa1_boost_demo; run colossus; \
+	run sa1_demo; run sa1_boost_demo; run nightwheel; \
 	run msu1_demo; \
 	run msu1_fmv_demo; \
 	run gsu_demo; run gsu_m7_demo; run gsu_copytest; \
@@ -3995,7 +3995,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo colossus gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4171,7 +4171,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo colossus gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4425,7 +4425,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads colossus gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
 	msu1_fmv_demo \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

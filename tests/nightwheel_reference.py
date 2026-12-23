@@ -1,6 +1,6 @@
-"""colossus_reference.py — the machine's screen, drawn without the ROM's code.
+"""nightwheel_reference.py — the machine's screen, drawn without the ROM's code.
 
-Not a test module: tests/test_colossus.py and docs/colossus.md's whole-loop
+Not a test module: tests/test_nightwheel.py and docs/nightwheel.md's whole-loop
 check use it. A picture's angle and size are read from the job the S-CPU wrote
 for it; the part is then drawn straight from the rotation, in floating point,
 nearest texel, from the PNG it was made from — none of the ROM's tables or
@@ -26,9 +26,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-import gen_colossus_assets as G  # noqa: E402
+import gen_nightwheel_assets as G  # noqa: E402
 
-ART = ROOT / "vendor" / "art" / "colossus"
+ART = ROOT / "vendor" / "art" / "nightwheel"
 SHOT_Y = 7                      # Mesen's 239-line capture: line 0 is row 7
 BAND = 12                       # forced-blank lines above the picture
 WHEEL = (16, 8, 192, 160)       # x, y, w, h on the picture
@@ -46,7 +46,7 @@ def s16(v):
 
 
 def symbols():
-    m = json.loads((ROOT / "build/colossus/symbol_map.json").read_text())
+    m = json.loads((ROOT / "build/nightwheel/symbol_map.json").read_text())
     return {p["sym"]: (p["start"], p["size"])
             for p in m["globals"] + m["scenes"]["show"]["placements"]}
 
@@ -60,9 +60,9 @@ def record(m, sym, T):
     def i(n):
         a, size = sym[n]
         return m.read_bytes(MT_IRAM, a & 0x7FF, size)
-    return dict(job=i("ES_I_COLO_JOB"), mbox=i("ES_I_SA1_MBOX"), diag=w("ES_COLO_DIAG"),
-                sa1=w("ES_SA1_DIAG"), pal=u16(w("ES_COLO_PALN"), 0),
-                shake=s16(u16(w("ES_COLO_SHAKE"), 0)), z=u16(w("US_ZPOS"), 0),
+    return dict(job=i("ES_I_NW_JOB"), mbox=i("ES_I_SA1_MBOX"), diag=w("ES_NW_DIAG"),
+                sa1=w("ES_SA1_DIAG"), pal=u16(w("ES_NW_PALN"), 0),
+                shake=s16(u16(w("ES_NW_SHAKE"), 0)), z=u16(w("US_ZPOS"), 0),
                 om=s16(u16(w("US_OM"), 0)), step=u16(w("US_STEP"), 0),
                 oam=m.read_bytes(T.SnesSpriteRam, 0, 544))
 
@@ -74,9 +74,9 @@ class Reference:
         self.body, self.front = a("body"), a("front")
         self.tex = {0: a("wheel_256"), 1: a("wheel_128"), 2: a("pinion_128")}
         b = ROOT / "build/assets"
-        p = np.frombuffer((b / "colo_pals.bin").read_bytes(), "<u2").reshape(16, 256)
+        p = np.frombuffer((b / "nw_pals.bin").read_bytes(), "<u2").reshape(16, 256)
         self.pals = np.stack([p & 31, p >> 5 & 31, p >> 10 & 31], -1).astype(int)
-        self.cold = (b / "colo_cold.bin").read_bytes()
+        self.cold = (b / "nw_cold.bin").read_bytes()
         cells = np.frombuffer(G.light(), "<u2").reshape(20, 32)[:, 2:26] >> 10
         self.lit = np.kron(cells.astype(int), np.ones((8, 8), int))
 

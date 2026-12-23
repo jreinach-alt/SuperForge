@@ -1,0 +1,240 @@
+; =============================================================================
+; nightwheel — main.asm: boot, the vectors, the frame loop
+; =============================================================================
+; An SA-1 cart (docs/sa1.md). The SA-1 draws; the S-CPU delivers the picture,
+; runs the show and moves the small things (docs/nightwheel.md).
+.p816
+.smart
+
+.define SF_HDR_TITLE "NIGHTWHEEL"
+SF_HDR_TITLE_SET = 1
+.include "engine_state_globals.inc" ; GENERATED — system + game-lifetime map
+.assert SF_CART_SA1 = 1, error, "nightwheel must resolve to an SA-1 cart"
+.include "nightwheel.inc"
+SF_IRQ_VECTOR = nightwheel_irq
+.include "header.inc"
+.include "init.inc"                 ; RESET: native, A16/I16, forced blank, SEI
+.include "sf_asm.inc"
+
+.segment "CODE"
+
+NMI_STUB:
+    rti
+NMI:
+    jmp sm_nmi_core
+; WIDTH-RISK: interrupt entry; nw_irq pushes and forces its own widths
+nightwheel_irq:
+    jmp show::nw_irq
+
+.include "scene_mgr.asm"
+.include "input.asm"
+.include "fade.asm"
+.include "irq.asm"
+.include "sa1.asm"
+.include "nw_kern.asm"
+
+; --- ROM blobs, in the allocator's packing order ----------------------------
+.segment "BANK1"
+nw_bchr_bin:
+    .incbin "nw_bchr.bin"
+.assert ^nw_bchr_bin = ES_R_NW_BCHR_BANK, error, "nw_bchr_bin bank drifted from the allocator's claim"
+.assert .loword(nw_bchr_bin) = ES_R_NW_BCHR_ADDR, error, "nw_bchr_bin address drifted from the allocator's claim"
+nw_pals_bin:
+    .incbin "nw_pals.bin"
+.assert ^nw_pals_bin = ES_R_NW_PALS_BANK, error, "nw_pals_bin bank drifted from the allocator's claim"
+.assert .loword(nw_pals_bin) = ES_R_NW_PALS_ADDR, error, "nw_pals_bin address drifted from the allocator's claim"
+.segment "BANK2"
+nw_ochr_bin:
+    .incbin "nw_ochr.bin"
+.assert ^nw_ochr_bin = ES_R_NW_OCHR_BANK, error, "nw_ochr_bin bank drifted from the allocator's claim"
+.assert .loword(nw_ochr_bin) = ES_R_NW_OCHR_ADDR, error, "nw_ochr_bin address drifted from the allocator's claim"
+nw_cold_bin:
+    .incbin "nw_cold.bin"
+.assert ^nw_cold_bin = ES_R_NW_COLD_BANK, error, "nw_cold_bin bank drifted from the allocator's claim"
+.assert .loword(nw_cold_bin) = ES_R_NW_COLD_ADDR, error, "nw_cold_bin address drifted from the allocator's claim"
+nw_sin_bin:
+    .incbin "nw_sin.bin"
+.assert ^nw_sin_bin = ES_R_NW_SIN_BANK, error, "nw_sin_bin bank drifted from the allocator's claim"
+.assert .loword(nw_sin_bin) = ES_R_NW_SIN_ADDR, error, "nw_sin_bin address drifted from the allocator's claim"
+nw_bmap_bin:
+    .incbin "nw_bmap.bin"
+.assert ^nw_bmap_bin = ES_R_NW_BMAP_BANK, error, "nw_bmap_bin bank drifted from the allocator's claim"
+.assert .loword(nw_bmap_bin) = ES_R_NW_BMAP_ADDR, error, "nw_bmap_bin address drifted from the allocator's claim"
+nw_zoom_bin:
+    .incbin "nw_zoom.bin"
+.assert ^nw_zoom_bin = ES_R_NW_ZOOM_BANK, error, "nw_zoom_bin bank drifted from the allocator's claim"
+.assert .loword(nw_zoom_bin) = ES_R_NW_ZOOM_ADDR, error, "nw_zoom_bin address drifted from the allocator's claim"
+nw_hw_bin:
+    .incbin "nw_hw.bin"
+.assert ^nw_hw_bin = ES_R_NW_HW_BANK, error, "nw_hw_bin bank drifted from the allocator's claim"
+.assert .loword(nw_hw_bin) = ES_R_NW_HW_ADDR, error, "nw_hw_bin address drifted from the allocator's claim"
+nw_light_bin:
+    .incbin "nw_light.bin"
+.assert ^nw_light_bin = ES_R_NW_LIGHT_BANK, error, "nw_light_bin bank drifted from the allocator's claim"
+.assert .loword(nw_light_bin) = ES_R_NW_LIGHT_ADDR, error, "nw_light_bin address drifted from the allocator's claim"
+nw_glyph_bin:
+    .incbin "nw_glyph.bin"
+.assert ^nw_glyph_bin = ES_R_NW_GLYPH_BANK, error, "nw_glyph_bin bank drifted from the allocator's claim"
+.assert .loword(nw_glyph_bin) = ES_R_NW_GLYPH_ADDR, error, "nw_glyph_bin address drifted from the allocator's claim"
+nw_hid_bin:
+    .incbin "nw_hid.bin"
+.assert ^nw_hid_bin = ES_R_NW_HID_BANK, error, "nw_hid_bin bank drifted from the allocator's claim"
+.assert .loword(nw_hid_bin) = ES_R_NW_HID_ADDR, error, "nw_hid_bin address drifted from the allocator's claim"
+.segment "BANK8"
+nw_wlo0_bin:
+    .incbin "nw_wlo0.bin"
+.assert ^nw_wlo0_bin = ES_R_NW_WLO0_BANK, error, "nw_wlo0_bin bank drifted from the allocator's claim"
+.assert .loword(nw_wlo0_bin) = ES_R_NW_WLO0_ADDR, error, "nw_wlo0_bin address drifted from the allocator's claim"
+.segment "BANK9"
+nw_wlo1_bin:
+    .incbin "nw_wlo1.bin"
+.assert ^nw_wlo1_bin = ES_R_NW_WLO1_BANK, error, "nw_wlo1_bin bank drifted from the allocator's claim"
+.assert .loword(nw_wlo1_bin) = ES_R_NW_WLO1_ADDR, error, "nw_wlo1_bin address drifted from the allocator's claim"
+.segment "BANK10"
+nw_whi0_bin:
+    .incbin "nw_whi0.bin"
+.assert ^nw_whi0_bin = ES_R_NW_WHI0_BANK, error, "nw_whi0_bin bank drifted from the allocator's claim"
+.assert .loword(nw_whi0_bin) = ES_R_NW_WHI0_ADDR, error, "nw_whi0_bin address drifted from the allocator's claim"
+.segment "BANK11"
+nw_whi1_bin:
+    .incbin "nw_whi1.bin"
+.assert ^nw_whi1_bin = ES_R_NW_WHI1_BANK, error, "nw_whi1_bin bank drifted from the allocator's claim"
+.assert .loword(nw_whi1_bin) = ES_R_NW_WHI1_ADDR, error, "nw_whi1_bin address drifted from the allocator's claim"
+.segment "BANK12"
+nw_slo0_bin:
+    .incbin "nw_slo0.bin"
+.assert ^nw_slo0_bin = ES_R_NW_SLO0_BANK, error, "nw_slo0_bin bank drifted from the allocator's claim"
+.assert .loword(nw_slo0_bin) = ES_R_NW_SLO0_ADDR, error, "nw_slo0_bin address drifted from the allocator's claim"
+.segment "BANK14"
+nw_shi0_bin:
+    .incbin "nw_shi0.bin"
+.assert ^nw_shi0_bin = ES_R_NW_SHI0_BANK, error, "nw_shi0_bin bank drifted from the allocator's claim"
+.assert .loword(nw_shi0_bin) = ES_R_NW_SHI0_ADDR, error, "nw_shi0_bin address drifted from the allocator's claim"
+.segment "BANK16"
+nw_p00_bin:
+    .incbin "nw_p00.bin"
+.assert ^nw_p00_bin = ES_R_NW_P00_BANK, error, "nw_p00 bank drifted from the allocator's claim"
+.assert .loword(nw_p00_bin) = ES_R_NW_P00_ADDR, error, "nw_p00 address drifted from the allocator's claim"
+.segment "BANK17"
+nw_p01_bin:
+    .incbin "nw_p01.bin"
+.assert ^nw_p01_bin = ES_R_NW_P01_BANK, error, "nw_p01 bank drifted from the allocator's claim"
+.assert .loword(nw_p01_bin) = ES_R_NW_P01_ADDR, error, "nw_p01 address drifted from the allocator's claim"
+.segment "BANK18"
+nw_p10_bin:
+    .incbin "nw_p10.bin"
+.assert ^nw_p10_bin = ES_R_NW_P10_BANK, error, "nw_p10 bank drifted from the allocator's claim"
+.assert .loword(nw_p10_bin) = ES_R_NW_P10_ADDR, error, "nw_p10 address drifted from the allocator's claim"
+.segment "BANK19"
+nw_p11_bin:
+    .incbin "nw_p11.bin"
+.assert ^nw_p11_bin = ES_R_NW_P11_BANK, error, "nw_p11 bank drifted from the allocator's claim"
+.assert .loword(nw_p11_bin) = ES_R_NW_P11_ADDR, error, "nw_p11 address drifted from the allocator's claim"
+.segment "BANK20"
+nw_p20_bin:
+    .incbin "nw_p20.bin"
+.assert ^nw_p20_bin = ES_R_NW_P20_BANK, error, "nw_p20 bank drifted from the allocator's claim"
+.assert .loword(nw_p20_bin) = ES_R_NW_P20_ADDR, error, "nw_p20 address drifted from the allocator's claim"
+.segment "BANK21"
+nw_p21_bin:
+    .incbin "nw_p21.bin"
+.assert ^nw_p21_bin = ES_R_NW_P21_BANK, error, "nw_p21 bank drifted from the allocator's claim"
+.assert .loword(nw_p21_bin) = ES_R_NW_P21_ADDR, error, "nw_p21 address drifted from the allocator's claim"
+.segment "BANK22"
+nw_p30_bin:
+    .incbin "nw_p30.bin"
+.assert ^nw_p30_bin = ES_R_NW_P30_BANK, error, "nw_p30 bank drifted from the allocator's claim"
+.assert .loword(nw_p30_bin) = ES_R_NW_P30_ADDR, error, "nw_p30 address drifted from the allocator's claim"
+.segment "BANK23"
+nw_p31_bin:
+    .incbin "nw_p31.bin"
+.assert ^nw_p31_bin = ES_R_NW_P31_BANK, error, "nw_p31 bank drifted from the allocator's claim"
+.assert .loword(nw_p31_bin) = ES_R_NW_P31_ADDR, error, "nw_p31 address drifted from the allocator's claim"
+.segment "BANK24"
+nw_p40_bin:
+    .incbin "nw_p40.bin"
+.assert ^nw_p40_bin = ES_R_NW_P40_BANK, error, "nw_p40 bank drifted from the allocator's claim"
+.assert .loword(nw_p40_bin) = ES_R_NW_P40_ADDR, error, "nw_p40 address drifted from the allocator's claim"
+.segment "BANK25"
+nw_p41_bin:
+    .incbin "nw_p41.bin"
+.assert ^nw_p41_bin = ES_R_NW_P41_BANK, error, "nw_p41 bank drifted from the allocator's claim"
+.assert .loword(nw_p41_bin) = ES_R_NW_P41_ADDR, error, "nw_p41 address drifted from the allocator's claim"
+.segment "BANK26"
+nw_p50_bin:
+    .incbin "nw_p50.bin"
+.assert ^nw_p50_bin = ES_R_NW_P50_BANK, error, "nw_p50 bank drifted from the allocator's claim"
+.assert .loword(nw_p50_bin) = ES_R_NW_P50_ADDR, error, "nw_p50 address drifted from the allocator's claim"
+.segment "BANK27"
+nw_p51_bin:
+    .incbin "nw_p51.bin"
+.assert ^nw_p51_bin = ES_R_NW_P51_BANK, error, "nw_p51 bank drifted from the allocator's claim"
+.assert .loword(nw_p51_bin) = ES_R_NW_P51_ADDR, error, "nw_p51 address drifted from the allocator's claim"
+.segment "BANK28"
+nw_p60_bin:
+    .incbin "nw_p60.bin"
+.assert ^nw_p60_bin = ES_R_NW_P60_BANK, error, "nw_p60 bank drifted from the allocator's claim"
+.assert .loword(nw_p60_bin) = ES_R_NW_P60_ADDR, error, "nw_p60 address drifted from the allocator's claim"
+.segment "BANK29"
+nw_p61_bin:
+    .incbin "nw_p61.bin"
+.assert ^nw_p61_bin = ES_R_NW_P61_BANK, error, "nw_p61 bank drifted from the allocator's claim"
+.assert .loword(nw_p61_bin) = ES_R_NW_P61_ADDR, error, "nw_p61 address drifted from the allocator's claim"
+.segment "BANK30"
+nw_p70_bin:
+    .incbin "nw_p70.bin"
+.assert ^nw_p70_bin = ES_R_NW_P70_BANK, error, "nw_p70 bank drifted from the allocator's claim"
+.assert .loword(nw_p70_bin) = ES_R_NW_P70_ADDR, error, "nw_p70 address drifted from the allocator's claim"
+.segment "BANK31"
+nw_p71_bin:
+    .incbin "nw_p71.bin"
+.assert ^nw_p71_bin = ES_R_NW_P71_BANK, error, "nw_p71 bank drifted from the allocator's claim"
+.assert .loword(nw_p71_bin) = ES_R_NW_P71_ADDR, error, "nw_p71 address drifted from the allocator's claim"
+.segment "CODE"
+.assert (ES_R_NW_WLO0_BANK & 1) = 0 && ES_R_NW_WLO1_BANK = ES_R_NW_WLO0_BANK + 1 && ES_R_NW_WHI0_BANK = ES_R_NW_WLO0_BANK + 2, error, "the wheel's sheets must be two whole 64 KiB banks, low then high"
+.assert (ES_R_NW_SLO0_BANK & 1) = 0 && ES_R_NW_SHI0_BANK = ES_R_NW_SLO0_BANK + 2, error, "the small sheets likewise"
+
+.include "scenes/show.asm"
+
+; --- sm_nmi_hook: the VBlank window -----------------------------------------
+sm_nmi_hook:
+    .a8
+    .i16
+    jsr show::nw_nmi
+    rts
+
+sm_enter_tab:   .word show::enter
+sm_tick_tab:    .word show::tick
+sm_exit_tab:    .word show::exit
+
+; --- MAIN -------------------------------------------------------------------
+MAIN:
+    .a16
+    .i16
+    jsr sm_init
+    jsr input_init
+    jsr fade_init
+    jsr sa1_boot
+    lda #nw_job_boot
+    jsr sa1_call
+    jsr sa1_wait
+    ldx #(SCENE_SHOW * 2)
+    jsr (sm_enter_tab, x)
+    ; ---- irq.asm's arm sequence: timer, enable, unmask -----------------------
+    lda #show::NW_V_BOT
+    jsr irq_arm_v
+    sep #$20
+    .a8
+    lda #((1 << 7) | (1 << 5) | 1) ; NMI + V-IRQ + auto-joypad
+    sta a:$4200
+    jsr fade_start_in
+    rep #$20
+    .a16
+    cli
+@loop:
+    .a16
+    jsr input_read
+    jsr sm_tick
+    jsr fade_tick
+    jsr show::nw_sync
+    bra @loop

@@ -2909,7 +2909,7 @@ channel 5").
   machine and proved nothing. Require what must be there (one real store in
   every frame), not how much noise there may be.
 
-## Colossus stage 1 (2026-12-22)
+## Nightwheel stage 1 (2026-12-22)
 
 - **surprise, MEDIUM:** `Machine.take_screenshot` spends a frame, so a loop of
   `advance(1)` + screenshot films every SECOND frame. A 30 fps picture then

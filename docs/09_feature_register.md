@@ -704,9 +704,6 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `cf_rom` | **blob** | unused | `rom`&times;4 | &mdash; |
 | `col_map` | **feature** | scene | `dp` | &mdash; |
 | `col_map_rom` | **blob** | global | `rom` | &mdash; |
-| `colo_kern` | **game_logic** | unused | `iram`&times;5, `bwram`&times;2 | `sa1`, `colo_rom` |
-| `colo_rom` | **blob** | unused | `rom`&times;15 | &mdash; |
-| `colo_scr` | **game_logic** | unused | `vram`&times;6, `cgram`, `oam`, `dp`&times;9, `wram`&times;3, `hdma`&times;5, `dma_init`, `reg`&times;2, `dma` | `colo_kern`, `blank_bands`, `irq` |
 | `copytest` | **game_logic** | unused | `dp`, `gsu_ram` | &mdash; |
 | `copytest_cards` | **game_logic** | unused | `vram`&times;3, `cgram`, `dma_init`&times;3, `reg` | &mdash; |
 | `copytest_hud` | **game_logic** | unused | `vram` | &mdash; |
@@ -786,6 +783,9 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `msu1_fmv` | **feature** | unused | `vram`&times;4, `cgram`, `dp`&times;8, `hdma`&times;2, `reg`, `dma` | `msu1` |
 | `msu1_fmv2` | **feature** | unused | `vram`&times;5, `cgram`, `dp`&times;9, `wram`&times;2, `hdma`&times;3, `reg`&times;2, `dma` | `msu1`, `blank_bands`, `irq` |
 | `mtap` | **feature** | unused | `dp`&times;9, `reg` | `input`, `input2` |
+| `nw_kern` | **game_logic** | unused | `iram`&times;5, `bwram`&times;2 | `sa1`, `nw_rom` |
+| `nw_rom` | **blob** | unused | `rom`&times;33 | &mdash; |
+| `nw_scr` | **game_logic** | unused | `vram`&times;6, `cgram`, `oam`, `dp`&times;16, `wram`&times;3, `hdma`&times;5, `dma_init`, `reg`&times;2, `dma` | `nw_kern`, `blank_bands`, `irq` |
 | `oam_sprites` | **feature** | global | `wram`, `hdma`, `dma` | &mdash; |
 | `patrol_bg` | **feature** | unused | `vram`&times;2, `cgram`, `dma_init`, `reg` | `patrol_rom` |
 | `patrol_obj` | **consumer** | unused | `vram`, `cgram`, `oam`&times;3, `dma_init`, `reg` | `oam_sprites`, `patrol_rom` |
@@ -941,9 +941,9 @@ machine-written.
 | `cf_rom` | `cf_bg` + `cf_obj` — four small blobs (2 BG tiles, 1 OBJ tile, 2 palettes) from `tools/gen_cf_assets.py`, no tilemap (the map is built at enter; in this rail the 256 px map repeating under a 512×448 world is itself a lesson — "a small tilemap covers a large world"). Byte-identical content to `scroller_rom`'s blobs by shared ancestry (both source templates keep the same solid tile and colour constants), generated per-rail so neither rail can silently re-point the other's art |
 | `col_map` | col_map (§1.2) |
 | `col_map_rom` | `col_map`'s derived flag table |
-| `colo_kern` | `colossus`'s renderer: a round part drawn at any angle and size, with its own width and height scale, by a line of code the SA-1 writes once a picture and runs once a line (docs/colossus.md §3) | `colossus` |
-| `colo_rom` | `colo_kern` + `colo_scr`: the parts' texture sheets (each twice, low and high nibble), the body, the sprites, 16 brightness steps of the palette, the light's HDMA tables, sine / half-width / distance tables | `colossus` |
-| `colo_scr` | `colossus`'s screen: a 14,336-B live picture delivered in two display frames through three forced-blank windows by character conversion, the flip, the light on BG1, OAM | `colossus` |
+| `nw_kern` | `nightwheel`'s renderer: a round part drawn at any angle and size, with its own width and height scale, by a line of code the SA-1 writes once a picture and runs once a line (docs/nightwheel.md §3) | `nightwheel` |
+| `nw_rom` | `nw_kern` + `nw_scr`: the parts' texture sheets (each twice, low and high nibble), the body, the sprites, 16 brightness steps of the palette, the light's HDMA tables, sine / half-width / distance tables | `nightwheel` |
+| `nw_scr` | `nightwheel`'s screen: a 14,336-B live picture delivered in two display frames through three forced-blank windows by character conversion, the flip, the light on BG1, OAM | `nightwheel` |
 | `copytest` | **game_logic** — `gsu_copytest`'s state in every mode: its NMI's words (`ct_dp`, pinned at DP $C0) and THE RESULT (`ct_rec`, a `gsu_ram` data claim with `battery = true`, header $15), written before each part runs and read before anything else at boot, so a dead run is shown and never restarted |
 | `copytest_cards` | **game_logic** — `gsu_copytest`'s full-screen cards: the 4 KB copy target at the demo's own OBJ address with a guard behind it, a map and fonts where a runaway copy arrives last, the card's colour in CGRAM, and the three DMA channels under test (`ct_c1` / `ct_c4` / `ct_c5`) |
 | `copytest_hud` | **game_logic** — the big font inside `gsu_m7_demo`'s scene, so `gsu_copytest` can label the running demo in its HUD band |

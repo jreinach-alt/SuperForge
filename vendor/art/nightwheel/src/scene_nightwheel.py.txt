@@ -1,5 +1,5 @@
-"""scene_colossus.py - the machine, built from numbers. JOBs: body front wheel pinion moon
-   blender -b --factory-startup -P scene_colossus.py -- OUTDIR SCALE SAMPLES JOB...
+"""scene_nightwheel.py - the machine, built from numbers. JOBs: body front wheel pinion moon
+   blender -b --factory-startup -P scene_nightwheel.py -- OUTDIR SCALE SAMPLES JOB...
 Units: 1 = 10 screen lines at the wheel's plane (y=0). Camera looks along +Y.
 Hub at the origin; screen x right, z up."""
 import bpy, math, os, sys, random

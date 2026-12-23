@@ -1,7 +1,7 @@
-# Colossus — one enormous machine, turning live
+# Nightwheel — one enormous machine, turning live
 
-> Status: STAGE 1, a running prototype (`game/colossus`, `make colossus`,
-> `tests/test_colossus.py`). Stage 2 is §7. Built on the SA-1 board
+> Status: STAGE 1, a running prototype (`game/nightwheel`, `make nightwheel`,
+> `tests/test_nightwheel.py`). Stage 2 is §7. Built on the SA-1 board
 > ([`sa1.md`](sa1.md)). Not yet run on a console (§6).
 
 A great wheel comes forward out of the dark until it fills the screen, docks on
@@ -37,7 +37,7 @@ and down bring the wheel forward and send it back, left and right drive it
 either way, A opens the valve (the brake, with steam). Six seconds after the
 last touch the show carries on.
 
-**Names.** *Moonhaul*, *Nightwheel*, *The Keeper's Engine*. (`colossus` is the
+**Names.** *Moonhaul*, *Nightwheel*, *The Keeper's Engine*. (`nightwheel` is the
 working name of the rail.)
 
 ## 2. What is on the screen
@@ -64,7 +64,7 @@ screenshot. The rotation takes the two scales separately, so this is free.
 
 ## 3. How a picture is made
 
-**The generated line** (`engine/features/colo_kern`). Along a line of a turned
+**The generated line** (`engine/features/nw_kern`). Along a line of a turned
 picture the texture is read in the same pattern on every line; only the starting
 texel moves. So once per picture the SA-1 writes that pattern into I-RAM as
 straight-line code, for each pair of pixels
@@ -78,7 +78,7 @@ place in BW-RAM. That is 14 cycles for two pixels, with no arithmetic per
 pixel. Only tiles the circle covers are drawn (a table of half-widths per
 radius), packed one after another.
 
-**The delivery** (`engine/features/colo_scr`). 14,336 B a picture, over two
+**The delivery** (`engine/features/nw_scr`). 14,336 B a picture, over two
 display frames, by character conversion, in three forced-blank windows a frame:
 
 | window | carries | bytes |
@@ -93,7 +93,7 @@ so no line ever shows two pictures.
 ## 4. Numbers
 
 Measured in Mesen2 (NTSC), in emulated time, with the S-CPU delivering and
-playing the show as it always does. `COLO_BENCH` builds the measuring ROM: the
+playing the show as it always does. `NW_BENCH` builds the measuring ROM: the
 SA-1 draws without waiting and counts.
 
 **What the SA-1 can draw**

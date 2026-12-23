@@ -1,11 +1,11 @@
-"""colossus — a great wheel and its pinion, turned and scaled live by the SA-1
-(docs/colossus.md), verified from the SCREEN.
+"""nightwheel — a great wheel and its pinion, turned and scaled live by the SA-1
+(docs/nightwheel.md), verified from the SCREEN.
 
   * THE PICTURE   consecutive screenshots while the wheel comes forward, docks
                   and runs: every pixel of the wheel and of the pinion has the
                   colour an independent floating-point rotation of the source
                   art gives it, or that of the texel beside it
-                  (tests/colossus_reference.py). No frame may match only in
+                  (tests/nightwheel_reference.py). No frame may match only in
                   part, so this is the tearing test too
   * LIVE          no stored frames: every picture's angle and size come from
                   the running show, and more distinct ones pass than the ROM
@@ -14,7 +14,7 @@
   * THE WINDOWS   the forced-blank transfers end before the picture's first
                   line, and no conversion or SA-1 call ever timed out
 
-BUILD FIRST: `make colossus` (AGENTS.md).
+BUILD FIRST: `make nightwheel` (AGENTS.md).
 """
 from __future__ import annotations
 
@@ -33,21 +33,21 @@ from mesen_runner import MemoryType as T  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-ROM = SUPERFORGE / "build" / "colossus.sfc"
+ROM = SUPERFORGE / "build" / "nightwheel.sfc"
 # first frame, frames: far down the bore; coming; nearly docked; at speed with
 # the pinion and sparks
 WINDOWS = [(60, 6), (300, 10), (470, 10), (900, 12)]
 u16 = lambda b, o: int.from_bytes(b[o:o + 2], "little")  # noqa: E731
 
 
-STRAIN = SUPERFORGE / "build" / "colossus_strain.sfc"
+STRAIN = SUPERFORGE / "build" / "nightwheel_strain.sfc"
 
 
 def film(tmp_path_factory, rom, windows, hands_on):
     if not rom.exists():
-        pytest.fail(f"{rom} is not built — run `make colossus` first")
-    import colossus_reference as C
-    out, sym, recs, shots = tmp_path_factory.mktemp("colossus"), C.symbols(), {}, {}
+        pytest.fail(f"{rom} is not built — run `make nightwheel` first")
+    import nightwheel_reference as C
+    out, sym, recs, shots = tmp_path_factory.mktemp("nightwheel"), C.symbols(), {}, {}
     m = M.Machine(str(rom))
     at = m.ppu_frame_count
     m.advance(1)
@@ -103,7 +103,7 @@ def test_a_slow_chip_shows_late_pictures_never_wrong_ones(strained):
 
 
 def whole_pictures(recs, shots):
-    import colossus_reference as C
+    import nightwheel_reference as C
     ref, jobs, seen, pinions = C.Reference(), _jobs(recs), [], 0
     for f, shot in shots.items():
         r = recs[f]

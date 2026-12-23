@@ -3,7 +3,7 @@
 ; =============================================================================
 ; One tick a display frame, in this order:
 ;   PUMP     a drawn picture is handed to the delivery as soon as the last one
-;            is on screen; the SA-1 starts the next at once (docs/colossus.md §3)
+;            is on screen; the SA-1 starts the next at once (docs/nightwheel.md §3)
 ;   SCRIPT   steps set TARGETS (where the wheel should be, how fast it should
 ;            turn, how bright the lamps); the pad sets the same targets and
 ;            holds the script while it is in use
@@ -12,8 +12,8 @@
 .scope show
 .include "engine_state_show.inc"    ; GENERATED — this scene's map
 .include "blank_bands.asm"
-.include "colo_scr.asm"
-.assert COLO_M_MAP = 1 && COLO_M_PIN = 2, error, "pump writes these as numbers"
+.include "nw_scr.asm"
+.assert NW_M_MAP = 1 && NW_M_PIN = 2, error, "pump writes these as numbers"
 
 OM_RUN   = 192                  ; full speed: 3 angle units a frame, ~5.7 s a turn
 OM_CREEP = 64
@@ -50,7 +50,7 @@ ST_END  = 9                     ; the last step's number
 enter:
     .a16
     .i16
-    jsr colo_arm
+    jsr nw_arm
     stz z:US_BUSY
     stz z:US_READY
     stz z:US_JMAP
@@ -75,11 +75,11 @@ enter:
     stz z:US_STM
     stz z:US_FRAME
     stz z:US_TOLD
-.ifdef COLO_BENCH
-.ifndef COLO_BENCH_Z
-COLO_BENCH_Z = 255
+.ifdef NW_BENCH
+.ifndef NW_BENCH_Z
+NW_BENCH_Z = 255
 .endif
-    lda #(COLO_BENCH_Z << 8)
+    lda #(NW_BENCH_Z << 8)
     sta z:US_ZPOS
     sta z:US_ZT
 .endif
@@ -147,11 +147,11 @@ set_step:
     cpy #1
     bne :+
     lda #0                      ; a new round: count its pictures afresh
-    sta f:ES_COLO_DIAG_LONG + COLO_D_PICS
-    sta f:ES_COLO_DIAG_LONG + COLO_D_SLOW
-    sta f:ES_COLO_DIAG_LONG + COLO_D_WORST
-    sta f:ES_COLO_DIAG_LONG + COLO_D_AGAIN
-    sta f:ES_COLO_DIAG_LONG + COLO_D_USED
+    sta f:ES_NW_DIAG_LONG + NW_D_PICS
+    sta f:ES_NW_DIAG_LONG + NW_D_SLOW
+    sta f:ES_NW_DIAG_LONG + NW_D_WORST
+    sta f:ES_NW_DIAG_LONG + NW_D_AGAIN
+    sta f:ES_NW_DIAG_LONG + NW_D_USED
 :   lda f:script + ST_EV, x
     beq :+
     ldx #(1 << 8)               ; a breath of steam from the boiler
@@ -292,17 +292,17 @@ motion:
     adc z:US_OM
     sta z:US_ANG
     ; ---- the throw of the dock dies away ---------------------------------------
-    lda z:ES_COLO_SHAKE
+    lda z:ES_NW_SHAKE
     beq @still
     lda z:US_FRAME
     and #1
     bne @still
-    lda z:ES_COLO_SHAKE
+    lda z:ES_NW_SHAKE
     eor #$FFFF
     inc a
     bmi :+
     dec a
-:   sta z:ES_COLO_SHAKE
+:   sta z:ES_NW_SHAKE
 @still:
     .a16
     rts
@@ -343,7 +343,7 @@ docked:
     bne @rts
     inc z:US_DOCK
     lda #4
-    sta z:ES_COLO_SHAKE
+    sta z:ES_NW_SHAKE
     stz z:US_OM
     jsr pin_settle
     ldx #(30 << 8)
@@ -377,7 +377,7 @@ pin_settle:
     .i16
     jsr pin_angle
     sta z:US_TMP                ; where the mesh would put it now
-    lda #COLO_TURN_MASK
+    lda #NW_TURN_MASK
     sta z:US_TMP2               ; the least way so far
     ldx #(17 * 2)
 @way:
@@ -386,11 +386,11 @@ pin_settle:
     clc
     adc z:US_TMP
     sec
-    sbc a:ES_I_COLO_JOB + JB_PANG ; how it was last drawn
-    and #COLO_TURN_MASK
-    cmp #(COLO_TURN_MASK / 2)
+    sbc a:ES_I_NW_JOB + JB_PANG ; how it was last drawn
+    and #NW_TURN_MASK
+    cmp #(NW_TURN_MASK / 2)
     bcc :+
-    eor #COLO_TURN_MASK
+    eor #NW_TURN_MASK
 :   cmp z:US_TMP2
     bcs :+
     sta z:US_TMP2
@@ -416,7 +416,7 @@ pin_angle:
     lsr a
     lsr a
     clc
-    adc #COLO_PIN_PHASE
+    adc #NW_PIN_PHASE
     rts
 
 ; --- lamps: the palette step follows its target; a waking lamp stutters ---------
@@ -427,12 +427,12 @@ lamps:
     and #7
     bne @flick
     lda z:US_PALT
-    cmp z:ES_COLO_PALK
+    cmp z:ES_NW_PALK
     beq @flick
     bcc :+
-    inc z:ES_COLO_PALK
+    inc z:ES_NW_PALK
     bra @flick
-:   dec z:ES_COLO_PALK
+:   dec z:ES_NW_PALK
 @flick:
     .a16
     ; ---- the light on the wheel: deep is dark -------------------------------
@@ -444,7 +444,7 @@ lamps:
     lsr a
     lsr a
     clc
-    adc z:ES_COLO_PALK
+    adc z:ES_NW_PALK
     lsr a                       ; 0 (deep, asleep) .. 15
     eor #15
     asl a
@@ -457,8 +457,8 @@ lamps:
     asl a
     adc z:US_TMP                ; x 160
     clc
-    adc #ES_R_COLO_COLD_ADDR
-    sta f:ES_SM_HDMA_LONG + ES_H_COLO_LIGHT_CH * 16 + 2
+    adc #ES_R_NW_COLD_ADDR
+    sta f:ES_SM_HDMA_LONG + ES_H_NW_LIGHT_CH * 16 + 2
     rts
 
 ; --- pump: SA-1 -> delivery -> SA-1 ----------------------------------------------
@@ -467,13 +467,13 @@ pump:
     .i16
     lda z:US_BUSY
     beq @idle
-.ifdef COLO_BENCH
-    lda z:ES_COLO_PH            ; keep the delivery at its fullest
+.ifdef NW_BENCH
+    lda z:ES_NW_PH            ; keep the delivery at its fullest
     bne :+
-    lda #COLO_M_PIN
-    sta z:ES_COLO_MODE
+    lda #NW_M_PIN
+    sta z:ES_NW_MODE
     lda #1
-    sta z:ES_COLO_PH
+    sta z:ES_NW_PH
 :
 .endif
     jsr sa1_poll
@@ -482,28 +482,28 @@ pump:
 :
     stz z:US_BUSY
     inc z:US_READY
-    jsr colo_answer
+    jsr nw_answer
 @idle:
     .a16
     lda z:US_READY
     beq @kick
-    lda z:ES_COLO_PH
+    lda z:ES_NW_PH
     beq :+                      ; the last picture still on its way?
     rts
 :
     lda z:US_BUF
-    sta z:ES_COLO_BUF
+    sta z:ES_NW_BUF
     lda z:US_JMAP
-    sta z:ES_COLO_MODE
+    sta z:ES_NW_MODE
     stz z:US_READY
     lda #1
-    sta z:ES_COLO_PH            ; the next W1 starts it
+    sta z:ES_NW_PH            ; the next W1 starts it
 @kick:
     .a16
     lda z:US_BUF
     eor #1
     sta z:US_BUF
-    sta a:ES_I_COLO_JOB + JB_BUF
+    sta a:ES_I_NW_JOB + JB_BUF
     ; ---- the wheel at this distance ------------------------------------------
     lda z:US_ZPOS
     xba
@@ -512,26 +512,26 @@ pump:
     asl a
     asl a
     tax
-    lda f:colo_zoom_bin + 0, x
-    sta a:ES_I_COLO_JOB + JB_WSX
-    lda f:colo_zoom_bin + 2, x
-    sta a:ES_I_COLO_JOB + JB_WSY
-    lda f:colo_zoom_bin + 4, x
-    sta a:ES_I_COLO_JOB + JB_WR
+    lda f:nw_zoom_bin + 0, x
+    sta a:ES_I_NW_JOB + JB_WSX
+    lda f:nw_zoom_bin + 2, x
+    sta a:ES_I_NW_JOB + JB_WSY
+    lda f:nw_zoom_bin + 4, x
+    sta a:ES_I_NW_JOB + JB_WR
     sta z:US_TMP
-    lda f:colo_zoom_bin + 6, x
+    lda f:nw_zoom_bin + 6, x
     bne @small
-    lda #COLO_WHEEL_CEN
-    ldx #COLO_WTEX_BANK
+    lda #NW_WHEEL_CEN
+    ldx #NW_WTEX_BANK
     bra @tex
 @small:
     .a16
-    lda #COLO_SMALL_CEN
-    ldx #COLO_PIN_BANK
+    lda #NW_SMALL_CEN
+    ldx #NW_PIN_BANK
 @tex:
     .a16
-    sta a:ES_I_COLO_JOB + JB_WTEX
-    stx a:ES_I_COLO_JOB + JB_WBANK
+    sta a:ES_I_NW_JOB + JB_WTEX
+    stx a:ES_I_NW_JOB + JB_WBANK
     ; ---- does this set's tilemap fit the radius? ------------------------------
     ldy #0
     lda z:US_BUF
@@ -542,8 +542,8 @@ pump:
     beq :+
     sta z:US_MAPR0, x
     iny
-:   sty a:ES_I_COLO_JOB + JB_MAP
-    tya                         ; COLO_M_MAP = 1
+:   sty a:ES_I_NW_JOB + JB_MAP
+    tya                         ; NW_M_MAP = 1
     bne :+
     lda z:US_FRAME              ; both its sets are drawn once at the start...
     cmp #16
@@ -552,15 +552,15 @@ pump:
     lda z:US_DOCK               ; ...then it turns only when the wheel has it
 @pin:
     .a16
-    asl a                       ; COLO_M_PIN = 2
+    asl a                       ; NW_M_PIN = 2
 :   sta z:US_JMAP
-    and #COLO_M_PIN
-    sta a:ES_I_COLO_JOB + JB_PON
+    and #NW_M_PIN
+    sta a:ES_I_NW_JOB + JB_PON
     lda #0
     cpx #0
     beq :+
-    lda #COLO_SET
-:   sta a:ES_I_COLO_JOB + JB_MBASE
+    lda #NW_SET
+:   sta a:ES_I_NW_JOB + JB_MBASE
     ; ---- the angles: the pinion turns 4 times as fast, the other way ----------
     lda z:US_ANG
     xba
@@ -573,28 +573,28 @@ pump:
     asl a
     rol z:US_TMP
     lda z:US_TMP
-    and #COLO_TURN_MASK
-    sta a:ES_I_COLO_JOB + JB_WANG
+    and #NW_TURN_MASK
+    sta a:ES_I_NW_JOB + JB_WANG
     lda z:US_JMAP
-    cmp #COLO_M_PIN
+    cmp #NW_M_PIN
     bne :+                      ; not drawn: leave the angle it was drawn at
     jsr pin_angle
     clc
     adc z:US_PINO
-    and #COLO_TURN_MASK
-    sta a:ES_I_COLO_JOB + JB_PANG
+    and #NW_TURN_MASK
+    sta a:ES_I_NW_JOB + JB_PANG
 :
-.ifdef COLO_BENCH
+.ifdef NW_BENCH
     ; docked, at speed, the pinion too: the most work a picture can be
-    lda #COLO_BENCH
-    sta a:ES_I_COLO_JOB + JB_PON
-    stz a:ES_I_COLO_JOB + JB_COUNT
+    lda #NW_BENCH
+    sta a:ES_I_NW_JOB + JB_PON
+    stz a:ES_I_NW_JOB + JB_COUNT
 .endif
-    lda #colo_job_draw
+    lda #nw_job_draw
     jsr sa1_call
     bcs @rts
     inc z:US_BUSY
-    jsr colo_ask
+    jsr nw_ask
 @rts:
     .a16
     rts
@@ -658,7 +658,7 @@ throw:
     pla
     clc
     adc #2
-    cmp #(COLO_SPARKS * 2)
+    cmp #(NW_SPARKS * 2)
     bcc :+
     lda #0
 :   sta z:US_SPK
@@ -697,12 +697,12 @@ sparks:
     bcs @fly
 @one:
     .a16
-    lda #(COLO_MESH_X << 8)
-    ldx #(COLO_MESH_Y << 8)
+    lda #(NW_MESH_X << 8)
+    ldx #(NW_MESH_Y << 8)
     jsr throw
 @fly:
     .a16
-    ldx #((COLO_SPARKS - 1) * 2)
+    ldx #((NW_SPARKS - 1) * 2)
 @each:
     .a16
     lda f:US_SL_LONG, x
@@ -741,9 +741,9 @@ sparks:
     cmp #206
     bcs @gone
     clc
-    adc #(COLO_Y0 - 4)
+    adc #(NW_Y0 - 4)
     sec
-    sbc z:ES_COLO_SHAKE
+    sbc z:ES_NW_SHAKE
     xba
     sta z:US_TMP
     lda f:US_SX_LONG, x
@@ -778,9 +778,9 @@ sparks:
     asl a
     tax
     lda z:US_TMP
-    sta f:ES_COLO_OAM_LONG + COLO_O_SPARK * 4, x
+    sta f:ES_NW_OAM_LONG + NW_O_SPARK * 4, x
     lda z:US_TMP2
-    sta f:ES_COLO_OAM_LONG + COLO_O_SPARK * 4 + 2, x
+    sta f:ES_NW_OAM_LONG + NW_O_SPARK * 4 + 2, x
     plx
     bra @next
 @gone:
@@ -794,7 +794,7 @@ sparks:
     asl a
     tax
     lda #$F000
-    sta f:ES_COLO_OAM_LONG + COLO_O_SPARK * 4, x
+    sta f:ES_NW_OAM_LONG + NW_O_SPARK * 4, x
     plx
 @next:
     .a16
@@ -805,8 +805,8 @@ sparks:
 :   rts
 ; the sprite by time left / 8: OBJ names 260-267, palette 0, front
 spark_look:
-    .word COLO_LOOK_SPARK + 3, COLO_LOOK_SPARK + 2, COLO_LOOK_SPARK + 1, COLO_LOOK_SPARK + 1
-    .word COLO_LOOK_SPARK, COLO_LOOK_SPARK + 6, COLO_LOOK_SPARK + 4, COLO_LOOK_SPARK + 4
+    .word NW_LOOK_SPARK + 3, NW_LOOK_SPARK + 2, NW_LOOK_SPARK + 1, NW_LOOK_SPARK + 1
+    .word NW_LOOK_SPARK, NW_LOOK_SPARK + 6, NW_LOOK_SPARK + 4, NW_LOOK_SPARK + 4
 
 ; --- puff: steam at X = x, Y = y (8.8) --------------------------------------------
 puff:
@@ -834,7 +834,7 @@ puff:
     txa
     clc
     adc #2
-    and #(COLO_PUFFS * 2 - 1)
+    and #(NW_PUFFS * 2 - 1)
     sta z:US_STM
     rts
 
@@ -845,7 +845,7 @@ steam:
     lda z:US_FRAME
     and #63
     bne @rise
-    lda z:ES_COLO_PALK
+    lda z:ES_NW_PALK
     cmp #8
     bcc @rise
     lda z:US_FRAME
@@ -861,7 +861,7 @@ steam:
     jsr puff
 @rise:
     .a16
-    ldx #((COLO_PUFFS - 1) * 2)
+    ldx #((NW_PUFFS - 1) * 2)
 @each:
     .a16
     lda f:US_PL_LONG, x
@@ -884,7 +884,7 @@ steam:
     sta z:US_TMP
     lda f:US_PY_LONG, x
     clc
-    adc #(COLO_Y0 << 8)
+    adc #(NW_Y0 << 8)
     and #$FF00
     ora z:US_TMP
     sta z:US_TMP
@@ -893,16 +893,16 @@ steam:
     lsr a
     lsr a
     and #%1100                  ; x 4 names
-    ora #COLO_LOOK_STEAM          ; palette 1, front
+    ora #NW_LOOK_STEAM          ; palette 1, front
     phx
     pha
     txa
     asl a
     tax
     lda z:US_TMP
-    sta f:ES_COLO_OAM_LONG + COLO_O_STEAM * 4, x
+    sta f:ES_NW_OAM_LONG + NW_O_STEAM * 4, x
     pla
-    sta f:ES_COLO_OAM_LONG + COLO_O_STEAM * 4 + 2, x
+    sta f:ES_NW_OAM_LONG + NW_O_STEAM * 4 + 2, x
     plx
     bra @next
 @wide:
@@ -918,7 +918,7 @@ steam:
     asl a
     tax
     lda #$F000
-    sta f:ES_COLO_OAM_LONG + COLO_O_STEAM * 4, x
+    sta f:ES_NW_OAM_LONG + NW_O_STEAM * 4, x
     plx
 @next:
     .a16
@@ -938,46 +938,46 @@ fixed_sprites:
     clc
     adc #28
     sta z:US_CRANK
-:   lda z:ES_COLO_SHAKE
+:   lda z:ES_NW_SHAKE
     and #$00FF
     xba
     sta z:US_TMP                ; the throw, in OAM's y byte
-    lda #(((COLO_FEET + COLO_Y0) << 8) | 44)
+    lda #(((NW_FEET + NW_Y0) << 8) | 44)
     sec
     sbc z:US_TMP
-    sta f:ES_COLO_OAM_LONG + COLO_O_MAN * 4
+    sta f:ES_NW_OAM_LONG + NW_O_MAN * 4
     lda z:US_CRANK
     xba
     and #3
     asl a
     asl a
-    ora #COLO_LOOK_MAN          ; palette 2
-    sta f:ES_COLO_OAM_LONG + COLO_O_MAN * 4 + 2
-    lda #(((COLO_FEET + COLO_Y0) << 8) | 146)
+    ora #NW_LOOK_MAN          ; palette 2
+    sta f:ES_NW_OAM_LONG + NW_O_MAN * 4 + 2
+    lda #(((NW_FEET + NW_Y0) << 8) | 146)
     sec
     sbc z:US_TMP
-    sta f:ES_COLO_OAM_LONG + COLO_O_BIKE * 4
-    lda #COLO_LOOK_BIKE                ; name 256
-    sta f:ES_COLO_OAM_LONG + COLO_O_BIKE * 4 + 2
+    sta f:ES_NW_OAM_LONG + NW_O_BIKE * 4
+    lda #NW_LOOK_BIKE                ; name 256
+    sta f:ES_NW_OAM_LONG + NW_O_BIKE * 4 + 2
     .repeat 4, N
-    lda #(((COLO_PIN_Y + COLO_Y0 + (N / 2) * 32) << 8) | (COLO_PIN_X + (N & 1) * 32))
+    lda #(((NW_PIN_Y + NW_Y0 + (N / 2) * 32) << 8) | (NW_PIN_X + (N & 1) * 32))
     sec
     sbc z:US_TMP
-    sta f:ES_COLO_OAM_LONG + (COLO_O_PIN + N) * 4
-    lda z:ES_COLO_PINSET
+    sta f:ES_NW_OAM_LONG + (NW_O_PIN + N) * 4
+    lda z:ES_NW_PINSET
     clc
-    adc #(COLO_LOOK_PIN + N * 4)      ; palette 4
-    sta f:ES_COLO_OAM_LONG + (COLO_O_PIN + N) * 4 + 2
+    adc #(NW_LOOK_PIN + N * 4)      ; palette 4
+    sta f:ES_NW_OAM_LONG + (NW_O_PIN + N) * 4 + 2
     .endrepeat
     ; ---- the large ones' size bits: entries 32-47 --------------------------------
     lda #$AAAA
-    sta f:ES_COLO_OAM_LONG + COLO_OAM_HI + 8
+    sta f:ES_NW_OAM_LONG + NW_OAM_HI + 8
     lda #$AAAA
-    sta f:ES_COLO_OAM_LONG + COLO_OAM_HI + 10
+    sta f:ES_NW_OAM_LONG + NW_OAM_HI + 10
     rts
 ; --- words: the ending's plain account of the round ---------------------------------
 ; Letters are sprites, set once when the words change. Select, held during the
-; ending, puts the figures there instead (docs/colossus.md §8).
+; ending, puts the figures there instead (docs/nightwheel.md §8).
 words:
     .a16
     .i16
@@ -985,7 +985,7 @@ words:
     beq @alive
     sec
     lda z:US_FRAME
-    sbc z:ES_COLO_ASKF
+    sbc z:ES_NW_ASKF
     cmp #180                    ; three seconds without a picture
     bcc @alive
     lda #3
@@ -1014,18 +1014,18 @@ words:
     rts
 :   sta z:US_TOLD
     ; ---- off with the old ------------------------------------------------------
-    ldx #((COLO_TEXT_MAX - 1) * 4)
+    ldx #((NW_TEXT_MAX - 1) * 4)
 :   lda #$F000
-    sta f:ES_COLO_OAM_LONG + COLO_O_TEXT * 4, x
+    sta f:ES_NW_OAM_LONG + NW_O_TEXT * 4, x
     dex
     dex
     dex
     dex
     bpl :-
     ; ---- the numbers -----------------------------------------------------------
-    lda f:ES_COLO_DIAG_LONG + COLO_D_SLOW
+    lda f:ES_NW_DIAG_LONG + NW_D_SLOW
     sta f:US_NUM_LONG + 0
-    lda f:ES_COLO_DIAG_LONG + COLO_D_PICS
+    lda f:ES_NW_DIAG_LONG + NW_D_PICS
     sta f:US_NUM_LONG + 2
     lda z:US_TOLD
     asl a
@@ -1046,7 +1046,7 @@ words:
     bne :+
     jsr figures
 :   plx
-    ldy #(COLO_O_TEXT * 4)
+    ldy #(NW_O_TEXT * 4)
 @line:
     .a16
     lda f:0, x                  ; the line's height, 0 = no more
@@ -1063,17 +1063,17 @@ words:
     .word 0, page_smooth, page_figures, page_stopped
 figures:                        ; most lines a picture took, half pictures sent again,
     .a16                        ; the longest first-tile wait, the windows' last lines
-    lda f:ES_COLO_DIAG_LONG + COLO_D_USED
+    lda f:ES_NW_DIAG_LONG + NW_D_USED
     sta f:US_NUM_LONG + 0
-    lda f:ES_COLO_DIAG_LONG + COLO_D_AGAIN
+    lda f:ES_NW_DIAG_LONG + NW_D_AGAIN
     sta f:US_NUM_LONG + 2
     lda a:ES_SA1_DIAG + 6
     clc
     adc a:ES_SA1_DIAG + 8
     sta f:US_NUM_LONG + 4
-    lda f:ES_COLO_DIAG_LONG + COLO_D_W2
+    lda f:ES_NW_DIAG_LONG + NW_D_W2
     sta f:US_NUM_LONG + 6
-    lda f:ES_COLO_DIAG_LONG + COLO_D_W3
+    lda f:ES_NW_DIAG_LONG + NW_D_W3
     sta f:US_NUM_LONG + 8
     rts
 ; # = the next number; a line starts with its height on the picture
@@ -1140,7 +1140,7 @@ set_line:
     sta z:US_RNG
     lda z:US_TMP
     clc
-    adc #COLO_Y0
+    adc #NW_Y0
     xba
     ora z:US_RNG
     sta z:US_RNG                ; the first sprite's place (borrowed word; the
@@ -1157,14 +1157,14 @@ set_line:
     sec
     sbc #32
     tax
-    lda f:colo_glyph_bin, x
+    lda f:nw_glyph_bin, x
     and #$00FF
     beq @blank
-    ora #COLO_LOOK_TEXT
+    ora #NW_LOOK_TEXT
     tyx
-    sta f:ES_COLO_OAM_LONG + 2, x
+    sta f:ES_NW_OAM_LONG + 2, x
     lda z:US_RNG
-    sta f:ES_COLO_OAM_LONG, x
+    sta f:ES_NW_OAM_LONG, x
     iny
     iny
     iny
