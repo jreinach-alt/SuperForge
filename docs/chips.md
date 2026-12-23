@@ -16,7 +16,7 @@ ROM does not change.
 |---|---|---|---|
 | **SuperFX** (GSU-2) | a second processor that plots pixels into cart RAM | you want solid 3D shapes | [`gsu.md`](gsu.md) |
 | **SA-1** | a second, faster 65816, cart RAM, and a bitmap-to-tile converter | your update code does not fit the frame, or you draw into a bitmap | [`sa1.md`](sa1.md), [`sa1_boost.md`](sa1_boost.md) |
-| **MSU-1** | CD-quality music and a 4 GB data file, streamed from the SD card | you want recorded music or full-motion video | [`104`](104_msu1.md), [`105`](105_msu1_fmv2.md) |
+| **MSU-1** | CD-quality music and a 4 GB data file, streamed from the SD card | you want recorded music or full-motion video | [`104`](104_msu1.md), [`105`](105_msu1_fmv2.md), [`106`](106_last_light.md) |
 
 SuperFX and SA-1 are two different boards, and a ROM is one board: composing
 both is refused at build time. MSU-1 exists on flash carts and in emulators;
@@ -33,6 +33,7 @@ no cartridge from the console's own time carried it.
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
 | `msu1_fmv_demo` | a 40 s film, 224x144 in 256 colours at 30 fps, in sync with its music | `make msu1_fmv_demo msu1-fmv-content` |
+| `last_light` | LAST LIGHT, a 70 s racing film, looping ([`106`](106_last_light.md)) | `make last_light last-light-content` |
 
 These are technology demos. They prove the engine drives the chip; they are
 not finished games. The `-content` targets record the music and video from this

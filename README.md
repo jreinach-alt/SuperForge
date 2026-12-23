@@ -298,13 +298,13 @@ does not opt in is an ordinary cart.
 |---|---|---|
 | **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
 | **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
-| **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |
+| **MSU-1** | `msu1_demo`, `msu1_fmv_demo`, `last_light` | CD-quality music, a 40 s film in 256 colours at 30 fps, in sync with its soundtrack, and LAST LIGHT, a 70 s racing film made for it |
 
 These are technology demos, not finished games, and their speeds were measured
 in the emulator.
 
-**On real hardware:** all six of these demos have run on a 1992 NTSC SNES
-with an FXPak Pro flash cart. SuperFX and MSU-1 each ran on firmware 1.11.2 and
+**On real hardware:** every demo here but `last_light`, which is newer, has
+run on a 1992 NTSC SNES with an FXPak Pro flash cart. SuperFX and MSU-1 each ran on firmware 1.11.2 and
 on sd2snes+ 3.0.1; the firmware for the SA-1 runs was not recorded. That is one
 console and one cart, and some of the builds were earlier than today's.
 [`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to
