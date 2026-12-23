@@ -108,7 +108,9 @@ others did and it started in time; otherwise the same half is sent again, into
 tiles nobody sees. A picture the SA-1 has not finished is not sent at all. So a
 slow chip or a late interrupt costs frames, not picture. `nightwheel_strain.sfc`
 is a build with a chip up to twice too slow, late bands and missing VBlanks; the
-test holds every frame of it to one whole picture.
+test holds every frame of it to one whole picture. One flaw is known and allowed there: a top
+band that comes late while the climb waits for a tower row holds the camera back
+with the sprites already moved, so the pinion stands a line off the tower for one frame.
 
 ## 4. Numbers
 
@@ -116,7 +118,7 @@ Measured in Mesen2 (NTSC), in emulated time, with the S-CPU delivering and
 playing the show as it always does.
 
 **The show.** The docked wheel with its pinion is the most work a picture can be:
-a picture takes 363 of the 524 scanlines it may, from asking to having it: 31 % spare
+a picture takes 365 of the 524 scanlines it may, from asking to having it: 30 % spare
 (it was 7 % in stage 1). Over a whole round, 5,222 frames, no picture came late. The
 VBlank window ends on line 259 of 261 at the latest, the top band's on line 11 of 12.
 
@@ -151,7 +153,13 @@ work; the two 12-line bands add about 3 KB. So:
 The 60 and 20 fps rows of this second table are worked out from the measured
 rates; the 60 fps drawing times above are measured, a 60 fps show was not built.
 
-**Is the picture right?** @@CMP@@
+**Is the picture right?** Every second frame of a whole filmed round and the start of
+the next (2,700 screenshots) was compared pixel by pixel with an independent
+floating-point drawing of the tower, the turned parts and the light: 115 million
+pixels, 17 million of them the live part's. The 29 frames of the two fades to and from
+black do not match, because the drawing has no fade in it; in the other 2,671 no pixel
+is wrong. Not compared: the chain, and a margin around every small sprite and letter.
+About 81 % of the live pixels have the exact texel's colour.
 "Right" allows the texel beside the exact one, because the ROM rounds a pixel's
 place twice.
 
@@ -199,7 +207,7 @@ lift, steam, a bicycle bell. To export again, build the driver's compiler as
 `assets/audio/README.md` says and point it at `nightwheel.terrificaudio`.
 
 On a PAL console the show takes a sixth step in every five frames, so it keeps its
-time and stays with the music.
+time and stays with the music. That is tested up to the start of the climb.
 
 ## 8. The figures behind Select
 

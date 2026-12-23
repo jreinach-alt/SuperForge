@@ -37,6 +37,7 @@ def main():
         return int.from_bytes(bytes(buf)[0:8], "little") / hz
     m.advance(1)
     start, turns = clock(), []
+    m.advance(20)                   # the ROM sets its variables up in the first of these
     for _ in range(2400):
         m.advance(1)
         r = C.record(m, sym, T)
