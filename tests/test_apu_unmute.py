@@ -9,8 +9,8 @@ the DSP registers.
     echo writes off, all four volumes 0, while the film plays, after it has
     started again, and (last_light) on its checks page;
   * the sound CPU is back in its boot loader, ready for another program;
-  * CONTROL: the same ROM with the call taken out reads MUTED, so the
-    assertion can fail;
+  * CONTROL: the same ROM with the call taken out fails that check, on every
+    power-on tried;
   * a sound CPU that never answers, at each kind of wait, does not hang the
     film;
   * the build refuses MSU-1 sound with nobody to unmute the console, and
@@ -42,6 +42,10 @@ MUTE = 0x40
 OPEN = 0xA0                              # voices in reset, echo writes off
 VOLUMES = (0x0C, 0x1C, 0x2C, 0x3C)       # MVOL L/R, EVOL L/R (fullsnes)
 FLG = 0x6C
+# The emulator starts the DSP with RANDOM registers, not the console's FLG =
+# $E0, so "bit 6 is clear" can pass by luck on a ROM that writes nothing.
+# Every check is on the exact five values, over several power-ons.
+SEEDS = (0x5F0426, 1, 0xBEEF, 0x123456)
 
 
 def _sym(sub, name):
@@ -86,6 +90,11 @@ def _open(m, when):
     assert (flg, vol) == (OPEN, [0, 0, 0, 0]), f"{when}: FLG ${flg:02X}, volumes {vol}"
 
 
+@pytest.mark.parametrize("seed", SEEDS)
+def test_every_power_on_ends_with_the_same_five_values(films, seed):
+    _open(Machine(str(films["last_light"]), seed=seed).advance(30), f"seed {seed:#x}")
+
+
 @pytest.mark.parametrize("game", list(GAMES))
 def test_the_console_is_off_mute_whenever_the_film_plays(films, game):
     m = Machine(str(films[game]))
@@ -124,7 +133,7 @@ def _call_site(rom):
     return at[0], rom.index(jsr)
 
 
-def _planted(films, tmp_path, name, edit):
+def _planted(films, tmp_path, name, edit, seed=SEEDS[0]):
     src = films["last_light"]
     rom = bytearray(src.read_bytes())
     edit(rom)
@@ -133,16 +142,18 @@ def _planted(films, tmp_path, name, edit):
     for ext in (".msu", "-1.pcm"):
         shutil.copy(str(src)[:-4] + ext, d)
     (d / "last_light.sfc").write_bytes(rom)
-    return Machine(str(d / "last_light.sfc"))
+    return Machine(str(d / "last_light.sfc"), seed=seed)
 
 
-def test_control_without_the_call_the_console_stays_muted(films, tmp_path):
+@pytest.mark.parametrize("seed", SEEDS)
+def test_control_without_the_call_the_check_fails(films, tmp_path, seed):
     def nop(rom):
         i = _call_site(bytes(rom))[1]
         rom[i:i + 3] = b"\xEA\xEA\xEA"
-    m = _planted(films, tmp_path, "nocall", nop)
+    m = _planted(films, tmp_path, "nocall", nop, seed)
     m.run_until(lambda q: _shown(q, "last_light") == 3, 60)
-    assert _dsp(m)[0] & MUTE, "the control must read muted"
+    with pytest.raises(AssertionError):
+        _open(m, "the control")
 
 
 @pytest.mark.parametrize("wait", ["ready", "echo"])
@@ -157,7 +168,8 @@ def test_a_silent_sound_cpu_does_not_hang_the_film(films, tmp_path, wait):
         rom[k:k + len(old)] = new
     m = _planted(films, tmp_path, wait, deaf)
     m.run_until(lambda q: _shown(q, "last_light") == N - 1, 120)
-    assert _dsp(m)[0] & MUTE, "nothing was sent, so nothing may have changed"
+    with pytest.raises(AssertionError):
+        _open(m, "nothing was sent")     # the plant did stop the routine
 
 
 # -- the build ------------------------------------------------------------------
