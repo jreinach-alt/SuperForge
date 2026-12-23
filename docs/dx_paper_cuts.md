@@ -2956,3 +2956,13 @@ channel 5").
   its toml builds in its own game and stops every game on a plain cart, because each
   rail lints every feature. Only building another rail shows it: build one after
   adding a feature for a board.
+- **surprise, HIGH:** the show passed every test and broke on the console. The emulator
+  reads a character conversion's source as a plain BW-RAM offset; the cartridge's core
+  wants bank `$40` and otherwise keeps 13 bits. Every picture test ran on the one
+  emulator that forgives it, and `docs/sa1.md` said the conversion had run on a console
+  although its self-check's reading had not been written down. What would have caught
+  it: simulating the cart's core with the ROM, or a
+  first console build whose data did not fit in 8 KiB and that read its tiles back.
+- **surprise, MEDIUM:** reading the core's source gave a wrong rule (that it follows the
+  SA-1's window), which explained the video nearly as well. An unbracketed macro argument
+  makes the real rule simpler. Only running the source showed it.

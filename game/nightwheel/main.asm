@@ -281,6 +281,13 @@ MAIN:
     jsr input_init
     jsr fade_init
     jsr region_init
+.ifdef NW_DIAG
+    jsr sa1_boot
+    lda #nw_job_boot
+    jsr sa1_call
+    jsr sa1_wait
+    jmp show::diag              ; the console check takes the machine over
+.endif
     ; ---- the audio chip, while interrupts are off (tad-audio.inc) ------------
     sep #$20
     .a8

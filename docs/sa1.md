@@ -156,6 +156,15 @@ it (64 rows = 128 tiles), in VBlank:
    of another (two 257-tile CHR claims).
 3. `sa1_cc1_close` — CDMA bit 7 ends it, SIC acknowledges.
 
+**Name bank `$40` in the source address.** `sa1_cc1_open` still writes the third byte
+(`$2234`) as 0, and the emulator accepts that. The FXPak core (sd2snes+ 3.0.1) then keeps
+only the low 13 bits: it reads the first 8 KiB of BW-RAM. A bitmap that lies past them
+comes out as another one. NIGHTWHEEL broke on a console this way
+([`nightwheel.md`](nightwheel.md) §10). `sa1_demo`'s second bitmap starts at `$2000`, so
+there it should show the first one instead; the image turns slowly, which hides it, and
+its self-check would say MISMATCH, but nobody recorded that. The change to `$40` waits
+for the console check.
+
 The SA-1 arms the unit once (`sa1x_cc1_arm`, DCNT = `$B0`). Each half is its
 own open/close pair rather than one continuous 8 KiB pass: each conversion
 starts at an SDA the hardware is documented to accept (aligned to a bitmap

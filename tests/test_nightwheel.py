@@ -192,6 +192,27 @@ def test_every_control(tmp_path):
     m.close()
 
 
+@pytest.mark.parametrize("rom,wrong", [
+    ("nightwheel_diag", [0, 0, 0, 0, 0, 0]),
+    # way 4 is sent from one tile back after its 7th, in each of its five pieces
+    ("nightwheel_diag_slip", [0, 0, 0, 8 * (416 - 5 * 7), 0, 0]),
+    # the console's board: 13 bits of a bank-0 address, so tiles 256-415 are others
+    ("nightwheel_diag_core", [8 * 160] * 3 + [0, 0, 0])])
+def test_the_console_check_counts_what_is_wrong(rom, wrong):
+    """the results page as the screen's own map spells it: nothing wrong, a tile
+    slipped on purpose, and the fault the console showed"""
+    path = SUPERFORGE / "build" / f"{rom}.sfc"
+    assert path.exists(), f"{path} is not built — run `make nightwheel_diag` first"
+    glyph = {b: chr(32 + i) for i, b in enumerate((SUPERFORGE / "build/assets/nw_glyph.bin").read_bytes()) if b}
+    m = M.Machine(str(path))
+    m.advance(780)
+    page = m.read_region(T.SnesVideoRam)[0x7000:0x7800]
+    m.close()
+    lines = ["".join(glyph.get(page[r * 64 + c * 2], " ") for c in range(32)) for r in range(32)]
+    got = [lines[10 + 2 * k][20:25].strip() for k in range(6)]
+    assert got == [str(n) if n else "CLEAN" for n in wrong], "\n".join(lines)
+
+
 def test_pal_keeps_the_shows_time():
     """50 frames a second, the same show: to the start of the climb in the same real
     time, the wheel at the same speed, and still no picture late"""

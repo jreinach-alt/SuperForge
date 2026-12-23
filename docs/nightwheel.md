@@ -1,9 +1,10 @@
 # Nightwheel — one enormous machine, turning live
 
-> Status: STAGE 2 (`game/nightwheel`, `make nightwheel`, `tests/test_nightwheel.py`).
-> Built on the SA-1 board ([`sa1.md`](sa1.md)). An earlier build, without the
-> climb, the moon and the sound, was prepared for a first console run; no result
-> is recorded here yet (§6).
+> Status: STAGE 2, and **broken on the console** (`game/nightwheel`, `make nightwheel`,
+> `tests/test_nightwheel.py`). It ran on an FXPak Pro: the music plays; the tower, the
+> keeper and the chain are right; the pinion, the wheel's lower rows and the moon are
+> not. The cause and the check that will confirm it are in §10. Built on the SA-1 board
+> ([`sa1.md`](sa1.md)).
 
 A great wheel comes forward out of the dark until it fills the screen, docks on
 its bearing, takes up a pinion and runs. A chain runs up the tower; the view
@@ -102,7 +103,7 @@ display frames, in three forced-blank windows a frame:
 | VBlank | five rows | five rows |
 | top band, IRQ at line 0 | the pinion's first row, or half the tilemap while the part changes size | the flip; a tower row, or a palette step, or a picture of the keeper |
 
-**Late, never wrong.** Each window says whether it carried its share whole (the
+**Late, never wrong** (in the emulator; §10). Each window says whether it carried its share whole (the
 DMA's byte counter at zero, VBlank not over). The top band moves on only if both
 others did and it started in time; otherwise the same half is sent again, into
 tiles nobody sees. A picture the SA-1 has not finished is not sent at all. So a
@@ -179,6 +180,7 @@ the red spoke from telling the truth); a shadowed side for the moon.
 
 ## 6. What has not run on a console
 
+- (this list was written before the console run of §10)
 - character conversion inside the forced-blank bands, and three conversions a
   frame (`sa1_demo` ran one, in VBlank)
 - a conversion 32 tiles wide (`sa1_demo`: 16)
@@ -224,4 +226,40 @@ If the SA-1 gives no picture for three seconds, the screen says so in words.
 
 ## 9. Not done
 
-A third live part (a connecting rod or governor); a console run of this build.
+A third live part (a connecting rod or governor).
+
+## 10. What the console showed, and why
+
+**The fault.** A conversion's source address has three bytes. `sa1_cc1_open` writes the
+third as 0. The emulator takes the address as an offset into BW-RAM either way. The
+cartridge's core (sd2snes+ 3.0.1, `sa1.v`) uses it whole only if it names bank `$40`;
+for bank 0 it keeps 13 bits, so **every conversion reads the first 8 KiB of BW-RAM**.
+A picture is 13 KB and there are two, so what was sent was:
+
+| asked for | sent | seen |
+|---|---|---|
+| picture 0, tiles 0-255 | the right ones | whole pictures |
+| picture 1, tiles 0-255 | picture 0's, by then the next picture | whole, unless the size changed enough to renumber the tiles: then rows shift to the right and wrap. Every other picture at most |
+| tiles 256 up | tiles 0 up | the big wheel's lower rows wrong in every picture |
+| the pinion (352 up) | the wheel's tiles 96 up | wrong always |
+
+**How it was established.** The core's own source, simulated with this ROM running on it
+(Icarus, `main.v` + `sa1.v`): bank 0 reads 3072 where 11264 was asked for; bank `$40`
+gives every tile right. `build/nightwheel_core.sfc` plays the same rule in the emulator:
+it breaks on the same 15 pictures as the owner's 3-second clip, and the lower rows go
+wrong at the same picture.
+
+**What it is not.** The conversion keeps up. In the simulation a tile takes 640 clocks
+with the SA-1 idle and at most 841 with it drawing, of the 1,024 there are, and no
+request is lost. Not in the simulation: the cart's own processor using the same memory.
+
+**The cure.** Write `$40`. It costs nothing. It waits for the check below.
+
+**A cost the emulator does not show.** The core stops the SA-1 while a conversion is
+open. That is about 78 of a picture's 524 lines, so the 30 % spare of §4 is nearer 15 %
+there (worked out, not measured).
+
+**The check.** `make nightwheel_diag` builds `nightwheel_diag.sfc`
+(`game/nightwheel/diag.asm`): 416 known tiles sent in six ways, 8 times each, read back
+from VRAM and counted. Two controls show that it can fail: one loses a tile's place on
+purpose, one plays the board's rule.

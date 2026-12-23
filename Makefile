@@ -706,7 +706,7 @@ sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
 # three windows a frame. The art is vendor/art/nightwheel (converted renders).
 CO      := game/nightwheel
 CO_MAP  := $(BUILD)/nightwheel
-CO_ASM  := $(CO)/main.asm $(wildcard $(CO)/scenes/*.asm) \
+CO_ASM  := $(CO)/main.asm $(CO)/diag.asm $(wildcard $(CO)/scenes/*.asm) \
            $(wildcard engine/features/*/*.asm)
 CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 		-I engine/features/scene_mgr -I engine/features/input \
@@ -760,7 +760,22 @@ $(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
 	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel_strain.o $(CO_TAD)
 	$(PY) tools/fix_checksum.py $@
 
-nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc
+# The console check of the tile delivery (scenes/diag.asm), and its own two controls:
+# one loses a tile's place on purpose, one plays the console's board
+CO_DIAG := $(BUILD)/nightwheel_diag.sfc $(BUILD)/nightwheel_diag_slip.sfc $(BUILD)/nightwheel_diag_core.sfc \
+           $(BUILD)/nightwheel_core.sfc
+$(BUILD)/nightwheel_diag.sfc:      CO_D := -D NW_DIAG
+$(BUILD)/nightwheel_diag_slip.sfc: CO_D := -D NW_DIAG -D NW_DIAG_SLIP
+$(BUILD)/nightwheel_diag_core.sfc: CO_D := -D NW_DIAG -D NW_CORE
+$(BUILD)/nightwheel_core.sfc:      CO_D := -D NW_CORE
+$(CO_DIAG): $(BUILD)/nightwheel.sfc
+	$(CA65) $(CO_D) $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(@:.sfc=.o) $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(@:.sfc=.o) $(CO_TAD)
+	$(PY) tools/fix_checksum.py $@
+nightwheel_diag: $(CO_DIAG)
+
+nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc $(CO_DIAG)
 
 # ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
 # ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:

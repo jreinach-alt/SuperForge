@@ -2450,4 +2450,7 @@ set_line:
     rts
 @tens:
     .word 1000, 100, 10, 1
+.ifdef NW_DIAG
+.include "diag.asm"             ; the console check: another ROM from the same source
+.endif
 .endscope
