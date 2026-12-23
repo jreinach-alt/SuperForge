@@ -784,8 +784,8 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `msu1_fmv2` | **feature** | unused | `vram`&times;5, `cgram`, `dp`&times;9, `wram`&times;2, `hdma`&times;3, `reg`&times;2, `dma` | `msu1`, `blank_bands`, `irq` |
 | `mtap` | **feature** | unused | `dp`&times;9, `reg` | `input`, `input2` |
 | `nw_kern` | **game_logic** | unused | `iram`&times;5, `bwram`&times;2 | `sa1`, `nw_rom` |
-| `nw_rom` | **blob** | unused | `rom`&times;33 | &mdash; |
-| `nw_scr` | **game_logic** | unused | `vram`&times;6, `cgram`, `oam`, `dp`&times;16, `wram`&times;3, `hdma`&times;5, `dma_init`, `reg`&times;2, `dma` | `nw_kern`, `blank_bands`, `irq` |
+| `nw_rom` | **blob** | unused | `rom`&times;45 | &mdash; |
+| `nw_scr` | **game_logic** | unused | `vram`&times;5, `cgram`, `oam`, `dp`&times;30, `wram`&times;4, `hdma`&times;5, `dma_init`, `reg`&times;2, `dma` | `nw_kern`, `blank_bands`, `irq`, `region` |
 | `oam_sprites` | **feature** | global | `wram`, `hdma`, `dma` | &mdash; |
 | `patrol_bg` | **feature** | unused | `vram`&times;2, `cgram`, `dma_init`, `reg` | `patrol_rom` |
 | `patrol_obj` | **consumer** | unused | `vram`, `cgram`, `oam`&times;3, `dma_init`, `reg` | `oam_sprites`, `patrol_rom` |

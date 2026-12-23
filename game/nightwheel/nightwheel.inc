@@ -26,7 +26,7 @@ NW_MATH_HALL   = %10000001      ; subtract the light's table from BG1, the wheel
 NW_MATH_ROOF   = %10100000      ; ... from the backdrop, the sky
 ; ---- the moon ---------------------------------------------------------------------
 NW_MOON_X      = 128            ; its middle on the picture, and its last height
-NW_MOON_Y      = 84
+NW_MOON_Y      = 90
 NW_MOON_ROW    = 88             ; its middle's line in BG1's map: row 11
 NW_MOON_BANK   = $C0 + ES_R_NW_MLO0_BANK / 2
 NW_MOON_CEN2   = (192 << 8) + 64 ; the half-size sheet's centre, beside the pinion's
@@ -34,7 +34,6 @@ NW_HW_MOON     = 1980           ; the moon's tables behind the wheel's
 NW_LIGHT_MOON  = 1280
 NW_ZOOM_MOON   = 2048
 NW_PATH_MOON   = 4096
-NW_SKY         = 2560
 ; ---- the pinion: always life size -----------------------------------------------
 NW_PIN_SX     = 293           ; 8/7 texel a pixel (8.8): the console's pixels
 NW_PIN_SY     = 256           ;   are 8:7 wide, and round must look round
@@ -68,7 +67,7 @@ NW_O_CAGE   = 47                 ; the lift with nobody in it
 NW_O_TEXT  = 48
 NW_TEXT_MAX = 80
 NW_STARS     = 22
-NW_LOOK_STAR = (1 << 12) | (1 << 9) | (1 << 8) ; behind the moon and the roof
+NW_LOOK_STAR = (1 << 12) | (5 << 9) | (1 << 8) ; behind the moon and the roof
 NW_LOOK_TEXT = (3 << 12) | (3 << 9) | (1 << 8)
 NW_SPARKS  = 32
 NW_PUFFS   = 8

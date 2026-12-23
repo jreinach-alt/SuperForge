@@ -46,7 +46,7 @@ dma_source = true
 
 [[claims.rom]]
 name = "nw_cold"
-bytes = 5120              # 16 depths x a 160-B HDMA table, the light on the wheel; 16 nights, the sky's
+bytes = 2560              # 16 depths x a 160-B HDMA table: the light on the wheel
 
 [[claims.rom]]
 name = "nw_sin"
@@ -227,3 +227,7 @@ name = "nw_rows2"
 bytes = 32768
 window = 34
 dma_source = true
+
+[[claims.rom]]
+name = "nw_sky"
+bytes = 6528              # 16 nights x a 408-B HDMA table: the sky, line by line

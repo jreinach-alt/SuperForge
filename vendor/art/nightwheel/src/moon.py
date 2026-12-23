@@ -1,6 +1,6 @@
 import numpy as np, math
 from PIL import Image
-N=1024;R=320;rng=np.random.RandomState(12)
+N=1024;R=272;rng=np.random.RandomState(12)
 y,x=np.mgrid[0:N,0:N];X=(x-N/2)/R;Y=(y-N/2)/R;r2=X*X+Y*Y;ins=r2<1;Z=np.sqrt(np.clip(1-r2,0,1))
 def noise(s,o=5):
     t=np.zeros((N,N));amp=1
@@ -18,6 +18,6 @@ for i in range(170):
     if w>=.07: alb+=.18*np.exp(-np.clip(d-1,0,9)*1.1)*(d>=.9)*(rng.rand()>.4)
 gy,gx=np.gradient(h*R);k=1.15
 # straight light with a little of every side's rim: it turns with the part
-sh=1/np.sqrt(1+(k*gx)**2+(k*gy)**2);lit=(.5+.5*Z**.45)*(.35+.65*sh**1.5)+k*.16*(-gx*X-gy*Y)
+sh=1/np.sqrt(1+(k*gx)**2+(k*gy)**2);lit=(.74+.26*Z**.5)*(.42+.58*sh**1.5)*.90+k*.16*(-gx*X-gy*Y)
 v=clip(lit*alb,0,1.15)
 rgb=np.stack([v*250,v*244,v*224+10],-1).clip(0,255);out=np.dstack([rgb,ins*255]).astype(np.uint8);Image.fromarray(out).save("out/moon.png")

@@ -36,7 +36,7 @@ HALL = 464                      # the hall's first line in the tower
 ROOF_ROWS = 25                  # the roof's palette ends with its last row
 WHEEL = (16, HALL + 8, 192, 160)  # x, tower line, w, h
 PIN = (203 - 32, HALL + 54 - 32, 64, 64)
-MOON = (128, 84)                # its middle, at its last height
+MOON = (128, 90)                # its middle, at its last height
 LARGE = range(32, 48)           # the 32x32 sprites
 MT_IRAM = 27                    # Mesen2 MemoryType::Sa1InternalRam
 JOB = dict(buf=0, wang=2, wsx=4, wsy=6, wr=8, wtex=10, pang=14, pon=16)
@@ -91,6 +91,7 @@ class Reference:
             return np.stack([p & 31, p >> 5 & 31, p >> 10 & 31], -1).astype(int)
         self.pals = pals("hall"), pals("roof")
         self.cold = (b / "nw_cold.bin").read_bytes()
+        self.sky = (b / "nw_sky.bin").read_bytes()
         cells = np.frombuffer(G.light(), "<u2").reshape(20, 32)[:, 2:26] >> 10
         self.lit = np.kron(cells.astype(int), np.ones((8, 8), int))
         self.chain = np.zeros(self.solid.shape, bool)
@@ -114,10 +115,11 @@ class Reference:
 
     def taken(self, r):
         """per picture line, what the light's table takes"""
-        if r["place"]:
-            k = 16 + (r["moon"] >> 12)
-        else:
-            k = ((((r["z"] >> 8) >> 4) + r["palk"]) >> 1) ^ 15
+        if r["place"]:              # the sky's: 100 lines, a count, 100 lines
+            t = self.sky[(r["moon"] >> 12) * 408:][:408]
+            t = t[4:204] + t[205:405]
+            return np.array([[t[y * 2] & 31] * 2 + [t[y * 2 + 1] & 31] for y in range(200)])
+        k = ((((r["z"] >> 8) >> 4) + r["palk"]) >> 1) ^ 15
         t = self.cold[k * 160:k * 160 + 160]
         return np.array([x for e in range(50)
                          for x in [[t[4 + e * 3] & 31] * 2 + [t[5 + e * 3] & 31]] * 4])

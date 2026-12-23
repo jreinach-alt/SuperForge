@@ -23,7 +23,7 @@ DEPTH = 30.0                    # camera to the docked wheel, scene units
 FAR = 0.36                      # the wheel's scale at the bore's far stop
 ROWS = 83                       # the tower: 83 tile rows, the roof first
 HALL_ROW = 58                   # the hall's first; its picture is rows 58-82
-MOON_R = 80                     # the moon's radius, lines, when it hangs
+MOON_R = 68                     # the moon's radius, lines, when it hangs
 MOON_UP = 10                    # its tile rows above and below its middle
 WHEEL_SET = 352                 # tiles set aside for a wheel: 11 rows of 32
 LIGHTS = 3                      # BG palettes 0-2: the wheel lit, half lit, in shade
@@ -152,14 +152,14 @@ def half_widths():
 
 
 def moon_widths():
-    """as above for the moon, whose middle is on a tile edge: 20 bands x radii 0-80"""
+    """as above for the moon, whose middle is on a tile edge: 20 bands x radii 0-68"""
     out = bytearray()
     for r in range(MOON_R + 1):
         for band in range(-MOON_UP, MOON_UP):
             near = min(abs(band), abs(band + 1)) * 8
             out.append(0 if near >= r else
                        min(12, math.ceil(ASPECT * math.sqrt(r * r - near * near) / 8)))
-    return bytes(out)
+    return bytes(out).ljust(1620, b"\0")
 
 
 def hidden(b, pri):
@@ -205,23 +205,40 @@ def moon_zoom():
 
 def moon_path():
     """256 heights: lines below its last place. It clears the gantry early, then climbs slower"""
-    return words(round(104 * (1 - i / 255) ** 1.35) for i in range(256))
+    return words(round(98 * (1 - i / 255) ** 1.35) for i in range(256))
+
+
+NIGHT = (48, 88, 176)           # the sky at its brightest, before the table takes from it
+
+
+def night(k, y):
+    """what is taken from the sky on picture line y at night k of 15 (dark .. moonlit): (r and g, b)"""
+    up, dark = max(0.0, 1 - y / 176), 1 - k / 15
+    return min(31.0, up * 5 + dark * 9), min(31.0, up * 9 + dark * 11)
 
 
 def sky():
-    """16 nights x a 160-B COLDATA table: what is taken from the sky, line by line. The
-    moon's coming lightens it from below"""
-    out = bytearray()
+    """16 nights x a 408-B COLDATA table with an entry for every line. The console has 32
+    levels, far too few for so slow a slope: between two of them the lines alternate in a
+    pattern of four, so there is no edge to see"""
+    out, order = bytearray(), (0.125, 0.625, 0.375, 0.875)
     for k in range(16):
-        t = bytearray([12, 0x60, 0x80])
-        for e in range(50):
-            up = max(0.0, 1 - e / 44)
-            dark = (1 - k / 15)
-            a = min(31, round(up * 5 + dark * 9))
-            b = min(31, round(up * 9 + dark * 11))
-            t += bytes([4, 0x60 | a, 0x80 | b])
-        out += bytes(t + b"\0").ljust(160, b"\0")
+        lines = bytearray()
+        for y in range(200):
+            a, b = night(k, y)
+            lines += bytes([0x60 | int(a + order[y % 4]), 0x80 | int(b + order[(y + 1) % 4])])
+        t = bytes([12, 0x60, 0x80, 0x80 | 100]) + lines[:200] + bytes([0x80 | 100]) + lines[200:] + b"\0"
+        out += t.ljust(408, b"\0")
     return bytes(out)
+
+
+def star(i, k):
+    """a star's colour i of 16 at brightness step k: it drowns in the sky as that brightens"""
+    t = min(1.0, max(0.0, (k - 8) / 4))
+    a, b = night(min(15, max(0, (k - 8) * 2)), 90)
+    at = [max(0, NIGHT[c] - 8 * (a, a, b)[c]) for c in range(3)]
+    own = (150 + i * 6, 160 + i * 6, 185 + i * 4)
+    return tuple(own[c] * (1 - t) + at[c] * t for c in range(3))
 
 
 def zoom():
@@ -357,10 +374,11 @@ def main():
             pal[i] = c
         lamp = [is_lamp(c) and 48 <= i < 128 for i, c in enumerate(pal)]
         blobs[f"nw_{place}"] = b"".join(
-            words(rgb555(c) if i in own or (place == "roof" and i < 48) else rgb555(dim(c, k, lamp[i]))
+            words(rgb555(c) if i in own or (place == "roof" and i < 48) else rgb555(star(i - 208, k)) if place == "roof" and 208 <= i < 224 else rgb555(dim(c, k, lamp[i]))
                   for i, c in enumerate(pal)) for k in range(16))
     blobs["nw_chain"] = chain(links, palette(low, 128))
-    blobs["nw_cold"] = b"".join(shade(k) for k in range(16)) + sky()
+    blobs["nw_cold"] = b"".join(shade(k) for k in range(16))
+    blobs["nw_sky"] = sky()
     blobs["nw_sin"] = words(round(32767 * math.sin(2 * math.pi * i / 1024)) for i in range(1280))
     blobs["nw_hw"] = half_widths() + moon_widths()
     blobs["nw_light"] = light() + moon_light()
@@ -369,7 +387,7 @@ def main():
     need = sum(1 for k in range(20) for c in range(12 - cov[k], 12 + cov[k])
                if not hid[k * 2] <= c < hid[k * 2 + 1])
     assert need <= WHEEL_SET - 6, f"the docked wheel needs {need} tiles"
-    assert 2 * sum(moon_widths()[MOON_R * 20:]) <= WHEEL_SET - 6
+    assert 2 * sum(moon_widths()[MOON_R * 20:MOON_R * 20 + 20]) <= WHEEL_SET - 6
     blobs["nw_zoom"] = zoom() + moon_zoom() + moon_path()
     for n, d in blobs.items():
         (out / f"{n}.bin").write_bytes(d)

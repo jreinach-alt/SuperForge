@@ -18,6 +18,9 @@ BUILD FIRST: `make nightwheel` (AGENTS.md).
 """
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -168,6 +171,24 @@ def test_every_control(tmp_path):
     r = hold(200, "down")
     assert size(r) < 0.8, "and then sends the wheel into its bore"
     m.close()
+
+
+def test_pal_keeps_the_shows_time():
+    """50 frames a second, the same show: to the start of the climb in the same real
+    time, the wheel at the same speed, and still no picture late"""
+    got = {}
+    for region in ("ntsc", "pal"):
+        r = subprocess.run([sys.executable, str(SUPERFORGE / "tests/nightwheel_region_probe.py"), str(ROM)],
+                           capture_output=True, text=True, timeout=1800, env=dict(os.environ, SF_REGION=region))
+        line = next((x for x in r.stdout.splitlines() if x.startswith("NWREGION ")), None)
+        assert line, f"{region} probe failed:\n{r.stdout[-800:]}\n{r.stderr[-800:]}"
+        got[region] = json.loads(line[9:])
+    n, p = got["ntsc"], got["pal"]
+    assert n["cam"] != 464 and p["cam"] != 464
+    assert abs(p["leaves"] / n["leaves"] - 1) < 0.02, got
+    assert abs(p["turned"] / n["turned"] - 1) < 0.04, got
+    assert n["late"] == p["late"] == 0, got
+    assert p["vblank"] <= 311 and p["top"] <= 12, got
 
 
 def test_the_windows_end_in_time_and_nothing_timed_out(run):

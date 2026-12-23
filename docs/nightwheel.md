@@ -113,8 +113,14 @@ test holds every frame of it to one whole picture.
 ## 4. Numbers
 
 Measured in Mesen2 (NTSC), in emulated time, with the S-CPU delivering and
-playing the show as it always does. `NW_BENCH` builds the measuring ROM: the
-SA-1 draws without waiting and counts.
+playing the show as it always does.
+
+**The show.** The docked wheel with its pinion is the most work a picture can be:
+@@USED@@
+
+The two tables below are stage 1's, from a build that drew without waiting
+(`NW_BENCH`), before the neighbour sheets, with nothing skipped behind the post and
+the pinion's whole box drawn. They are the plain cost of a live part.
 
 **What the SA-1 can draw**
 
@@ -123,7 +129,7 @@ SA-1 draws without waiting and counts.
 | 112 | 164 | 0.83 | 60 fps |
 | 128 | 200 | 0.95 | 60 fps |
 | 152 | 272 | 1.17 | 30 fps |
-| **192** (this machine) | 384 | 1.52 | 30 fps |
+| **192** | 384 | 1.52 | 30 fps |
 | **192, and the 64-line pinion** | 448 | **1.85** | **30 fps, 7 % spare** |
 
 About 11 to 14 cycles a pixel, everything included: 25,000 to 29,000 pixels
@@ -143,17 +149,9 @@ work; the two 12-line bands add about 3 KB. So:
 The 60 and 20 fps rows of this second table are worked out from the measured
 rates; the 60 fps drawing times above are measured, a 60 fps show was not built.
 
-**The show, over a whole loop** (1,790 display frames): after the first, every
-one of the 891 pictures took exactly two display frames; none was late. The
-VBlank window ends on line 258 of 261, the top band's on line 11 of 12.
-
-**Is the picture right?** 1,749 consecutive screenshots of that loop (567
-wheel angles, 182 sizes from 0.36 to 1.0, 299 pinion angles) were compared pixel
-by pixel with an independent floating-point rotation of the source art: 44.4
-million wheel pixels and 2.9 million pinion pixels, none wrong. "Right" allows
-the texel beside the exact one, because the ROM rounds twice; 93 % of the pixels
-have the exact texel's colour. (The wheel's own check covers the light, the
-body in front of it, the scaling and the flip, so a torn frame would fail it.)
+**Is the picture right?** @@CMP@@
+"Right" allows the texel beside the exact one, because the ROM rounds a pixel's
+place twice.
 
 ## 5. Which part suits which method
 
@@ -166,10 +164,8 @@ body in front of it, the scaling and the flip, so a torn frame would fail it.)
 | palettes, HDMA | lamps, the light on the wheel, depth | - |
 
 Considered and not used: a Mode 7 body (too little art for a screen-filling
-machine); parts updated in turn (30 fps holds without it, but it is how stage 2
-adds a third part); mirror symmetry (halves the drawing, not the delivery, and
-the delivery is the limit; it would also stop the light and the red spoke from
-telling the truth).
+machine); mirror symmetry (halves the drawing, not the delivery, and it would stop
+the red spoke from telling the truth); a shadowed side for the moon.
 
 ## 6. What has not run on a console
 
@@ -179,17 +175,43 @@ telling the truth).
 - the SA-1 pushing pixels through the stack into its `$6000` BW-RAM window
 - code written into I-RAM and run there (`sa1_demo` ran a copied routine)
 - the SA-1 reading ROM through banks `$C0` up
-- the SA-1 at 93 % load while the S-CPU reads BW-RAM by DMA. If the board makes
-  the SA-1 wait longer than the emulator does, a picture takes three frames
-  now and then: motion stutters, nothing tears
+- the SA-1 at about two thirds of its time while the S-CPU reads BW-RAM by DMA. If the
+  board makes it wait longer than the emulator does, a picture may take three frames:
+  motion stutters, nothing tears
+- a scanline IRQ on line 0; the NMI held off during the bottom band's work
+- a 2 MB SA-1 image, and the audio driver on an SA-1 cart
+- the S-CPU watching the SA-1's message register from a loop in WRAM
 
 The bands, their HDMA gate and their IRQs are `msu1_fmv2`'s, which ran on a
 console. General-purpose DMA uses channels 0-3 and 7, never 5.
 
-## 7. Stage 2
+## 7. Sound and time
 
-1. The climb and the moon (§1, 35-80 s): a second scene body, the moon as the
-   live part, the chains moving.
-2. A connecting rod or governor as a third live part.
-3. The timebase (`tick_scale`), so PAL runs at the same speed; sound.
-4. A console run, first of all with a readout of dropped pictures.
+`assets/audio/nightwheel`: seven instruments made from numbers
+(`tools/gen_nightwheel_samples.py`), one song and ten sounds, for the engine's audio
+driver. The song is one round long: 22 bars of four seconds, D minor while iron is
+moving, D major from the moment the moon shows. It starts over with each round. The
+sounds follow the machine, not the song: every other tooth, iron on every ninth, a
+link of chain once the wheel is out of sight, the brake while it bites, the dock, the
+lift, steam, a bicycle bell. To export again, build the driver's compiler as
+`assets/audio/README.md` says and point it at `nightwheel.terrificaudio`.
+
+On a PAL console the show takes a sixth step in every five frames, so it keeps its
+time and stays with the music.
+
+## 8. The figures behind Select
+
+Hold Select while the ending's words are up:
+
+    LATE 0 OF 2000      pictures that took more than two frames, this round
+    USED 361 OF 524     the most scanlines from asking the SA-1 for a picture to
+                        having it, of the two frames it may take
+    AGAIN 0   WAIT 0    half pictures sent again; the longest wait for a
+                        conversion's first tile, plus those that never came
+    ENDS 258 AND 11     the last line the VBlank and top-band transfers ended on
+
+If the SA-1 gives no picture for three seconds, the screen says so in words.
+
+## 9. Not done
+
+A third live part (a connecting rod or governor); a console run of this build.

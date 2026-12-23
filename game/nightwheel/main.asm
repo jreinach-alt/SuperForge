@@ -57,18 +57,18 @@ nw_roof_bin:
     .incbin "nw_roof.bin"
 .assert ^nw_roof_bin = ES_R_NW_ROOF_BANK, error, "nw_roof bank drifted from the allocator's claim"
 .assert .loword(nw_roof_bin) = ES_R_NW_ROOF_ADDR, error, "nw_roof address drifted from the allocator's claim"
+nw_sky_bin:
+    .incbin "nw_sky.bin"
+.assert ^nw_sky_bin = ES_R_NW_SKY_BANK, error, "nw_sky bank drifted from the allocator's claim"
+.assert .loword(nw_sky_bin) = ES_R_NW_SKY_ADDR, error, "nw_sky address drifted from the allocator's claim"
 nw_cells_bin:
     .incbin "nw_cells.bin"
 .assert ^nw_cells_bin = ES_R_NW_CELLS_BANK, error, "nw_cells bank drifted from the allocator's claim"
 .assert .loword(nw_cells_bin) = ES_R_NW_CELLS_ADDR, error, "nw_cells address drifted from the allocator's claim"
-nw_cold_bin:
-    .incbin "nw_cold.bin"
-.assert ^nw_cold_bin = ES_R_NW_COLD_BANK, error, "nw_cold bank drifted from the allocator's claim"
-.assert .loword(nw_cold_bin) = ES_R_NW_COLD_ADDR, error, "nw_cold address drifted from the allocator's claim"
-nw_zoom_bin:
-    .incbin "nw_zoom.bin"
-.assert ^nw_zoom_bin = ES_R_NW_ZOOM_BANK, error, "nw_zoom bank drifted from the allocator's claim"
-.assert .loword(nw_zoom_bin) = ES_R_NW_ZOOM_ADDR, error, "nw_zoom address drifted from the allocator's claim"
+nw_hw_bin:
+    .incbin "nw_hw.bin"
+.assert ^nw_hw_bin = ES_R_NW_HW_BANK, error, "nw_hw bank drifted from the allocator's claim"
+.assert .loword(nw_hw_bin) = ES_R_NW_HW_ADDR, error, "nw_hw address drifted from the allocator's claim"
 nw_glyph_bin:
     .incbin "nw_glyph.bin"
 .assert ^nw_glyph_bin = ES_R_NW_GLYPH_BANK, error, "nw_glyph bank drifted from the allocator's claim"
@@ -78,10 +78,14 @@ nw_hid_bin:
 .assert ^nw_hid_bin = ES_R_NW_HID_BANK, error, "nw_hid bank drifted from the allocator's claim"
 .assert .loword(nw_hid_bin) = ES_R_NW_HID_ADDR, error, "nw_hid address drifted from the allocator's claim"
 .segment "BANK3"
-nw_hw_bin:
-    .incbin "nw_hw.bin"
-.assert ^nw_hw_bin = ES_R_NW_HW_BANK, error, "nw_hw bank drifted from the allocator's claim"
-.assert .loword(nw_hw_bin) = ES_R_NW_HW_ADDR, error, "nw_hw address drifted from the allocator's claim"
+nw_zoom_bin:
+    .incbin "nw_zoom.bin"
+.assert ^nw_zoom_bin = ES_R_NW_ZOOM_BANK, error, "nw_zoom bank drifted from the allocator's claim"
+.assert .loword(nw_zoom_bin) = ES_R_NW_ZOOM_ADDR, error, "nw_zoom address drifted from the allocator's claim"
+nw_cold_bin:
+    .incbin "nw_cold.bin"
+.assert ^nw_cold_bin = ES_R_NW_COLD_BANK, error, "nw_cold bank drifted from the allocator's claim"
+.assert .loword(nw_cold_bin) = ES_R_NW_COLD_ADDR, error, "nw_cold address drifted from the allocator's claim"
 nw_light_bin:
     .incbin "nw_light.bin"
 .assert ^nw_light_bin = ES_R_NW_LIGHT_BANK, error, "nw_light bank drifted from the allocator's claim"

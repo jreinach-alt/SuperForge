@@ -30,7 +30,7 @@ no cartridge from the console's own time carried it.
 | `gsu_m7_demo` | up to 8 solids as sprites over a moving Mode 7 floor | `make gsu_m7_demo` |
 | `gsu_copytest` | not a game: a hardware test (below) | `make gsu_copytest` |
 | `sa1_demo` | a 128x128 rotozoom drawn by either CPU, so you can compare them | `make sa1_demo` |
-| `nightwheel` | a 192-line wheel and its pinion turned and scaled live inside a full-screen machine (a prototype: [`nightwheel.md`](nightwheel.md)) | `make nightwheel` |
+| `nightwheel` | a 192-line wheel, its pinion and a moon turned and scaled live inside a tower the view climbs ( [`nightwheel.md`](nightwheel.md)) | `make nightwheel` |
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
 | `msu1_fmv_demo` | a 40 s film, 224x144 in 256 colours at 30 fps, in sync with its music | `make msu1_fmv_demo msu1-fmv-content` |

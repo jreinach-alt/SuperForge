@@ -2935,3 +2935,20 @@ channel 5").
   allocator's band budget caught nothing wrong because it could not: the
   overrun was CPU time between transfers, seen as a missing sprite corner. A
   `vblank_cpu_mc` for the bands would have caught it.
+
+## Nightwheel stage 2 (2026-12-22)
+
+- **surprise, MEDIUM:** `stz`/`sta` in A8 on a variable that another file reads in
+  A16 leaves its high byte to power-on. `width-check` cannot see it (each side is
+  right by itself). The core's "Uninitialized memory read" lines on stdout did, twice;
+  they name an address once and are easy to scroll past. Resolving them against the
+  symbol map, as a test, would make them a gate.
+- **surprise, MEDIUM:** the audio driver's compiler has no version check a person
+  meets early: a compiler two versions newer exports happily and fails at link time.
+- **surprise, LOW:** a song's `#ZenLen` changes its real tempo; doubled speed was
+  found by measuring a recording, not by any message.
+- **clunky, LOW:** adding a ROM claim can reorder the packed claims, and the rail's
+  hand-written `.incbin` list must follow in the allocator's order. The no-literals
+  gate says a claim is unbacked but not where in the list it belongs.
+- **easy, LOW:** a film of every frame plus the job each frame was drawn from made
+  later questions (is it right, is it late, does the music fit) answerable offline.

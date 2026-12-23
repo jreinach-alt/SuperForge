@@ -718,7 +718,7 @@ CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 CO_BLOBS := $(addprefix $(BUILD)/assets/nw_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
 		slo0.bin slo1.bin shi0.bin shi1.bin mlo0.bin mlo1.bin mhi0.bin mhi1.bin \
 		rows0.bin rows1.bin rows2.bin cells.bin hall.bin roof.bin chain.bin keep.bin \
-		ochr.bin cold.bin sin.bin hw.bin light.bin zoom.bin hid.bin glyph.bin \
+		ochr.bin cold.bin sky.bin sin.bin hw.bin light.bin zoom.bin hid.bin glyph.bin \
 		$(foreach k,0 1 2 3 4 5 6 7,p$(k)0.bin p$(k)1.bin))
 
 $(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \

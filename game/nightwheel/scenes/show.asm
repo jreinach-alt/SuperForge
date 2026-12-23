@@ -109,7 +109,10 @@ enter:
     lda #HALL
     sta z:US_CAMT
     stz z:US_PALC
-    inc z:US_TITLE
+    lda #1
+    sta z:US_TITLE
+    lda #4
+    sta z:ES_NW_OAMALL          ; both bytes: nw_arm set only the low one
 .ifdef NW_BENCH
 .ifndef NW_BENCH_Z
 NW_BENCH_Z = 255
@@ -628,12 +631,22 @@ lamps:
     xba
     and #$00F0
     asl a
+    asl a
+    asl a                       ; x 128
     sta z:US_TMP
     asl a
+    adc z:US_TMP                ; x 384
+    sta z:US_TMP2
+    lda z:US_TMP
+    lsr a
+    lsr a
+    lsr a
+    lsr a                       ; x 8
+    sta z:US_TMP
     asl a
-    adc z:US_TMP                ; x 160
-    clc
-    adc #(ES_R_NW_COLD_ADDR + NW_SKY)
+    adc z:US_TMP                ; x 24
+    adc z:US_TMP2               ; x 408
+    adc #ES_R_NW_SKY_ADDR
     bra @table
 @hall:
     .a16
@@ -662,8 +675,20 @@ lamps:
     adc #ES_R_NW_COLD_ADDR
 @table:
     .a16
+    ldx z:ES_NW_PLACE
+    pha
+    sep #$20
+    .a8
+    lda f:table_banks, x
+    sta f:ES_SM_HDMA_LONG + ES_H_NW_LIGHT_CH * 16 + 4
+    rep #$20
+    .a16
+    pla
     sta f:ES_SM_HDMA_LONG + ES_H_NW_LIGHT_CH * 16 + 2
     rts
+
+table_banks:
+    .byte ES_R_NW_COLD_BANK, ES_R_NW_SKY_BANK
 
 ; --- pump: SA-1 -> delivery -> SA-1 ----------------------------------------------
 pump:
@@ -1511,7 +1536,7 @@ camera:
     and #$00FF
     asl a
     tax
-    lda #(NW_MOON_ROW - NW_MOON_Y)
+    lda #.loword(NW_MOON_ROW - NW_MOON_Y)
     sec
     sbc f:nw_zoom_bin + NW_PATH_MOON, x
     sta z:ES_NW_B1V
@@ -1983,7 +2008,12 @@ stars:
     beq :+
     rts                         ; the words have these sprites
 :   lda z:ES_NW_PLACE
-    bne @up
+    beq :+
+    lda z:US_MOON               ; before half-way they have drowned in the light
+    cmp #(112 << 8)
+    bcc @up
+    bra @away
+:
     lda z:ES_NW_OAMALL          ; just left: put them away once
     bne @away
     rts
@@ -2071,7 +2101,7 @@ star_field:
     STAR 121, 118, 3
     STAR 168, 125, 6
 .assert * - star_field = NW_STARS * 4, error, "the star count"
-; --- words: the ending's plain account of the round ---------------------------------
+; --- words: the title, the ending, the figures behind Select ---------------------------------
 ; Letters are sprites, set once when the words change. Select, held during the
 ; ending, puts the figures there instead (docs/nightwheel.md §8).
 words:
@@ -2146,10 +2176,6 @@ words:
     dex
     bpl :-
     ; ---- the numbers -----------------------------------------------------------
-    lda f:ES_NW_DIAG_LONG + NW_D_SLOW
-    sta f:US_NUM_LONG + 0
-    lda f:ES_NW_DIAG_LONG + NW_D_PICS
-    sta f:US_NUM_LONG + 2
     lda z:US_TOLD
     asl a
     tax
@@ -2157,14 +2183,6 @@ words:
     beq @done
     pha
     lda z:US_TOLD
-    cmp #1
-    bne :+
-    lda f:US_NUM_LONG + 0
-    beq :+
-    pla
-    lda #page_late
-    pha
-:   lda z:US_TOLD
     cmp #2
     bne :+
     jsr figures
@@ -2244,42 +2262,41 @@ quarter_tile:                   ; from each to the next
     .word 1, 15, 1, 0
 title_tiles:                    ; N I G H T W H E E L in the blocks at 128 and 132
     .byte 128, 130, 160, 162, 132, 134, 162, 164, 164, 166
-figures:                        ; most lines a picture took, half pictures sent again,
-    .a16                        ; the longest first-tile wait, the windows' last lines
-    lda f:ES_NW_DIAG_LONG + NW_D_USED
+figures:                        ; pictures late, of how many; the most lines one took, of
+    .a16                        ; two frames'; half pictures sent again, the longest wait
+    lda f:ES_NW_DIAG_LONG + NW_D_SLOW ; for a first tile; the windows' last lines
     sta f:US_NUM_LONG + 0
+    lda f:ES_NW_DIAG_LONG + NW_D_PICS
+    sta f:US_NUM_LONG + 2
+    lda f:ES_NW_DIAG_LONG + NW_D_USED
+    sta f:US_NUM_LONG + 4
     lda z:ES_NW_LINES
     asl a
-    sta f:US_NUM_LONG + 2
+    sta f:US_NUM_LONG + 6
     lda f:ES_NW_DIAG_LONG + NW_D_AGAIN
-    sta f:US_NUM_LONG + 4
+    sta f:US_NUM_LONG + 8
     lda a:ES_SA1_DIAG + 6
     clc
     adc a:ES_SA1_DIAG + 8
-    sta f:US_NUM_LONG + 6
-    lda f:ES_NW_DIAG_LONG + NW_D_W2
-    sta f:US_NUM_LONG + 8
-    lda f:ES_NW_DIAG_LONG + NW_D_W3
     sta f:US_NUM_LONG + 10
+    lda f:ES_NW_DIAG_LONG + NW_D_W2
+    sta f:US_NUM_LONG + 12
+    lda f:ES_NW_DIAG_LONG + NW_D_W3
+    sta f:US_NUM_LONG + 14
     rts
 ; # = the next number; a line starts with its height on the picture
 page_smooth:
-    .byte 74, "THE MOON IS UP", 0
-    .byte 90, "EVERY PICTURE CAME ON TIME", 0
-    .byte 114, "PRESS LEFT OR RIGHT TO DRIVE", 0
-    .byte 0
-page_late:
-    .byte 74, "THE MOON IS UP", 0
-    .byte 90, "# OF # PICTURES CAME LATE", 0
-    .byte 114, "PRESS LEFT OR RIGHT TO DRIVE", 0
+    .byte 82, "THE MOON IS UP", 0
+    .byte 102, "GOOD NIGHT", 0
     .byte 0
 page_title:
     .byte 116, "IT HAULS UP THE MOON", 0
     .byte 0
 page_figures:
-    .byte 74, "USED # OF #", 0
-    .byte 90, "AGAIN #   WAIT #", 0
-    .byte 106, "ENDS # AND #", 0
+    .byte 66, "LATE # OF #", 0
+    .byte 82, "USED # OF #", 0
+    .byte 98, "AGAIN #   WAIT #", 0
+    .byte 114, "ENDS # AND #", 0
     .byte 0
 page_stopped:
     .byte 74, "THE SECOND CHIP STOPPED", 0
@@ -2377,7 +2394,7 @@ set_line:
     phx
     lda f:US_NUM_LONG + 0
     pha
-    .repeat 5, N
+    .repeat 7, N
     lda f:US_NUM_LONG + N * 2 + 2
     sta f:US_NUM_LONG + N * 2
     .endrepeat
