@@ -77,7 +77,7 @@ class Reference:
         p = np.frombuffer((b / "colo_pals.bin").read_bytes(), "<u2").reshape(16, 256)
         self.pals = np.stack([p & 31, p >> 5 & 31, p >> 10 & 31], -1).astype(int)
         self.cold = (b / "colo_cold.bin").read_bytes()
-        cells = np.frombuffer(G.light(), np.uint8).reshape(20, 32)[:, 2:26] >> 2
+        cells = np.frombuffer(G.light(), "<u2").reshape(20, 32)[:, 2:26] >> 10
         self.lit = np.kron(cells.astype(int), np.ones((8, 8), int))
 
     @staticmethod

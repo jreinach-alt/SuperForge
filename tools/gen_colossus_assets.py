@@ -21,7 +21,7 @@ UP, DN = 12, 8                  # tile rows above / below the hub
 ASPECT = 7 / 8                  # pixels across per line down (pixels are 8:7)
 DEPTH = 30.0                    # camera to the docked wheel, scene units
 FAR = 0.36                      # the wheel's scale at the bore's far stop
-WHEEL_SET = 384
+WHEEL_SET = 352                 # tiles set aside for a wheel: 11 rows of 32
 LIGHTS = 3                      # BG palettes 0-2: the wheel lit, half lit, in shade
 
 
@@ -66,6 +66,17 @@ def sheet(parts):
         for y in range(h):
             lo[(y0 + y) * 256 + x0:(y0 + y) * 256 + x0 + w] = d[y * w:y * w + w]
     return bytes(lo), bytes(v << 4 for v in lo)
+
+
+def pair(im, du, dv):
+    """each texel with the one (du, dv) beside it in the high nibble: where a turned
+    line steps by exactly that, one read fetches both pixels"""
+    n, d = im.size[0], im.tobytes()
+    return bytes(d[v * n + u] | (d[(v + dv) * n + u + du] << 4 if 0 <= u + du < n and 0 <= v + dv < n else 0)
+                 for v in range(n) for u in range(n))
+
+
+PAIRS = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
 
 
 def body(im, pri):
@@ -114,17 +125,31 @@ def half_widths():
             near = min(abs(band), abs(band + 1)) * 8
             out.append(0 if near >= r else
                        min(12, math.ceil(ASPECT * math.sqrt(r * r - near * near) / 8)))
-    return bytes(out + b"\4" * 8).ljust(1980, b"\0")
+    out += bytes([2, 3, 3, 3, 3, 3, 3, 2])      # the pinion, 26 lines in radius, in its 8x8 box
+    return bytes(out).ljust(1980, b"\0")
+
+
+def hidden(b, pri):
+    """20 bands x (first column, one past the last) of the 24-column box that the
+    bearing post covers whole: nobody can see them, so nobody draws them"""
+    out = bytearray()
+    for r in range(1, 1 + UP + DN):
+        h = [c for c in range(24) if pri.getpixel((c + 2, r)) and all(v & 15 for v in cut(b, (c + 2) * 8, r * 8))]
+        a, z = (h[0], h[-1] + 1) if h else (24, 24)
+        assert h == list(range(a, z)) if h else True, "the post is one block"
+        out += bytes([a, z])
+    return bytes(out)
 
 
 def light():
-    out = bytearray()
+    """20 x 32 tilemap words, tile number 0: the wheel palette the light gives each cell"""
+    out = []
     for r in range(UP + DN):
         for c in range(32):
             y, x = (r - UP + .5) * 8, (c - HUB[0] // 8 + .5) * 8 / ASPECT
             t = (x * 0.80 + y * 0.60) / R
-            out.append((0 if t < -0.38 else 1 if t < 0.30 else 2) << 2)
-    return bytes(out)
+            out.append((0 if t < -0.38 else 1 if t < 0.30 else 2) << 10)
+    return words(out)
 
 
 def zoom():
@@ -149,6 +174,32 @@ def shade(step):
     return bytes(out + b"\0").ljust(160, b"\0")
 
 
+GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,'-"
+SLOTS = [*range(268, 272), *range(276, 288), *range(292, 304), *range(308, 320)]
+
+
+def lettering(spr):
+    """the words' letters, into the OBJ names nothing else uses: brass, lit from above,
+    with a dark edge below and to the right. The face is vendor/fonts/unscii-8"""
+    face = {}
+    for line in (ART.parent.parent / "fonts" / "unscii-8.hex").read_text().split():
+        code, bits = line.split(":")
+        if len(bits) == 16:
+            face[int(code, 16)] = bytes.fromhex(bits)
+    table = bytearray(64)
+    for ch, slot in zip(GLYPHS, SLOTS):
+        g = face[ord(ch)]
+
+        def on(x, y):
+            return 0 <= x < 8 and 0 <= y < 8 and g[y] >> (7 - x) & 1
+        for y in range(8):
+            for x in range(8):
+                v = (3 if y < 3 else 2) if on(x, y) else 1 if on(x - 1, y - 1) or on(x, y - 1) or on(x - 1, y) else 0
+                spr.putpixel(((slot & 15) * 8 + x, (slot >> 4) * 8 + y), v)
+        table[ord(ch) - 32] = slot - 256
+    return bytes(table)
+
+
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -163,11 +214,17 @@ def main():
     assert len(slo) == 32768
     blobs = {f"colo_{n}{h}": d[h * 32768:h * 32768 + 32768] for n, d in (("wlo", lo), ("whi", hi)) for h in (0, 1)}
     blobs |= {"colo_slo0": slo, "colo_shi0": shi}
+    for k, (du, dv) in enumerate(PAIRS):
+        p = pair(w0, du, dv)
+        blobs |= {f"colo_p{k}{h}": p[h * 32768:h * 32768 + 32768] for h in (0, 1)}
     blobs["colo_bchr"], blobs["colo_bmap"] = body(b, pri)
+    blobs["colo_glyph"] = lettering(spr)
     blobs["colo_ochr"] = b"".join(tile4(cut(spr, (n & 15) * 8, (n >> 4) * 8)) for n in range(128, 320))
-    pal = palette(b, 128) + palette(spr, 128)       # the wheel's three sit in the body's 0-2
+    pal = palette(b, 128) + palette(spr, 128)
+    pal[177:180] = [(20, 10, 8), (208, 132, 48), (255, 222, 140)]   # the words
+    #      # the wheel's three sit in the body's 0-2
     lamp = [is_lamp(c) and 48 <= i < 128 for i, c in enumerate(pal)]
-    keep = set(range(128, 144)) | set(range(160, 176))  # sparks and the keeper have their own light
+    keep = set(range(128, 144)) | set(range(160, 192))  # sparks and the keeper have their own light
     blobs["colo_pals"] = b"".join(
         words(rgb555(c) if i in keep else rgb555(dim(c, k, lamp[i])) for i, c in enumerate(pal))
         for k in range(16))
@@ -175,6 +232,11 @@ def main():
     blobs["colo_sin"] = words(round(32767 * math.sin(2 * math.pi * i / 1024)) for i in range(1280))
     blobs["colo_hw"] = half_widths()
     blobs["colo_light"] = light()
+    blobs["colo_hid"] = hidden(b, pri)
+    cov, hid = half_widths()[R * 20:R * 20 + 20], blobs["colo_hid"]
+    need = sum(1 for k in range(20) for c in range(12 - cov[k], 12 + cov[k])
+               if not hid[k * 2] <= c < hid[k * 2 + 1])
+    assert need <= WHEEL_SET, f"the docked wheel needs {need} tiles"
     blobs["colo_zoom"] = zoom()
     for n, d in blobs.items():
         (out / f"{n}.bin").write_bytes(d)

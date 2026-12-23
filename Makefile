@@ -715,7 +715,8 @@ CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 		-I engine/features/colo_kern -I engine/features/colo_scr
 CO_BLOBS := $(addprefix $(BUILD)/assets/colo_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
 		slo0.bin shi0.bin bchr.bin bmap.bin ochr.bin pals.bin cold.bin sin.bin \
-		hw.bin light.bin zoom.bin)
+		hw.bin light.bin zoom.bin hid.bin glyph.bin \
+		$(foreach k,0 1 2 3 4 5 6 7,p$(k)0.bin p$(k)1.bin))
 
 $(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
 		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
@@ -724,20 +725,28 @@ $(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
 	$(PY) allocator/allocate.py --game $(CO) --features-dir engine/features \
 		--out $(CO_MAP)
 
-$(CO_BLOBS) &: tools/gen_colossus_assets.py $(wildcard vendor/art/colossus/*.png) | $(BUILD)
+$(CO_BLOBS) &: tools/gen_colossus_assets.py vendor/fonts/unscii-8.hex $(wildcard vendor/art/colossus/*.png) | $(BUILD)
 	$(PY) tools/gen_colossus_assets.py $(BUILD)/assets
 
 $(BUILD)/colossus.sfc: $(CO_ASM) $(CO)/colossus.inc \
 		$(CO_MAP)/engine_state_globals.inc $(CO_BLOBS) \
 		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
-		$(VROM)/sa1_512k.cfg | $(BUILD)
+		$(VROM)/sa1_1m.cfg | $(BUILD)
 	$(PY) allocator/no_literals.py --map $(CO_MAP)/symbol_map.json $(CO_ASM)
 	$(CA65) $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(BUILD)/colossus.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_512k.cfg -o $@ $(BUILD)/colossus.o
+	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/colossus.o
 	$(PY) tools/fix_checksum.py $@
 
-colossus: $(BUILD)/colossus.sfc
+# The strained twin: a chip that is often too slow and windows that open late or
+# not at all. Nothing wrong may show; pictures only come later
+$(BUILD)/colossus_strain.sfc: $(BUILD)/colossus.sfc
+	$(CA65) -D COLO_STRAIN $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/colossus_strain.o $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/colossus_strain.o
+	$(PY) tools/fix_checksum.py $@
+
+colossus: $(BUILD)/colossus.sfc $(BUILD)/colossus_strain.sfc
 
 # ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
 # ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:

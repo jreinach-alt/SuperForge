@@ -2,18 +2,18 @@
 # delivered to VRAM without a torn frame, the light, the small sprites.
 #
 # THE PICTURE (mode 1, 200 lines between two 12-line forced-blank bands):
-#   BG1  the wheel: 384 live tiles, two sets, each with its own tilemap
+#   BG1  the wheel: 346 live tiles, two sets, each with its own tilemap
 #   BG2  the body, drawn once; its high-priority tiles stand before the wheel
 #   OBJ  the live pinion (two sets of 64 tiles), sparks, steam, the keeper
 #   colour math: a per-line amount subtracted from BG1 alone, so the light on
 #        the turning wheel stays where the lamp is
 #
-# THE DELIVERY. A picture is 12 rows of 32 wheel tiles (1,024 B a row) and 2
-# rows of pinion: 14,336 B in two display frames, through three windows a
+# THE DELIVERY. A picture is 11 rows of 32 wheel tiles (1,024 B a row) and 2
+# rows of pinion: 13,312 B in two display frames, through three windows a
 # frame, all by character conversion (docs/sa1.md §5):
-#   W1  bottom band, IRQ at line 213   OAM (544 B) + 1 row
+#   W1  bottom band, IRQ at line 213   1 row (wheel, then pinion) + OAM (544 B)
 #   W2  VBlank, the NMI hook           5 rows
-#   W3  top band, IRQ at line 1        1 row of pinion; or, while the wheel
+#   W3  top band, IRQ at line 1        the pinion's other row; or, while the wheel
 #                                      changes size, half its tilemap and a
 #                                      palette step (640 + 512 B)
 # and the flip (BG1SC, the pinion's sprite names) in the second W3, before the
@@ -160,6 +160,34 @@ name = "colo_pinset"
 bytes = 2                # the pinion set on screen: OBJ name 0 or 64
 
 [[claims.dp]]
+name = "colo_ok"
+bytes = 2                # COLO_OK_*: which windows carried their share this frame
+
+[[claims.dp]]
+name = "colo_entry"
+bytes = 2                # the line W3 was entered on
+
+[[claims.dp]]
+name = "colo_watch"
+bytes = 2                # the SA-1 message nibble that says "done", 0 = none asked
+
+[[claims.dp]]
+name = "colo_ask"
+bytes = 2                # the line on which the picture was asked for...
+
+[[claims.dp]]
+name = "colo_askf"
+bytes = 2                # ...and the frame. TICK: ok — a measurement
+
+[[claims.dp]]
+name = "colo_done"
+bytes = 2                # the line on which it was finished...
+
+[[claims.dp]]
+name = "colo_donef"
+bytes = 2                # ...and the frame. TICK: ok — a measurement
+
+[[claims.dp]]
 name = "colo_ofs"
 bytes = 6                # scratch of the windows: BW-RAM offset, VRAM word, bytes
 
@@ -170,11 +198,12 @@ dma_source = true
 
 [[claims.wram]]
 name = "colo_idle"
-bytes = 12               # the sleep stub: the S-CPU waits in WRAM, off the cart bus
+bytes = 64               # the sleep stub: the S-CPU waits in WRAM, off the cart bus
 
 # what the windows measured (tests read it): +0 W1 end line, +2 W2 end line,
 # +4 W3 end line — each the largest seen — +6 flips, +8 late windows, +10 the
-# frames the last picture took, +12 the frame stamp of the last flip
+# frames the last picture took, +12 the frame stamp of the last flip; +14 .. +22
+# since the show last cleared them (colo_scr.asm COLO_D_*)
 [[claims.wram]]
 name = "colo_diag"
-bytes = 14
+bytes = 24

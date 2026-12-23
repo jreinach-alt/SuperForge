@@ -55,21 +55,29 @@ K_PIC = 96        ; the picture's first BW-RAM offset
 K_CEN = 98
 K_X   = 100       ; scratch, 4 bytes
 K_COL = 104       ; half the part's columns
-K_BL  = 106       ; the bank under the texture
 K_GU  = 108       ; the step across, 8.8
 K_GV  = 110
-.assert 112 <= ES_I_COLO_K_SIZE, error, "colo_kern: the direct page outgrew its claim"
+K_HID = 112       ; the hidden columns' table row, 0 = the part has none
+K_RL  = 114       ; the band's right piece: first column, tiles (0 = none/done)
+K_RN  = 116
+K_A1  = 118       ; the left pixel's texel address
+K_BK  = 120       ; the neighbour sheet's bank
+K_PAIR = 122      ; 1 = the part has neighbour sheets
+K_CNT = 124       ; bytes of the line written
+K_ADR = 128       ; 25 words: where the code left of each tile column starts
+.assert K_ADR + 50 <= ES_I_COLO_K_SIZE, error, "colo_kern: the direct page outgrew its claim"
 
 COLO_NB    = 96                 ; bytes in the widest line: 192 pixels
 COLO_BLK   = 9                  ; lda long,x (4) + ora long,x (4) + pha (1)
 COLO_ROWB  = 128                ; bytes from one line to the next (32 tiles)
+COLO_SHORT = 5                  ; lda long,x + pha: a pair in one read
 COLO_ENDJ  = ES_I_COLO_CODE + COLO_NB * COLO_BLK ; the code's last instruction
 .assert COLO_NB * COLO_BLK + 3 <= ES_I_COLO_CODE_SIZE, error, "colo_kern: generated line outgrew its claim"
 COLO_QUARTER = 2 << 8          ; a quarter turn in the sine table, bytes
 COLO_WIN   = 3 << 13             ; the SA-1's BW-RAM window: 8 KiB, bank $00
 COLO_WBANDS = COLO_UP + COLO_DN ; the wheel's bands
-COLO_PIN_TILE = 384             ; the pinion's first tile in a picture
-COLO_MAP_OFS  = 448 * 32        ; the tilemap rows after the pixels
+COLO_PIN_TILE = COLO_SET             ; the pinion's first tile in a picture
+COLO_MAP_OFS  = (COLO_SET + 64) * 32        ; the tilemap rows after the pixels
 .assert COLO_MAP_OFS + COLO_WBANDS * 64 <= ES_B_COLO_PIC0_SIZE, error, "colo_kern: a picture outgrew its claim"
 .assert (ES_B_COLO_PIC0_OFS & $1FFF) = 0 && (ES_B_COLO_PIC1_OFS & $1FFF) = 0, error, "colo_kern: pictures start on the 8 KiB window"
 .assert (ES_I_COLO_K_OFS & $FF) = 0, error, "colo_kern: the direct page is page-aligned"
@@ -78,8 +86,7 @@ COLO_MAP_OFS  = 448 * 32        ; the tilemap rows after the pixels
 ; CONTRACT colo_job_boot
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
-;   out:      opcodes of the 96 blocks in I-RAM, the closing jmp, the line
-;             loop's copy; character conversion type 1 armed
+;   out:      the generated line's closing jmp, the line loop's copy; character conversion type 1 armed
 ;   clobbers: A, X, Y, N, Z, C
 ;   assumes:  RUNS ON THE SA-1 (an sa1_call target)
 ;   tail:     rts
@@ -87,25 +94,6 @@ colo_job_boot:
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "colo_job_boot"
-    ldy #0
-@block:
-    .a16
-    sep #$20
-    .a8
-    lda #$BF                    ; lda long,x
-    sta a:ES_I_COLO_CODE + 0, y
-    lda #$1F                    ; ora long,x
-    sta a:ES_I_COLO_CODE + 4, y
-    lda #$48                    ; pha
-    sta a:ES_I_COLO_CODE + 8, y
-    rep #$20
-    .a16
-    tya
-    clc
-    adc #COLO_BLK
-    tay
-    cpy #(COLO_NB * COLO_BLK)
-    bcc @block
     sep #$20
     .a8
     lda #$4C                    ; jmp abs
@@ -126,20 +114,29 @@ colo_job_boot:
     bcc @row
     rep #$20
     .a16
+    ; ---- the pinion's corners are never drawn: clear them once --------------
+    ldx #(64 * 32 - 2)
+    lda #0
+@clear:
+    .a16
+    sta f:ES_B_COLO_PIC0_LONG + COLO_PIN_TILE * 32, x
+    sta f:ES_B_COLO_PIC1_LONG + COLO_PIN_TILE * 32, x
+    dex
+    dex
+    bpl @clear
     jsr sa1x_cc1_arm
     rts
 
 ; --- the line loop: runs from ES_I_COLO_ROW, never from here ------------------
 ; WIDTH-RISK: S is the pixel pointer and the code between the jmp and
-; ck_back is generated; it is A8/I16 throughout. Y = the line * 2.
+; ck_back is generated; it is A8/I16 throughout. Y = 14 .. 0,
+; the lines from the top (K_XT holds them last first).
 ck_row:
     .a16
     .i16
-    lda z:K_SS
-    clc
-    adc #COLO_ROWB
-    sta z:K_SS
-    tcs
+    tsc
+    adc #COLO_ROWB              ; patched per piece: to the next line's right end
+    tcs                         ; (C stays 0: nothing in a line carries)
     ldx z:K_XT, y
     sep #$20
     .a8
@@ -147,14 +144,14 @@ ck_row:
 ck_back:
     rep #$20
     .a16
-    iny
-    iny
-    cpy #16
-    bcc ck_row
+    dey
+    dey
+    bpl ck_row
     jmp ck_piece_done
 ck_row_end:
 .assert ck_row_end - ck_row <= ES_I_COLO_ROW_SIZE, error, "colo_kern: the line loop outgrew its claim"
 COLO_BACK = ES_I_COLO_ROW + (ck_back - ck_row)
+COLO_STEP = ES_I_COLO_ROW + 2   ; the adc's operand
 
 ; --- colo_job_draw: one whole picture -----------------------------------------
 ; CONTRACT colo_job_draw
@@ -171,6 +168,21 @@ colo_job_draw:
     .a16
     .i16
     SF_ASSERT_WIDTH 16, 16, "colo_job_draw"
+.ifdef COLO_STRAIN
+    ; the strained build (tests/test_colossus.py): a chip that is sometimes far
+    ; too slow - 0 to 3 thirds of a frame more, by the picture's angle
+    lda a:ES_I_COLO_JOB + JB_WANG
+    lsr a
+    lsr a
+    and #3
+    inc a
+    tay
+:   ldx #(3 << 11)
+:   dex
+    bne :-
+    dey
+    bne :--
+.endif
     phd
     lda #ES_I_COLO_K_OFS        ; REG-LINT: ok — D moves into SA-1 I-RAM
     tcd
@@ -208,6 +220,14 @@ colo_job_draw:
     sta z:K_HWP
     stz z:K_TMP
     stz z:K_TIL
+    lda #1
+    sta z:K_HID
+    stz z:K_PAIR
+    lda z:K_BNK
+    cmp #COLO_WTEX_BANK
+    bne :+
+    inc z:K_PAIR
+:
     jsr ck_part
     lda a:ES_I_COLO_JOB + JB_MAP
     beq :+
@@ -236,6 +256,8 @@ colo_job_draw:
     sta z:K_HWP
     lda #ck_pin_tiles
     sta z:K_TMP
+    stz z:K_HID
+    stz z:K_PAIR
     jsr ck_part
 @out:
     .a16
@@ -338,32 +360,25 @@ ck_half:
     sta z:K_X + 2
     rts
 
-; --- CK_TEXEL: one texel address into the generated line, then step on --------
-; Y = the block. The carry tells which bank the sum fell in. Clobbers A.
-; WIDTH-RISK: entry A16/I16, exit A16/I16; A8 in between for the bank byte
-.macro CK_TEXEL ct_at, ct_copy
+; --- CK_TEXEL: A = the running texel, v * 256 + u (both + 128); then step on -----
+.macro CK_TEXEL
     lda z:K_UA
+    clc
+    adc z:K_GU
+    sta z:K_UA                  ; (stepped first: the old value is A - GU)
+    sec
+    sbc z:K_GU
     xba
     and #$00FF
     sta z:K_T
     lda z:K_VA
-    and #$FF00
-    ora z:K_T
-    clc
-    adc #((127 << 8) + 128)     ; - $8080, a bank up
-    sta a:ES_I_COLO_CODE + ct_at, y
-    sep #$20
-    lda z:K_BL
-    adc #ct_copy
-    sta a:ES_I_COLO_CODE + ct_at + 2, y
-    rep #$21                    ; A16, C clear
-    lda z:K_UA
-    adc z:K_GU
-    sta z:K_UA
-    lda z:K_VA
+    tax
     clc
     adc z:K_GV
     sta z:K_VA
+    txa
+    and #$FF00
+    ora z:K_T
 .endmacro
 
 ; --- ck_part: one part, from its inputs in the direct page --------------------
@@ -420,21 +435,104 @@ ck_part:
     lda z:K_DV + 1
     adc #0
     sta z:K_GV
-    lda z:K_BNK                 ; an offset of 128 rows and columns too many:
-    dec a                       ;   start a bank lower, less $8080
-    sta z:K_BL
-    ; ---- write the line, left to right (the code itself runs right to left) --
-    ldy #((COLO_NB - 1) * COLO_BLK)
-    ldx z:K_N
+    ; ---- write the line, left to right; the code itself runs right to left,
+    ; so it is laid down backwards from its closing jmp ------------------------
+    ldy #COLO_ENDJ
+    sty z:K_ADR
+    stz z:K_CNT
 @gen:
     .a16
-    CK_TEXEL 1, 0               ; the left pixel: the low-nibble copy
-    CK_TEXEL 5, 1               ; the right one: the high-nibble copy
+    CK_TEXEL
+    sta z:K_A1
+    CK_TEXEL
+    pha                         ; the right pixel's
+    sec
+    sbc z:K_A1
+    clc
+    adc #((1 << 8) + 1)         ; (dv + 1) * 256 + du + 1
+    bit #$FCFC
+    bne @two
+    sta z:K_T
+    xba
+    asl a
+    asl a
+    ora z:K_T
+    and #15
+    tax
+    lda z:K_PAIR
+    beq @two
+    lda a:ck_pair_banks, x
+    and #$00FF
+    beq @two
+    ; ---- neighbours: one read ------------------------------------------------
+    sta z:K_BK
+    pla
+    tya
+    sec
+    sbc #COLO_SHORT
+    tay
+    lda z:K_A1
+    clc
+    adc #((127 << 8) + 128)     ; less 128 rows and columns: $8080, a bank up
+    sta a:1, y
+    sep #$20
+    .a8
+    lda #$BF                    ; lda long,x
+    sta a:0, y
+    lda z:K_BK
+    adc #$FF                    ; C = the sum reached the sheet's own bank
+    sta a:3, y
+    lda #$48                    ; pha
+    sta a:4, y
+    rep #$20
+    .a16
+    bra @next
+@two:
+    .a16
+    ; ---- two reads: the low-nibble copy, the high-nibble copy ----------------
     tya
     sec
     sbc #COLO_BLK
     tay
-    dex
+    lda z:K_A1
+    clc
+    adc #((127 << 8) + 128)
+    sta a:1, y
+    sep #$20
+    .a8
+    lda #$BF
+    sta a:0, y
+    lda z:K_BNK
+    adc #$FF
+    sta a:3, y
+    rep #$20
+    .a16
+    pla
+    clc
+    adc #((127 << 8) + 128)
+    sta a:5, y
+    sep #$20
+    .a8
+    lda #$1F                    ; ora long,x
+    sta a:4, y
+    lda z:K_BNK
+    adc #0
+    sta a:7, y
+    lda #$48
+    sta a:8, y
+    rep #$20
+    .a16
+@next:
+    .a16
+    inc z:K_CNT
+    lda z:K_CNT
+    bit #3
+    bne :+
+    lsr a
+    tax
+    sty z:K_ADR, x              ; a tile column done
+:   lda z:K_CNT
+    cmp z:K_N
     beq :+
     jmp @gen
 :
@@ -466,7 +564,7 @@ ck_part:
 ck_band:
     .a16
     .i16
-    ldx #0
+    ldx #14
 @line:
     .a16
     lda z:K_RU + 2
@@ -491,10 +589,9 @@ ck_band:
     lda z:K_RV + 2
     adc z:K_EV + 2
     sta z:K_RV + 2
-    inx
-    inx
-    cpx #16
-    bcc @line
+    dex
+    dex
+    bpl @line
     lda z:K_HWP
     clc
     adc z:K_BND
@@ -502,7 +599,7 @@ ck_band:
     lda f:colo_hw_bin, x        ; the band's half width, tiles
     and #$00FF
     bne :+
-    jmp ck_next
+    jmp ck_bnext
 :   sta z:K_W
     asl a
     sta z:K_LFT
@@ -510,6 +607,39 @@ ck_band:
     sec
     sbc z:K_W
     sta z:K_L
+    stz z:K_RN
+    lda z:K_HID
+    beq @whole
+    ; ---- the post's columns split the band: left of them, then right ---------
+    lda z:K_BND
+    asl a
+    tax
+    lda f:colo_hid_bin + 1, x
+    and #$00FF
+    sta z:K_RL
+    lda z:K_L
+    clc
+    adc z:K_LFT                 ; one past the band's last column
+    sec
+    sbc z:K_RL
+    beq :+
+    bcc :+
+    sta z:K_RN                  ; something shows on the right
+:   lda f:colo_hid_bin + 0, x
+    and #$00FF
+    sec
+    sbc z:K_L                   ; columns left of the post
+    beq @noleft
+    bcc @noleft
+    cmp z:K_LFT
+    bcs @whole                  ; (the post is not in this band)
+    sta z:K_LFT
+    bra @whole
+@noleft:
+    .a16
+    jmp ck_next
+@whole:
+    .a16
     lda z:K_TMP
     beq ck_piece
     lda z:K_BND
@@ -518,6 +648,8 @@ ck_band:
     adc z:K_TMP
     tax
     lda a:0, x
+    clc
+    adc z:K_L
     sta z:K_TIL
 ck_piece:
     .a16
@@ -571,8 +703,14 @@ ck_piece:
     asl a
     asl a
     adc z:K_T
-    adc #(COLO_WIN - 1 - COLO_ROWB)
+    adc #(COLO_WIN - 1)         ; the first line's last byte...
     sta z:K_SS
+    lda z:K_W
+    asl a
+    asl a
+    clc
+    adc #COLO_ROWB
+    sta a:COLO_STEP             ; ...and on to the next, past what was pushed
     pla
     xba
     lsr a
@@ -586,7 +724,12 @@ ck_piece:
     sta a:$2225                 ; BMAP: which 8 KiB
     rep #$20
     .a16
-    ldy #0
+    lda z:K_SS
+    sec
+    sbc a:COLO_STEP
+    tcs
+    clc
+    ldy #14
     jmp ES_I_COLO_ROW
 ck_piece_done:
     .a16
@@ -614,6 +757,17 @@ ck_piece_done:
     jmp ck_piece
 ck_next:
     .a16
+    .i16
+    lda z:K_RN
+    beq ck_bnext
+    sta z:K_LFT
+    stz z:K_RN
+    lda z:K_RL
+    sta z:K_L
+    jmp ck_piece
+ck_bnext:
+    .a16
+    .i16
     inc z:K_BND
     lda z:K_BND
     cmp z:K_BE
@@ -621,25 +775,22 @@ ck_next:
     jmp ck_band
 :   rts
 
-; --- ck_addr: tile column A -> the block that ends just left of it ------------
-; byte b sits in block 95 - (b - 0) counted from the code's start, so the
-; code that draws everything left of column c starts at block 96 - 4c.
+; --- ck_addr: tile column A -> where the code that draws everything left of it
+; starts ---------------------------------------------------------------------
 ck_addr:
     .a16
     .i16
     asl a
-    asl a
-    eor #$FFFF
-    sec
-    adc #COLO_NB
-    sta z:K_T
-    asl a
-    asl a
-    asl a
-    clc
-    adc z:K_T
-    adc #ES_I_COLO_CODE
+    tax
+    lda z:K_ADR, x
     rts
+
+; the neighbour sheets by (dv + 1) * 4 + du + 1, 0 = none; the generator's PAIRS
+ck_pair_banks:
+    .byte COLO_PAIR_BANK + 7, COLO_PAIR_BANK + 3, COLO_PAIR_BANK + 6, 0
+    .byte COLO_PAIR_BANK + 2, 0, COLO_PAIR_BANK + 0, 0
+    .byte COLO_PAIR_BANK + 5, COLO_PAIR_BANK + 1, COLO_PAIR_BANK + 4, 0
+    .byte 0, 0, 0, 0
 
 ; --- ck_first: the line's first texel coordinate for step (X), 8.8 + 128.5 -----
 ck_first:
@@ -654,75 +805,120 @@ ck_first:
 
 ; --- ck_map: the wheel's tilemap rows for this radius -------------------------
 ; 20 rows of 32 cells: covered cells count tiles up from JB_MBASE in drawing
-; order, each with the palette the light gives that place; the rest are blank
+; order, each with the palette the light gives that place; the rest are blank.
+; X = the cell (a word index into the light's table), Y = its place in BW-RAM,
+; DB = BW-RAM's bank
 ck_map:
     .a16
     .i16
+    phb
     lda a:ES_I_COLO_JOB + JB_MBASE
     sta z:K_TIL
     lda z:K_PIC
     clc
     adc #COLO_MAP_OFS
-    tax                         ; X = the cell, a BW-RAM offset
+    tay
     stz z:K_BND
-@mrow:
+    SF_SET_DB ES_B_COLO_PIC0_BANK
+    ldx #0
+@maprow:
     .a16
     phx
+    txa
+    clc
+    adc #64
+    sta z:K_T                   ; the row's end
     lda z:K_HWP
     clc
     adc z:K_BND
     tax
     lda f:colo_hw_bin, x
-    plx
     and #$00FF
     sta z:K_W
-    lda #COLO_HUB_COL
+    lda 1, s
+    clc
+    adc #(COLO_HUB_COL * 2)
     sec
     sbc z:K_W
-    sta z:K_L                   ; first covered column
-    lda #COLO_HUB_COL
+    sec
+    sbc z:K_W
+    sta z:K_L                   ; the first covered cell...
+    lda z:K_W
+    asl a
+    asl a
     clc
-    adc z:K_W
-    sta z:K_LFT                 ; one past the last
-    ldy #0
-@cell:
-    .a16
-    cpy z:K_L
-    bcc @blank
-    cpy z:K_LFT
-    bcs @blank
-    phx
+    adc z:K_L
+    sta z:K_LFT                 ; ...and the end of them
     lda z:K_BND
     asl a
-    asl a
-    asl a
-    asl a
-    asl a
-    sta z:K_T
-    tya
-    clc
-    adc z:K_T
     tax
-    lda f:colo_light_bin, x     ; the palette bits, high byte
-    and #$00FF
-    xba
-    ora z:K_TIL
-    inc z:K_TIL
+    lda f:colo_hid_bin + 0, x
+    jsr @hid
+    sta z:K_RL
+    lda f:colo_hid_bin + 1, x
+    jsr @hid
+    sta z:K_RN
     plx
-    bra @put
-@blank:
+    lda z:K_L
+    jsr @blanks
+    lda z:K_RL
+    cmp z:K_LFT
+    bcs @one                    ; no post in this row's part
+    jsr @tiles
+    lda z:K_RN
+    cmp z:K_LFT
+    bcc :+
+    lda z:K_LFT
+:   jsr @blanks
+@one:
     .a16
-    lda #COLO_BLANK_TILE
-@put:
-    .a16
-    sta f:ES_B_COLO_PIC0_LONG - ES_B_COLO_PIC0_OFS, x
-    inx
-    inx
-    iny
-    cpy #32
-    bcc @cell
+    lda z:K_LFT
+    jsr @tiles
+    lda z:K_T
+    jsr @blanks
     inc z:K_BND
     lda z:K_BND
     cmp #COLO_WBANDS
-    bcc @mrow
+    bcc @maprow
+    plb
+    rts
+; a post column (0-24, low byte of A) -> its cell in this row
+@hid:
+    .a16
+    and #$00FF
+    asl a
+    clc
+    adc z:K_T
+    sec
+    sbc #(64 - (COLO_HUB_COL - 12) * 2)
+    rts
+; blank cells up to A
+@blanks:
+    .a16
+    sta z:K_X
+    lda #COLO_BLANK_TILE
+    bra :++
+:   sta a:0, y
+    iny
+    iny
+    inx
+    inx
+:   cpx z:K_X
+    bcc :--
+    rts
+; tiles up to A
+@tiles:
+    .a16
+    sta z:K_X
+    bra :++
+:   lda f:colo_light_bin, x
+    ora z:K_TIL
+    sta a:0, y
+    inc z:K_TIL
+    iny
+    iny
+    inx
+    inx
+:   cpx z:K_X
+    bcc :--
     rts

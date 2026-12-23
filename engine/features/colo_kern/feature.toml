@@ -22,7 +22,7 @@ depends = ["sa1", "colo_rom"]
 
 [[claims.iram]]
 name = "colo_k"
-bytes = 128              # the kernel's direct page (layout: colo_kern.asm K_*)
+bytes = 192              # the kernel's direct page (layout: colo_kern.asm K_*)
 at = 0x0                 # page-aligned: a direct page whose low byte is not
                          # zero costs a cycle on every access
 

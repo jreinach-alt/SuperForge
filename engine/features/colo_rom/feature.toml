@@ -73,8 +73,100 @@ bytes = 1980              # half widths in tiles, 20 bands x 97 radii, the pinio
 
 [[claims.rom]]
 name = "colo_light"
-bytes = 640              # which wheel palette the light gives each cell, 20 x 32
+bytes = 1280             # tilemap words: the wheel palette the light gives each cell, 20 x 32
 
 [[claims.rom]]
 name = "colo_zoom"
 bytes = 2048              # 256 distances x 8 B: steps, radius, texture
+
+[[claims.rom]]
+name = "colo_glyph"
+bytes = 64               # OBJ name - 256 for characters 32-95, 0 = blank
+
+[[claims.rom]]
+name = "colo_hid"
+bytes = 40               # 20 bands x the columns the bearing post hides
+
+# The wheel's sheet again, eight times: each texel with one of its 8 neighbours in
+# the high nibble. At full size 93 % of a turned line's pixel pairs are such
+# neighbours, and one read then fetches both (docs/colossus.md §3).
+
+[[claims.rom]]
+name = "colo_p00"
+bytes = 32768
+window = 16
+
+[[claims.rom]]
+name = "colo_p01"
+bytes = 32768
+window = 17
+
+[[claims.rom]]
+name = "colo_p10"
+bytes = 32768
+window = 18
+
+[[claims.rom]]
+name = "colo_p11"
+bytes = 32768
+window = 19
+
+[[claims.rom]]
+name = "colo_p20"
+bytes = 32768
+window = 20
+
+[[claims.rom]]
+name = "colo_p21"
+bytes = 32768
+window = 21
+
+[[claims.rom]]
+name = "colo_p30"
+bytes = 32768
+window = 22
+
+[[claims.rom]]
+name = "colo_p31"
+bytes = 32768
+window = 23
+
+[[claims.rom]]
+name = "colo_p40"
+bytes = 32768
+window = 24
+
+[[claims.rom]]
+name = "colo_p41"
+bytes = 32768
+window = 25
+
+[[claims.rom]]
+name = "colo_p50"
+bytes = 32768
+window = 26
+
+[[claims.rom]]
+name = "colo_p51"
+bytes = 32768
+window = 27
+
+[[claims.rom]]
+name = "colo_p60"
+bytes = 32768
+window = 28
+
+[[claims.rom]]
+name = "colo_p61"
+bytes = 32768
+window = 29
+
+[[claims.rom]]
+name = "colo_p70"
+bytes = 32768
+window = 30
+
+[[claims.rom]]
+name = "colo_p71"
+bytes = 32768
+window = 31

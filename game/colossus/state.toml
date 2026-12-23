@@ -25,6 +25,10 @@ tmp2 = "u16@dp"
 crank = "u16@dp"         # the keeper's crank, 8.8 pictures
 spk = "u16@dp"           # the next spark to throw
 stm = "u16@dp"           # the next puff
+told = "u16@dp"          # what the words on screen say: 0 none, 1 the ending, 2 its
+                         # figures, 3 the chip never answered
+num = "u16[5]"           # numbers for the words, in reading order
+line = "u8[40]"          # a line being set
 frame = "u16@dp"         # TICK: ok — a plain counter for flicker and rhythm
 sx = "u16[32]"           # sparks: x, y, 8.8 picture pixels
 sy = "u16[32]"

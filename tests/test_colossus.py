@@ -40,18 +40,20 @@ WINDOWS = [(60, 6), (300, 10), (470, 10), (900, 12)]
 u16 = lambda b, o: int.from_bytes(b[o:o + 2], "little")  # noqa: E731
 
 
-@pytest.fixture(scope="module")
-def run(tmp_path_factory):
-    if not ROM.exists():
-        pytest.fail(f"{ROM} is not built — run `make colossus` first")
+STRAIN = SUPERFORGE / "build" / "colossus_strain.sfc"
+
+
+def film(tmp_path_factory, rom, windows, hands_on):
+    if not rom.exists():
+        pytest.fail(f"{rom} is not built — run `make colossus` first")
     import colossus_reference as C
     out, sym, recs, shots = tmp_path_factory.mktemp("colossus"), C.symbols(), {}, {}
-    m = M.Machine(str(ROM))
+    m = M.Machine(str(rom))
     at = m.ppu_frame_count
     m.advance(1)
     first = at()
-    last = WINDOWS[-1][0] + WINDOWS[-1][1]
-    want = {f for a, n in WINDOWS for f in range(a, a + n)}
+    last = windows[-1][0] + windows[-1][1]
+    want = {f for a, n in windows for f in range(a, a + n)}
     for f in range(1, last + 2):
         assert at() == first + f - 1
         recs[f] = C.record(m, sym, T)
@@ -60,6 +62,9 @@ def run(tmp_path_factory):
             shots[f] = np.asarray(Image.open(p).convert("RGB")).astype(int)
         else:
             m.advance(1)
+    if not hands_on:
+        m.close()
+        return recs, shots
     # hands on: drive it the other way, then send it back into the bore
     m.advance(200, pad1={"left": True})
     recs["left"] = C.record(m, sym, T)
@@ -69,13 +74,36 @@ def run(tmp_path_factory):
     return recs, shots
 
 
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    return film(tmp_path_factory, ROM, WINDOWS, True)
+
+
+@pytest.fixture(scope="module")
+def strained(tmp_path_factory):
+    return film(tmp_path_factory, STRAIN, [(300, 40), (700, 40)], False)
+
+
 def _jobs(recs):
     return {u16(r["mbox"], 4): r["job"] for f, r in recs.items() if isinstance(f, int)}
 
 
 def test_every_frame_is_one_whole_exact_picture(run):
+    assert whole_pictures(*run) >= 10
+
+
+def test_a_slow_chip_shows_late_pictures_never_wrong_ones(strained):
+    """the strained build: drawing takes up to twice as long, bands open late,
+    VBlanks go missing — every frame must still be one whole picture"""
+    recs, _ = strained
+    whole_pictures(*strained)
+    d = recs[max(recs)]["diag"]
+    assert u16(d, 16) > 20 and u16(d, 18) >= 4, "the strain did not bite"
+    assert u16(d, 20) > 10, "no half picture was ever sent again"
+
+
+def whole_pictures(recs, shots):
     import colossus_reference as C
-    recs, shots = run
     ref, jobs, seen, pinions = C.Reference(), _jobs(recs), [], 0
     for f, shot in shots.items():
         r = recs[f]
@@ -101,15 +129,15 @@ def test_every_frame_is_one_whole_exact_picture(run):
         pinions += p[2] > 0
         seen.append(k)
     assert seen == sorted(seen), "an older picture came back"
-    assert pinions >= 10
+    return pinions
 
 
 def test_the_parts_are_drawn_not_stored(run):
     """each picture's angle and scale are its own; as stored pictures the ones
-    this short run shows would already overflow the ROM"""
+    this short run shows would already overflow the ROM four times"""
     recs, _ = run
     poses = {(j[2:8], j[14:16]) for j in _jobs(recs).values()}
-    assert len(poses) * 384 * 32 > ROM.stat().st_size * 8
+    assert len(poses) * 346 * 32 > ROM.stat().st_size * 4
 
 
 def test_the_turn_is_smooth(run):
@@ -144,4 +172,6 @@ def test_the_windows_end_in_time_and_nothing_timed_out(run):
     assert u16(d, 2) <= 261, "the VBlank window ran into line 0"
     assert u16(d, 4) <= 12, "the top band's window ran into the picture"
     assert u16(d, 8) == 0, "a top band's IRQ came late"
+    assert u16(d, 16) == 0 and u16(d, 20) == 0, "a picture came late"
+    assert u16(d, 22) <= 420, f"a picture took {u16(d, 22)} of 524 lines: under 20 % spare"
     assert u16(s, 0) == 0 and u16(s, 8) == 0 and u16(s, 10) == 0

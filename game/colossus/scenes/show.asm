@@ -42,7 +42,10 @@ script:
     .word 40,  Z_DOCK, 0,        PAL_LIT,  1
     .word 230, 0,      .loword(-80), PAL_LIT,  0 ; back into the bore
     .word 150, 0,      .loword(-80), PAL_REST, 0 ; lamps down
-STEPS = 9
+    .word 300, 0,      24,       PAL_REST, 0 ; the ending: how it went
+STEPS = 10
+ST_END  = 9                     ; the last step's number
+
 
 enter:
     .a16
@@ -71,6 +74,7 @@ enter:
     stz z:US_SPK
     stz z:US_STM
     stz z:US_FRAME
+    stz z:US_TOLD
 .ifdef COLO_BENCH
 .ifndef COLO_BENCH_Z
 COLO_BENCH_Z = 255
@@ -116,6 +120,7 @@ tick:
     jsr sparks
     jsr steam
     jsr fixed_sprites
+    jsr words
     rts
 
 ; --- set_step: X = the step ----------------------------------------------------
@@ -138,7 +143,16 @@ set_step:
     sta z:US_OMT
     lda f:script + ST_PAL, x
     sta z:US_PALT
-    lda f:script + ST_EV, x
+    ldy z:US_STEP
+    cpy #1
+    bne :+
+    lda #0                      ; a new round: count its pictures afresh
+    sta f:ES_COLO_DIAG_LONG + COLO_D_PICS
+    sta f:ES_COLO_DIAG_LONG + COLO_D_SLOW
+    sta f:ES_COLO_DIAG_LONG + COLO_D_WORST
+    sta f:ES_COLO_DIAG_LONG + COLO_D_AGAIN
+    sta f:ES_COLO_DIAG_LONG + COLO_D_USED
+:   lda f:script + ST_EV, x
     beq :+
     ldx #(1 << 8)               ; a breath of steam from the boiler
     ldy #(78 << 8)
@@ -468,6 +482,7 @@ pump:
 :
     stz z:US_BUSY
     inc z:US_READY
+    jsr colo_answer
 @idle:
     .a16
     lda z:US_READY
@@ -579,6 +594,7 @@ pump:
     jsr sa1_call
     bcs @rts
     inc z:US_BUSY
+    jsr colo_ask
 @rts:
     .a16
     rts
@@ -959,4 +975,271 @@ fixed_sprites:
     lda #$AAAA
     sta f:ES_COLO_OAM_LONG + COLO_OAM_HI + 10
     rts
+; --- words: the ending's plain account of the round ---------------------------------
+; Letters are sprites, set once when the words change. Select, held during the
+; ending, puts the figures there instead (docs/colossus.md §8).
+words:
+    .a16
+    .i16
+    lda z:US_BUSY
+    beq @alive
+    sec
+    lda z:US_FRAME
+    sbc z:ES_COLO_ASKF
+    cmp #180                    ; three seconds without a picture
+    bcc @alive
+    lda #3
+    bra @set
+@alive:
+    .a16
+    lda z:US_STEP
+    cmp #ST_END
+    bne @none
+    lda z:US_MAN
+    bne @none
+    lda z:ES_INP_CUR
+    and #JOY_SELECT
+    beq :+
+    lda #2
+    bra @set
+:   lda #1
+    bra @set
+@none:
+    .a16
+    lda #0
+@set:
+    .a16
+    cmp z:US_TOLD
+    bne :+
+    rts
+:   sta z:US_TOLD
+    ; ---- off with the old ------------------------------------------------------
+    ldx #((COLO_TEXT_MAX - 1) * 4)
+:   lda #$F000
+    sta f:ES_COLO_OAM_LONG + COLO_O_TEXT * 4, x
+    dex
+    dex
+    dex
+    dex
+    bpl :-
+    ; ---- the numbers -----------------------------------------------------------
+    lda f:ES_COLO_DIAG_LONG + COLO_D_SLOW
+    sta f:US_NUM_LONG + 0
+    lda f:ES_COLO_DIAG_LONG + COLO_D_PICS
+    sta f:US_NUM_LONG + 2
+    lda z:US_TOLD
+    asl a
+    tax
+    lda f:@pages, x
+    beq @done
+    pha
+    lda z:US_TOLD
+    cmp #1
+    bne :+
+    lda f:US_NUM_LONG + 0
+    beq :+
+    pla
+    lda #page_late
+    pha
+:   lda z:US_TOLD
+    cmp #2
+    bne :+
+    jsr figures
+:   plx
+    ldy #(COLO_O_TEXT * 4)
+@line:
+    .a16
+    lda f:0, x                  ; the line's height, 0 = no more
+    and #$00FF
+    beq @done
+    sta z:US_TMP
+    inx
+    jsr set_line
+    bra @line
+@done:
+    .a16
+    rts
+@pages:
+    .word 0, page_smooth, page_figures, page_stopped
+figures:                        ; most lines a picture took, half pictures sent again,
+    .a16                        ; the longest first-tile wait, the windows' last lines
+    lda f:ES_COLO_DIAG_LONG + COLO_D_USED
+    sta f:US_NUM_LONG + 0
+    lda f:ES_COLO_DIAG_LONG + COLO_D_AGAIN
+    sta f:US_NUM_LONG + 2
+    lda a:ES_SA1_DIAG + 6
+    clc
+    adc a:ES_SA1_DIAG + 8
+    sta f:US_NUM_LONG + 4
+    lda f:ES_COLO_DIAG_LONG + COLO_D_W2
+    sta f:US_NUM_LONG + 6
+    lda f:ES_COLO_DIAG_LONG + COLO_D_W3
+    sta f:US_NUM_LONG + 8
+    rts
+; # = the next number; a line starts with its height on the picture
+page_smooth:
+    .byte 74, "IT RAN SMOOTHLY", 0
+    .byte 90, "ALL PICTURES CAME ON TIME", 0
+    .byte 114, "PRESS LEFT OR RIGHT TO DRIVE", 0
+    .byte 0
+page_late:
+    .byte 74, "IT LOST ITS STEP", 0
+    .byte 90, "# OF # PICTURES CAME LATE", 0
+    .byte 114, "PRESS LEFT OR RIGHT TO DRIVE", 0
+    .byte 0
+page_figures:
+    .byte 74, "USED # OF 524", 0
+    .byte 90, "AGAIN #   WAIT #", 0
+    .byte 106, "ENDS # AND #", 0
+    .byte 0
+page_stopped:
+    .byte 74, "THE SECOND CHIP STOPPED", 0
+    .byte 90, "TURN THE CONSOLE OFF AND ON", 0
+    .byte 0
+
+; --- set_line: X = a line's text, Y = the next free sprite's place in the OAM
+; image, US_TMP = its height -> X past the text, Y past its sprites. Centred
+set_line:
+    .a16
+    .i16
+    phy
+    ldy #0                      ; ---- into US_LINE, numbers written out
+@ch:
+    .a16
+    lda f:0, x
+    inx
+    and #$00FF
+    beq @end
+    cmp #'#'
+    bne @put
+    jsr @number
+    bra @ch
+@put:
+    .a16
+    phx
+    tyx
+    sep #$20
+    .a8
+    sta f:US_LINE_LONG, x
+    rep #$20
+    .a16
+    plx
+    iny
+    bra @ch
+@end:
+    .a16
+    sty z:US_TMP2               ; its length
+    ; ---- the letters -----------------------------------------------------------
+    tya
+    asl a
+    asl a
+    eor #$FFFF
+    sec
+    adc #128                    ; x = 128 - 4 * length
+    ora #0
+    sta z:US_RNG
+    lda z:US_TMP
+    clc
+    adc #COLO_Y0
+    xba
+    ora z:US_RNG
+    sta z:US_RNG                ; the first sprite's place (borrowed word; the
+    ply                         ;   sparks' next throw reseeds from it)
+    phx
+    ldx #0
+@let:
+    .a16
+    cpx z:US_TMP2
+    bcs @out
+    phx
+    lda f:US_LINE_LONG, x
+    and #$00FF
+    sec
+    sbc #32
+    tax
+    lda f:colo_glyph_bin, x
+    and #$00FF
+    beq @blank
+    ora #COLO_LOOK_TEXT
+    tyx
+    sta f:ES_COLO_OAM_LONG + 2, x
+    lda z:US_RNG
+    sta f:ES_COLO_OAM_LONG, x
+    iny
+    iny
+    iny
+    iny
+@blank:
+    .a16
+    lda z:US_RNG
+    clc
+    adc #8
+    sta z:US_RNG
+    plx
+    inx
+    bra @let
+@out:
+    .a16
+    plx
+    rts
+; the next of US_NUM in decimal at US_LINE + Y; the rest move up
+@number:
+    .a16
+    phx
+    lda f:US_NUM_LONG + 0
+    pha
+    .repeat 4, N
+    lda f:US_NUM_LONG + N * 2 + 2
+    sta f:US_NUM_LONG + N * 2
+    .endrepeat
+    tyx
+    ldy #0                      ; Y = the place's power of ten; leading zeros go
+@digit:
+    .a16
+    lda #'0'
+    sta z:US_RNG
+:   lda 1, s
+    cmp @tens, y
+    bcc :+
+    sbc @tens, y
+    sta 1, s
+    inc z:US_RNG
+    bra :-
+:   cpy #6
+    beq @emit
+    lda z:US_RNG
+    cmp #'0'
+    bne @emit
+    txa                         ; a leading zero, unless a digit went before it
+    beq @skip
+    phx
+    dex
+    lda f:US_LINE_LONG, x
+    plx
+    and #$00FF
+    cmp #'0'
+    bcc @skip
+    cmp #'9' + 1
+    bcs @skip
+@emit:
+    .a16
+    sep #$20
+    .a8
+    lda z:US_RNG
+    sta f:US_LINE_LONG, x
+    rep #$20
+    .a16
+    inx
+@skip:
+    .a16
+    iny
+    iny
+    cpy #8
+    bcc @digit
+    pla
+    txy
+    plx
+    rts
+@tens:
+    .word 1000, 100, 10, 1
 .endscope
