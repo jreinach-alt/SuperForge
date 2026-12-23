@@ -2966,3 +2966,6 @@ channel 5").
 - **surprise, MEDIUM:** reading the core's source gave a wrong rule (that it follows the
   SA-1's window), which explained the video nearly as well. An unbracketed macro argument
   makes the real rule simpler. Only running the source showed it.
+- **easy, LOW:** the board's rule went into a private emulator core in 14 lines, because
+  the lockstep patches keep the source tree buildable. A twin inside the ROM had been
+  tried first; once the ROM is right, such a twin only agrees with itself.

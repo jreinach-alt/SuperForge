@@ -156,14 +156,15 @@ it (64 rows = 128 tiles), in VBlank:
    of another (two 257-tile CHR claims).
 3. `sa1_cc1_close` — CDMA bit 7 ends it, SIC acknowledges.
 
-**Name bank `$40` in the source address.** `sa1_cc1_open` still writes the third byte
-(`$2234`) as 0, and the emulator accepts that. The FXPak core (sd2snes+ 3.0.1) then keeps
-only the low 13 bits: it reads the first 8 KiB of BW-RAM. A bitmap that lies past them
-comes out as another one. NIGHTWHEEL broke on a console this way
+**The source address names bank `$40`.** `sa1_cc1_open` writes it as the third byte
+(`$2234`). Until 2026-12-22 it wrote 0, which emulators accept and the FXPak core
+(sd2snes+ 3.0.1) does not: it then keeps the low 13 bits and reads the first 8 KiB of
+BW-RAM, whatever was asked for. NIGHTWHEEL broke on a console this way
 ([`nightwheel.md`](nightwheel.md) §10). `sa1_demo`'s second bitmap starts at `$2000`, so
-there it should show the first one instead; the image turns slowly, which hides it, and
-its self-check would say MISMATCH, but nobody recorded that. The change to `$40` waits
-for the console check.
+its earlier builds showed the first one instead there; the image turns slowly, which
+hides it. `tests/test_sa1_source_bank.py` holds the byte in the built ROMs, and runs the
+check ROM on an emulator that plays the board's rule. The normal DMA
+(`sa1x_dma_rom_iram`) takes a whole 24-bit ROM address and is not affected.
 
 The SA-1 arms the unit once (`sa1x_cc1_arm`, DCNT = `$B0`). Each half is its
 own open/close pair rather than one continuous 8 KiB pass: each conversion

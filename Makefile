@@ -762,12 +762,10 @@ $(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
 
 # The console check of the tile delivery (scenes/diag.asm), and its own two controls:
 # one loses a tile's place on purpose, one plays the console's board
-CO_DIAG := $(BUILD)/nightwheel_diag.sfc $(BUILD)/nightwheel_diag_slip.sfc $(BUILD)/nightwheel_diag_core.sfc \
-           $(BUILD)/nightwheel_core.sfc
+CO_DIAG := $(BUILD)/nightwheel_diag.sfc $(BUILD)/nightwheel_diag_slip.sfc $(BUILD)/nightwheel_diag_core.sfc
 $(BUILD)/nightwheel_diag.sfc:      CO_D := -D NW_DIAG
 $(BUILD)/nightwheel_diag_slip.sfc: CO_D := -D NW_DIAG -D NW_DIAG_SLIP
 $(BUILD)/nightwheel_diag_core.sfc: CO_D := -D NW_DIAG -D NW_CORE
-$(BUILD)/nightwheel_core.sfc:      CO_D := -D NW_CORE
 $(CO_DIAG): $(BUILD)/nightwheel.sfc
 	$(CA65) $(CO_D) $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(@:.sfc=.o) $(CO)/main.asm

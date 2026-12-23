@@ -1,9 +1,9 @@
 # Nightwheel — one enormous machine, turning live
 
-> Status: STAGE 2, and **broken on the console** (`game/nightwheel`, `make nightwheel`,
-> `tests/test_nightwheel.py`). It ran on an FXPak Pro: the music plays; the tower, the
-> keeper and the chain are right; the pinion, the wheel's lower rows and the moon are
-> not. The cause and the check that will confirm it are in §10. Built on the SA-1 board
+> Status: STAGE 2 (`game/nightwheel`, `make nightwheel`, `tests/test_nightwheel.py`).
+> The first build on a console (an FXPak Pro) played its music and drew the tower, the
+> keeper and the chain right, and broke up the pinion, the wheel and the moon (§10). The
+> cause is fixed; the fixed build has not run on a console yet. Built on the SA-1 board
 > ([`sa1.md`](sa1.md)).
 
 A great wheel comes forward out of the dark until it fills the screen, docks on
@@ -216,7 +216,7 @@ time and stays with the music. That is tested up to the start of the climb.
 Hold Select while the ending's words are up:
 
     LATE 0 OF 2000      pictures that took more than two frames, this round
-    USED 361 OF 524     the most scanlines from asking the SA-1 for a picture to
+    USED 365 OF 524     the most scanlines from asking the SA-1 for a picture to
                         having it, of the two frames it may take
     AGAIN 0   WAIT 0    half pictures sent again; the longest wait for a
                         conversion's first tile, plus those that never came
@@ -230,7 +230,7 @@ A third live part (a connecting rod or governor).
 
 ## 10. What the console showed, and why
 
-**The fault.** A conversion's source address has three bytes. `sa1_cc1_open` writes the
+**The fault.** A conversion's source address has three bytes. `sa1_cc1_open` wrote the
 third as 0. The emulator takes the address as an offset into BW-RAM either way. The
 cartridge's core (sd2snes+ 3.0.1, `sa1.v`) uses it whole only if it names bank `$40`;
 for bank 0 it keeps 13 bits, so **every conversion reads the first 8 KiB of BW-RAM**.
@@ -245,19 +245,23 @@ A picture is 13 KB and there are two, so what was sent was:
 
 **How it was established.** The core's own source, simulated with this ROM running on it
 (Icarus, `main.v` + `sa1.v`): bank 0 reads 3072 where 11264 was asked for; bank `$40`
-gives every tile right. `build/nightwheel_core.sfc` plays the same rule in the emulator:
-it breaks on the same 15 pictures as the owner's 3-second clip, and the lower rows go
-wrong at the same picture.
+gives every tile right. The same rule put into the emulator
+(`vendor/mesen_patches/sa1_cart_rule.patch`) breaks the ROM that failed on the same 15
+pictures as the owner's 3-second clip, and its lower rows go wrong at the same picture.
 
 **What it is not.** The conversion keeps up. In the simulation a tile takes 640 clocks
 with the SA-1 idle and at most 841 with it drawing, of the 1,024 there are, and no
 request is lost. Not in the simulation: the cart's own processor using the same memory.
 
-**The cure.** Write `$40`. It costs nothing. It waits for the check below.
+**The cure.** `sa1_cc1_open` writes `$40`. On the emulator with the
+board's rule the whole round is right: every picture of 5,400 frames, once each
+(2,696 screenshots), against the independent drawing; only the 20 frames of the closing
+fade differ, which the drawing does not have. The ROM that failed shows 108 wrong of
+160 there, over the wheel's approach.
 
-**A cost the emulator does not show.** The core stops the SA-1 while a conversion is
-open. That is about 78 of a picture's 524 lines, so the 30 % spare of §4 is nearer 15 %
-there (worked out, not measured).
+**A cost stock emulators do not show.** The core stops the SA-1 while a conversion is
+open. With that played too, a picture takes 401 of its 524 lines at the
+most: 23 % spare, not the 30 % of §4, and none late.
 
 **The check.** `make nightwheel_diag` builds `nightwheel_diag.sfc`
 (`game/nightwheel/diag.asm`): 416 known tiles sent in six ways, 8 times each, read back

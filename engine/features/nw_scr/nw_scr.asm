@@ -628,9 +628,6 @@ nw_src:
 nw_band_tiles:
     .a8
     .i16
-.ifdef NW_CORE
-    jsr nw_core_x
-.endif
     lda #NW_CDMA
     ldy #ES_I_NW_CCBUF_OFS
     jsr sa1_cc1_open
@@ -902,9 +899,6 @@ nw_nmi:
     jsr nw_wrow
     sep #$20
     .a8
-.ifdef NW_CORE
-    jmp nw_core_w2
-.endif
     lda #NW_CDMA
     ldy #ES_I_NW_CCBUF_OFS
     jsr sa1_cc1_open
@@ -944,85 +938,6 @@ nw_nmi:
 @none:
     .a8
     rts
-
-.ifdef NW_CORE
-; --- the console's board, played in the emulator ----------------------------------
-; There a conversion told bank 0 keeps only the low 13 bits: it reads the first 8 KiB
-; of BW-RAM, whatever was asked for. X = the offset, in and out. A8 I16
-nw_core_x:
-    .a8
-    .i16
-    rep #$20
-    .a16
-    txa
-    and #$1FFF
-    tax
-    sep #$20
-    .a8
-    rts
-nw_core_w2:                     ; W2's five rows: in two pieces where the 8 KiB end
-    .a8
-    .i16
-    ldy #(NW_ROW * 5)
-    lda z:ES_NW_PH
-    cmp #2
-    bne :+
-    ldy #(NW_ROW * 5 - 6 * 32)
-:   jsr nw_core_x
-    phy                         ; the bytes to go
-    rep #$20
-    .a16
-    txa
-    and #$1FFF
-    eor #$FFFF
-    clc
-    adc #((1 << 13) + 1)        ; to the 8 KiB's end
-    cmp 1, s
-    bcc :+
-    lda 1, s
-:   sta z:ES_NW_OFS + 2
-    pha
-    sep #$20
-    .a8
-    jsr nw_core_send
-    rep #$20
-    .a16
-    lda 3, s
-    sec
-    sbc 1, s
-    beq @whole
-    sta z:ES_NW_OFS + 2
-    lda 1, s
-    lsr a
-    clc
-    adc z:ES_NW_OFS
-    sta z:ES_NW_OFS
-    ldx #0
-    sep #$20
-    .a8
-    jsr nw_core_x
-    jsr nw_core_send
-    rep #$20
-    .a16
-@whole:
-    .a16
-    pla
-    pla
-    sep #$20
-    .a8
-    lda #NW_OK_W2
-    tsb z:ES_NW_OK
-    rts
-nw_core_send:
-    .a8
-    .i16
-    lda #NW_CDMA
-    ldy #ES_I_NW_CCBUF_OFS
-    jsr sa1_cc1_open
-    jsr nw_band_copy
-    lda #NW_CDMA
-    jmp sa1_cc1_close
-.endif
 
 ; --- W3: the pinion's first row, or half the tilemap; the palette when there is
 ; time for it (never beside the pinion); the flip ----------------------------------
