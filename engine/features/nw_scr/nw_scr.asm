@@ -206,8 +206,9 @@ nw_arm:
     ldx #ES_R_NW_OCHR_ADDR
     ldy #ES_R_NW_OCHR_SIZE
     jsr nw_up_vram
-    ; ---- the hall's 25 rows, and the chain ---------------------------------
-    lda #(NW_CAM_HALL / 8)
+    ; ---- the hall's 25 rows and the one above, which the docking's jolt shows;
+    ; the chain ---------------------------------------------------------------
+    lda #(NW_CAM_HALL / 8 - 1)
 :   pha
     sta z:ES_NW_ROW
     jsr nw_row_cells
@@ -788,7 +789,19 @@ nw_w1:
     sta z:ES_NW_OK
 @oam:
     .a8
+    ldx z:ES_NW_ROW             ; the camera waits for a row, and the top band to come
+    cpx #NW_NONE                ; is the picture's: then the sprites wait too, or they
+    beq @send                   ; would stand a line off the tower
+    lda z:ES_NW_PH
+    cmp #1
+    bne @send
+    lda z:ES_NW_MODE
+    bne @wait
+@send:
+    .a8
     jsr nw_send_oam
+@wait:
+    .a8
     lda #$80
     sta a:$2115
     ; ---- the chain's four tiles, where they have run to ------------------------

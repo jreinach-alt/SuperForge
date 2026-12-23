@@ -22,11 +22,11 @@ keeper tends it; he comes to work on a bicycle.
 | 7-14 | **Unfolds.** The wheel comes down the bore and docks: the picture jumps, steam bursts from the deck. Stillness | wheel, 0.36 to 1.0 |
 | 14-23 | **Works.** The pinion bites, the chain runs, sparks fountain and bounce on the deck | wheel + pinion |
 | 23-31 | **The climb.** Up the tower with the keeper on his lift, 464 lines | wheel, sinking away |
-| 31-55 | **The moon** comes up behind the gantry, growing and turning, and its light spreads over the iron | moon, 0.3 to 1.0 |
+| 31-55 | **The moon** comes up behind the gantry, growing and turning; the stars drown in its light, and the iron takes it on | moon, up to 136 lines across |
 | 55-61 | **It hangs.** The chain stops; he looks at it | moon |
 | 61-75 | **Down again**, and the wheel rolls back into its bore | wheel |
 | 75-82 | **He rides home.** Lamps down; he walks to his bicycle, rings the bell and goes | wheel |
-| 82-87 | **The ending**, in two lines of words: the moon is up, and whether every picture came on time | - |
+| 82-87 | **The ending**, in two lines of words: THE MOON IS UP, GOOD NIGHT | - |
 
 **Why it reads as heavy.** Big things are slow (a turn takes 5.7 s; speed is
 gained over 6 s) and small things are fast (sparks live half a second). A man
@@ -116,7 +116,9 @@ Measured in Mesen2 (NTSC), in emulated time, with the S-CPU delivering and
 playing the show as it always does.
 
 **The show.** The docked wheel with its pinion is the most work a picture can be:
-@@USED@@
+a picture takes 363 of the 524 scanlines it may, from asking to having it: 31 % spare
+(it was 7 % in stage 1). Over a whole round, 5,222 frames, no picture came late. The
+VBlank window ends on line 259 of 261 at the latest, the top band's on line 11 of 12.
 
 The two tables below are stage 1's, from a build that drew without waiting
 (`NW_BENCH`), before the neighbour sheets, with nothing skipped behind the post and

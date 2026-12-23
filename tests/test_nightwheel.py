@@ -37,12 +37,13 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 ROM = SUPERFORGE / "build" / "nightwheel.sfc"
-# first frame, frames: asleep; the wheel coming; at speed with the pinion and
+# first frame, frames: asleep; the wheel coming; its jolt as it docks; at speed with the pinion and
 # sparks; the climb, with the wheel sinking away; bare wall, where the scenes change
 # over; the roof coming; the moon rising; hanging; the way down, twice; the wheel
-# going back
-WINDOWS = [(60, 4), (600, 8), (1000, 12), (1500, 10), (1630, 24), (1780, 10),
-           (2300, 8), (3250, 6), (3760, 10), (4090, 10), (4380, 6)]
+# going back; the next round's title
+WINDOWS = [(60, 4), (600, 8), (768, 16), (1000, 12), (1500, 10), (1630, 24), (1780, 10),
+           (2300, 8), (3250, 6), (3760, 10), (4090, 10), (4380, 6),
+           (5310, 4)]
 STRAINED = [(600, 16), (1500, 40), (1640, 30), (2100, 20)]
 u16 = lambda b, o: int.from_bytes(b[o:o + 2], "little")  # noqa: E731
 
@@ -135,6 +136,15 @@ def test_a_new_picture_every_second_frame(run):
     a, b = 60, 1600             # (the scenes' change-over is a planned pause)
     flips = u16(recs[b]["diag"], 6) - u16(recs[a]["diag"], 6)
     assert flips * 2 == b - a, f"{flips} pictures in {b - a} frames"
+
+
+def test_the_title_opens_every_round(run):
+    """the letters on the screen, a round apart: the same, and there"""
+    _, shots = run
+    box = np.s_[96:142, 20:236]             # the title's two lines, over the dark hall
+    first, again = shots[62][box].max(-1) > 140, shots[5312][box].max(-1) > 140
+    assert first.sum() > 1000, "no title on the screen"
+    assert (first == again).all(), f"{(first != again).sum()} pixels of the title differ in round two"
 
 
 def test_every_control(tmp_path):

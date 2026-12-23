@@ -201,7 +201,7 @@ class Reference:
                 continue
             tries = [(r, light) for light in (r, recs[i - 1], recs[i - 2])]
             old = recs[i - 1]
-            for key in ("b1v", "pal"):          # committed by the top band before this frame,
+            for key in ("b1v", "pal", "shake"):          # committed by the top band before this frame,
                 if old[key] != r[key]:          #   or written after it
                     tries += [({**q, key: old[key]}, light) for q, light in tries]
             for q, light in tries:

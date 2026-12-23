@@ -1,5 +1,5 @@
-# nightwheel user state. TICK: ok throughout — the prototype runs per display
-# frame on NTSC; the timebase is stage 2's (docs/nightwheel.md §7).
+# nightwheel user state. TICK: ok throughout — the show counts sixtieths of a
+# second; on PAL it takes six steps in five frames (docs/nightwheel.md §7).
 [scene.show]
 busy = "u16@dp"          # the SA-1 is drawing a picture
 ready = "u16@dp"         # a picture is drawn and waits for the delivery
@@ -16,7 +16,7 @@ zv = "u16@dp"            # how fast it moves along the bore
 pino = "u16@dp"          # the pinion's teeth: which of 18 meets the wheel
 dock = "u16@dp"          # 1 = docked
 step = "u16@dp"          # the script's step
-t = "u16@dp"             # frames left in it. TICK: ok — stage 2 scales it
+t = "u16@dp"             # frames left in it. TICK: ok — in steps, not frames
 man = "u16@dp"           # frames the pad keeps the script waiting. TICK: ok
 palt = "u16@dp"          # the light the lamps are driven toward, 0-15
 rng = "u16@dp"

@@ -24,7 +24,7 @@ Z_SLOW   = 60
 MAN_HOLD = 360
 PAL_LIT  = 15
 PAL_REST = 3
-TOP_T    = 120                  ; TICK: ok — stage 2 puts the script on the timebase
+TOP_T    = 120                  ; TICK: ok — in steps: PAL takes six in five frames
 
 ; --- SND: ask for a sound. A16 I16 in and out; keeps X and Y ----------------------
 ; WIDTH-RISK: entry A16/I16, exit A16/I16; A8 for the queue's call
@@ -2120,6 +2120,8 @@ words:
     .a16
     lda z:US_TITLE
     beq @untitled
+    lda z:US_DARK               ; (dark between two rounds: the next one's title waits)
+    bne @none
     lda z:US_MAN                ; the title goes at a touch, or as the lamps come up
     bne @over
     lda z:US_STEP

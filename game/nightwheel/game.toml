@@ -1,7 +1,7 @@
 # nightwheel — one enormous machine, its great wheel and its pinion turned and
-# scaled LIVE by the SA-1 (docs/nightwheel.md). Stage 1: the prototype of one
-# full motion — the machine wakes, the wheel comes forward out of the bore,
-# docks, runs, brakes and goes back. The pad takes over whenever it is touched.
+# scaled LIVE by the SA-1, and then the moon it hauls up (docs/nightwheel.md).
+# A round of 87 seconds that plays by itself; the pad takes over whenever it is
+# touched.
 globals = ["scene_mgr", "input", "fade", "sa1", "nw_rom", "nw_kern",
            "audio", "region"]
 
