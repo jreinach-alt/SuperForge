@@ -12,7 +12,8 @@ NW_UPR = $4300 + ES_D_NW_UP_CH * 16
 NW_TOP     = 12               ; forced-blank lines above the picture
 NW_LINES   = 200
 NW_V_BOT   = NW_TOP + NW_LINES + 1 ; W1's internal scanline
-NW_V_TOP   = 1                         ; W3's
+NW_V_TOP   = 0                         ; W3's: HDMA's own start on this line is
+                                       ;   over before the handler's first DMA
 NW_V_SPLIT = 112
 NW_ROW     = 32 * 32            ; one row of 32 tiles, bytes
 NW_CDMA    = (5 << 2) | 1     ; character conversion: 32 tiles wide, 4bpp
@@ -27,7 +28,7 @@ NW_D_W2 = 2
 NW_D_W3 = 4
 NW_D_FLIPS = 6
 NW_D_LATE  = 8
-NW_D_CAD   = 10
+NW_D_TICK  = 10               ; the line the main thread's work ends on, at most
 NW_D_STAMP = 12
 NW_D_PICS  = 14               ; pictures shown since the show last cleared this
 NW_D_SLOW  = 16               ; ... of them, those that took more than 2 frames
@@ -37,9 +38,18 @@ NW_D_USED  = 22               ; ... the most lines from asking for a picture to
                                 ;   having it; 2 frames are 524 (NTSC)
 NW_OK_W1 = 1                  ; the windows that carried their half whole
 NW_OK_W2 = 2
-NW_W3_LAST = 2                ; the last line on which W3 may start a transfer...
+NW_W3_LAST = 1                ; the last line on which W3 may start a transfer...
 NW_FLIP_LAST = 8              ; ...or a flip
-.assert (ES_V_NW_BCHR - ES_V_NW_WCHR) = NW_BLANK_TILE * 16, error, "nw_scr: BG1's blank tile is the body's tile 0"
+; one CHR space, three users (feature.toml): the live sets, BG2's own tiles, the
+; tower's rows. BG1 numbers from its start, BG2 from 8K words in
+NW_BG2_BASE  = ES_V_NW_CHR + (2 << 12)
+NW_SLOT0     = (2 * NW_SET * 16 - (2 << 12)) / 16     ; BG2's number for slot 0's first tile: 192
+NW_SLOTS     = 26               ; blocks of 32: a row more than can ever show
+NW_T_DOWN    = 186              ; the chain running down (2 tiles), up (2), a blank:
+NW_T_BLANK   = 191              ;   set 1's last 6 tiles, which no picture reaches
+.assert NW_SLOT0 = 192 && ES_V_NW_CHR = 0, error, "nw_scr: the generator numbers tiles from this layout"
+.assert ES_V_NW_CHR_WORDS = (2 * NW_SET + NW_SLOTS * 32) * 16, error, "nw_scr: the CHR claim is the sets and the slots"
+NW_NONE      = $FFFF
 
 ; --- nw_vline: A = the scanline now -----------------------------------------
 ; in A8 I16, out A16 I16. Clobbers A
@@ -117,6 +127,21 @@ nw_arm:
     stz z:ES_NW_OK
     stz z:ES_NW_WATCH
     stz z:ES_NW_ENTRY
+    stz z:ES_NW_PLACE
+    lda #1
+    sta z:ES_NW_FRESH
+    stz z:ES_NW_CHAINP
+    lda #NW_CAM_HALL
+    sta z:ES_NW_CAM
+    sta z:ES_NW_CAMN
+    lda #NW_NONE
+    sta z:ES_NW_ROW
+    sta z:ES_NW_FRAME
+    lda #.loword(0 - NW_CAM_HALL)
+    sta z:ES_NW_B1V
+    stz z:ES_NW_B1H
+    lda #NW_MATH_HALL
+    sta z:ES_NW_MATH
     ldx #(ES_NW_DIAG_SIZE - 2)
     lda #0
 :   sta f:ES_NW_DIAG_LONG, x
@@ -139,24 +164,22 @@ nw_arm:
     sta a:$2107
     lda #ES_V_NW_BMAP_SC_BASE
     sta a:$2108
-    lda #(ES_V_NW_WCHR_NBA | (ES_V_NW_BCHR_NBA << 4))
+    lda #(ES_V_NW_CHR_NBA | ((ES_V_NW_CHR_NBA + 2) << 4))
     sta a:$210B
     lda #((1 << 5) | (ES_V_NW_OCHR >> 13)) ; OBSEL: 8x8 and 32x32
     sta a:$2101
     lda #%00010011
     sta a:$212C                 ; TM: BG1 BG2 OBJ
     stz a:$2130                 ; CGWSEL: math everywhere, fixed colour
-    lda #%10000001
-    sta a:$2131                 ; CGADSUB: subtract, from BG1 alone
     jsr nw_scroll
     lda #$80
     sta a:$2115                 ; VMAIN: word step after the high byte
     rep #$20
     .a16
     ; ---- the wheel's tiles and maps start clear -----------------------------
-    ldx #ES_V_NW_WCHR
+    ldx #ES_V_NW_CHR
     stx a:$2116
-    ldx #ES_V_NW_WCHR_WORDS
+    ldx #ES_V_NW_CHR_WORDS
 :   stz a:$2118
     dex
     bne :-
@@ -178,17 +201,31 @@ nw_arm:
     ldx #ES_R_NW_OCHR_ADDR
     ldy #ES_R_NW_OCHR_SIZE
     jsr nw_up_vram
-    ldx #ES_V_NW_BCHR
-    stx a:$2116
-    lda #ES_R_NW_BCHR_BANK
-    ldx #ES_R_NW_BCHR_ADDR
-    ldy #ES_R_NW_BCHR_SIZE
+    ; ---- the hall's 25 rows, and the chain ---------------------------------
+    lda #(NW_CAM_HALL / 8)
+:   pha
+    sta z:ES_NW_ROW
+    jsr nw_row_cells
+    jsr nw_row_src              ; X = source, A = bank
+    ldy #(32 * 32)
     jsr nw_up_vram
-    ldx #ES_V_NW_BMAP
+    jsr nw_row_map
+    lda #.loword(ES_NW_CELLS)
+    tax
+    lda #ES_NW_CELLS_BANK
+    ldy #64
+    jsr nw_up_vram
+    pla
+    inc a
+    cmp #(NW_CAM_HALL / 8 + 25)
+    bcc :-
+    lda #NW_NONE
+    sta z:ES_NW_ROW
+    ldx #(NW_BG2_BASE + NW_T_DOWN * 16)
     stx a:$2116
-    lda #ES_R_NW_BMAP_BANK
-    ldx #ES_R_NW_BMAP_ADDR
-    ldy #ES_R_NW_BMAP_SIZE
+    lda #ES_R_NW_CHAIN_BANK
+    ldx #ES_R_NW_CHAIN_ADDR
+    ldy #128
     jsr nw_up_vram
     ; ---- every sprite parked -------------------------------------------------
     ldx #0
@@ -210,6 +247,8 @@ nw_arm:
     sep #$20
     .a8
     jsr nw_send_pal
+    lda #1
+    sta z:ES_NW_OAMALL
     jsr nw_send_oam
     ; ---- the light's channel -------------------------------------------------
     ldx #(ES_H_NW_LIGHT_CH * 16)
@@ -235,26 +274,248 @@ nw_arm:
     .a16
     rts
 
-; --- nw_scroll: both layers' offsets, thrown by the shake -------------------
+; --- nw_scroll: both layers' offsets from the camera, thrown by the shake; the
+; blender's layer ----------------------------------------------------------------
 ; in/out A8 I16. Clobbers A
 nw_scroll:
     .a8
     .i16
-    stz a:$210D
-    stz a:$210D
+    lda z:ES_NW_MATH
+    sta a:$2131                 ; CGADSUB
+    lda z:ES_NW_B1H
+    sta a:$210D
+    lda z:ES_NW_B1H + 1
+    sta a:$210D
     stz a:$210F
     stz a:$210F
-    lda #<NW_VOFS
+    rep #$20
+    .a16
+    lda z:ES_NW_SHAKE
     clc
-    adc z:ES_NW_SHAKE
-    sta a:$210E
+    adc z:ES_NW_CAM
+    clc
+    adc #.loword(NW_VOFS)
     pha
-    lda #>NW_VOFS
-    sta a:$210E
+    sep #$20
+    .a8
+    sta a:$2110
+    xba
+    sta a:$2110
+    rep #$20
+    .a16
     pla
-    sta a:$2110
-    lda #>NW_VOFS
-    sta a:$2110
+    clc
+    adc z:ES_NW_B1V
+    sep #$20
+    .a8
+    sta a:$210E
+    xba
+    sta a:$210E
+    rts
+
+; --- the tower's rows ------------------------------------------------------------
+; Row r (0-82) shows from map row r mod 32 and keeps its 32 tiles in slot r mod 26.
+
+; --- nw_row_cells: a row's 32 map words, ready for the bottom band ----------------
+; CONTRACT nw_row_cells
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   in:       ES_NW_ROW = the tower row, 0-82
+;   out:      ES_NW_CELLS = its map words: each cell's own tile in the row's slot,
+;             the chain's shared tiles, or the blank
+;   clobbers: A, X, Y, N, Z, C; ES_NW_OFS
+;   assumes:  the main thread or scene enter
+;   tail:     rts
+nw_row_cells:
+    .a16
+    .i16
+    SF_ASSERT_WIDTH 16, 16, "nw_row_cells"
+    lda z:ES_NW_ROW
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    tax                         ; the row's cells in ROM
+    lda z:ES_NW_ROW
+    jsr nw_slot
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc #NW_SLOT0
+    sta z:ES_NW_OFS             ; the first tile's number
+    ldy #0
+@cell:
+    .a16
+    lda f:nw_cells_bin, x
+    bpl @own
+    cmp #NW_NONE
+    beq @clear
+    and #((1 << 15) - 1)        ; names its tile itself: the chain
+    bra @put
+@clear:
+    .a16
+    lda #NW_T_BLANK
+    bra @put
+@own:
+    .a16
+    clc
+    adc z:ES_NW_OFS
+@put:
+    .a16
+    phx
+    tyx
+    sta f:ES_NW_CELLS_LONG, x
+    plx
+    inc z:ES_NW_OFS
+    inx
+    inx
+    iny
+    iny
+    cpy #64
+    bcc @cell
+    rts
+; A mod 26
+nw_slot:
+    .a16
+:   cmp #NW_SLOTS
+    bcc :+
+    sbc #NW_SLOTS
+    bra :-
+:   rts
+; nw_row_src: VMADD = the row's slot; A = its tiles' bank, X = their address
+nw_row_src:
+    .a16
+    .i16
+    lda z:ES_NW_ROW
+    jsr nw_slot
+    xba
+    asl a                       ; x 512 words
+    clc
+    adc #(ES_V_NW_CHR + 2 * NW_SET * 16)
+    sta a:$2116
+    lda z:ES_NW_ROW
+    and #31
+    xba
+    asl a
+    asl a                       ; x 1,024 bytes
+    clc
+    adc #ES_R_NW_ROWS0_ADDR
+    tax
+    lda z:ES_NW_ROW
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #ES_R_NW_ROWS0_BANK
+    rts
+; nw_row_map: VMADD = the row's place in BG2's map
+nw_row_map:
+    .a16
+    .i16
+    lda z:ES_NW_ROW
+    and #31
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc #ES_V_NW_BMAP
+    sta a:$2116
+    rts
+
+; --- nw_band_from: one GP-DMA to VMADD on the band channel ----------------------
+; in A8 I16: A = bank, X = address, Y = bytes, VMADD set. Clobbers A
+nw_band_from:
+    .a8
+    .i16
+    sta a:NW_BQ + 4
+    stx a:NW_BQ + 2
+    sty a:NW_BQ + 5
+    lda #ES_H_NW_BQ_DMAP
+    sta a:NW_BQ + 0
+    lda #ES_H_NW_BQ_BBAD
+    sta a:NW_BQ + 1
+    lda #(1 << ES_H_NW_BQ_CH)
+    sta a:$420B
+    rts
+
+; --- nw_job: what the top band has time for when no pinion rides in it: the row
+; the camera is waiting for, else one picture of the keeper -----------------------
+; in/out A8 I16
+nw_job:
+    .a8
+    .i16
+    lda #$80
+    sta a:$2115
+    ldx z:ES_NW_ROW
+    cpx #NW_NONE
+    beq @keeper
+    rep #$20
+    .a16
+    jsr nw_row_src
+    ldy #(32 * 32)
+    sep #$20
+    .a8
+    jsr nw_band_from
+    ldx #NW_NONE
+    stx z:ES_NW_ROW             ; its cells went in at the bottom band
+    rts
+@keeper:
+    .a8
+    ldx z:ES_NW_FRAME
+    cpx #NW_NONE
+    beq @rts
+    ; ---- 4 name rows of 4: ES_NW_FRAME = picture, ES_NW_FRAMET = first name ----
+    rep #$20
+    .a16
+    txa
+    xba
+    asl a                       ; x 512
+    clc
+    adc #ES_R_NW_KEEP_ADDR
+    tax
+    lda z:ES_NW_FRAMET
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc #ES_V_NW_OCHR
+    sta z:ES_NW_OFS
+    lda #4
+    sta z:ES_NW_OFS + 2
+:   lda z:ES_NW_OFS
+    sta a:$2116
+    clc
+    adc #(16 * 16)
+    sta z:ES_NW_OFS
+    ldy #128
+    sep #$20
+    .a8
+    lda #ES_R_NW_KEEP_BANK
+    jsr nw_band_from
+    rep #$20
+    .a16
+    txa
+    clc
+    adc #128
+    tax
+    dec z:ES_NW_OFS + 2
+    bne :-
+    sep #$20
+    .a8
+    ldx #NW_NONE
+    stx z:ES_NW_FRAME
+@rts:
+    .a8
     rts
 
 ; --- nw_send_pal: palette step ES_NW_PALK -> CGRAM ------------------------
@@ -267,16 +528,26 @@ nw_send_pal:
     sta a:NW_BC + 0
     lda #ES_H_NW_BC_BBAD
     sta a:NW_BC + 1
-    lda #ES_R_NW_PALS_BANK
-    sta a:NW_BC + 4
     rep #$20
     .a16
     lda z:ES_NW_PALK
     xba
     asl a                       ; x 512
     clc
-    adc #ES_R_NW_PALS_ADDR
-    sta a:NW_BC + 2
+    ldy z:ES_NW_PLACE
+    beq :+
+    adc #ES_R_NW_ROOF_ADDR
+    ldy #ES_R_NW_ROOF_BANK
+    bra :++
+:   adc #ES_R_NW_HALL_ADDR
+    ldy #ES_R_NW_HALL_BANK
+:   sta a:NW_BC + 2
+    sep #$20
+    .a8
+    tya
+    sta a:NW_BC + 4
+    rep #$20
+    .a16
     lda #(ES_C_NW_PAL_WORDS * 2)
     sta a:NW_BC + 5
     sep #$20
@@ -285,26 +556,45 @@ nw_send_pal:
     sta a:$420B
     rts
 
-; --- nw_send_oam: the shadow -> OAM -----------------------------------------
+; --- nw_send_oam: the shadow -> OAM: all of it, or the entries the hall uses and
+; the size bits (what the letters and the stars do not need, the bands do) --------
 ; in/out A8 I16. Forced blank
 nw_send_oam:
     .a8
     .i16
-    stz a:$2102
-    stz a:$2103
     lda #ES_H_NW_BO_DMAP
     sta a:NW_BO + 0
     lda #ES_H_NW_BO_BBAD
     sta a:NW_BO + 1
     lda #ES_NW_OAM_BANK
     sta a:NW_BO + 4
+    ldx #0
+    stx a:$2102
     ldx #ES_NW_OAM
     stx a:NW_BO + 2
     ldx #NW_OAM_ALL
+    lda z:ES_NW_PH              ; (never all of it beside a wheel row)
+    dec a
+    beq @part
+    lda z:ES_NW_OAMALL
+    bne :+
+@part:
+    .a8
+    ldx #(NW_O_TEXT * 4)
+:   stx a:NW_BO + 5
+    lda #(1 << ES_H_NW_BO_CH)
+    sta a:$420B
+    cpx #NW_OAM_ALL
+    beq :+
+    ldx #(NW_OAM_LOW / 2)
+    stx a:$2102
+    ldx #(ES_NW_OAM + NW_OAM_LOW)
+    stx a:NW_BO + 2
+    ldx #32
     stx a:NW_BO + 5
     lda #(1 << ES_H_NW_BO_CH)
     sta a:$420B
-    rts
+:   rts
 
 ; --- nw_src: X = the picture's BW-RAM offset + A ----------------------------
 ; in A16 I16 (A = an offset into the picture), out X. Clobbers A
@@ -366,7 +656,7 @@ nw_wrow:
 :   pha
     lsr a                       ; bytes -> VRAM words
     clc
-    adc #ES_V_NW_WCHR
+    adc #ES_V_NW_CHR
     ldy z:ES_NW_BUF
     beq :+
     clc
@@ -378,6 +668,8 @@ nw_wrow:
 ; =============================================================================
 ; nw_irq — the scanline IRQ: W1 below the picture, W3 above it
 ; =============================================================================
+; The rail supplies band_hold / band_release (NMITIMEN is scene code's to write):
+; no NMI, and what came due meanwhile, at once.
 ; WIDTH-RISK: interrupt entry, width unknown. Full push, DB = D = 0, full
 ; restore. Which band fired is read off the V counter, never remembered.
 nw_irq:
@@ -435,7 +727,9 @@ nw_irq:
     jsr irq_arm_v
     sep #$20
     .a8
-    jsr nw_w1
+    jsr band_hold               ; W1 may run past line 225: the NMI waits, or it
+    jsr nw_w1                   ;   would take VMADD from under it
+    jsr band_release
     ldy #NW_D_W1
     jsr nw_note
 @out:
@@ -458,6 +752,7 @@ nw_w1:
     .a8
     .i16
     stz z:ES_NW_OK
+    stz z:ES_NW_ROWM
     lda z:ES_NW_PH
     beq @oam
     cmp #2
@@ -488,7 +783,41 @@ nw_w1:
     sta z:ES_NW_OK
 @oam:
     .a8
-    jmp nw_send_oam
+    jsr nw_send_oam
+    lda #$80
+    sta a:$2115
+    ; ---- the chain's four tiles, where they have run to ------------------------
+    rep #$20
+    .a16
+    lda #(NW_BG2_BASE + NW_T_DOWN * 16)
+    sta a:$2116
+    lda z:ES_NW_CHAINP
+    and #$0F00                  ; 16 places, 8.8
+    lsr a                       ; x 128 bytes
+    clc
+    adc #ES_R_NW_CHAIN_ADDR
+    tax
+    ldy #128
+    sep #$20
+    .a8
+    lda #ES_R_NW_CHAIN_BANK
+    jsr nw_band_from
+    ; ---- the cells of the row the camera waits for: nobody sees them yet -------
+    ldx z:ES_NW_ROW
+    cpx #NW_NONE
+    beq :+
+    rep #$20
+    .a16
+    jsr nw_row_map
+    ldx #.loword(ES_NW_CELLS)
+    ldy #64
+    sep #$20
+    .a8
+    lda #ES_NW_CELLS_BANK
+    jsr nw_band_from
+    lda #1
+    sta z:ES_NW_ROWM            ; ...and they are in
+:   rts
 
 ; --- nw_pin_row: the pinion's row for this half (32 names) -------------------
 nw_pin_row:
@@ -560,7 +889,11 @@ nw_nmi:
     lda #ES_B_NW_PIC0_BANK
     sta a:NW_VQ + 4
     ldy #(NW_ROW * 5)
-    sty a:NW_VQ + 5
+    lda z:ES_NW_PH
+    cmp #2
+    bne :+
+    ldy #(NW_ROW * 5 - 6 * 32)  ; the set's last six tiles are not a picture's
+:   sty a:NW_VQ + 5
     lda #(1 << ES_H_NW_VQ_CH)
     sta a:$420B
     lda #NW_CDMA
@@ -586,13 +919,24 @@ nw_nmi:
 nw_w3:
     .a8
     .i16
-    jsr nw_scroll
+    jsr nw_w3_send
+    ; ---- the camera moves unless the row it needs is still outside -------------
+    ldx z:ES_NW_ROW
+    cpx #NW_NONE
+    bne :+
+    ldx z:ES_NW_CAMN
+    stx z:ES_NW_CAM
+:   jmp nw_scroll
+
+nw_w3_send:
+    .a8
+    .i16
     lda z:ES_NW_ENTRY
     cmp #(NW_W3_LAST + 1)
     lda z:ES_NW_PH
     bne :+
     bcs @rts
-    jmp nw_pal_due
+    jmp nw_spare
 @rts:
     .a8
     rts
@@ -603,12 +947,13 @@ nw_w3:
     lda z:ES_NW_MODE
     beq @quiet
     cmp #NW_M_MAP
-    beq @map
-    lda z:ES_NW_PH
+    bne :+
+    jmp @map
+:   lda z:ES_NW_PH
     cmp #2
     beq @quiet
     jsr nw_pin_row
-    bra @flip
+    jmp @flip
 @late:
     .a8
     ; ---- entered late: only a flip that needs nothing more still fits ---------
@@ -658,9 +1003,11 @@ nw_w3:
     sep #$20
     .a8
     jsr nw_band_copy
+    jsr nw_pal_due
+    bra @flip
 @quiet:
     .a8
-    jsr nw_pal_due
+    jsr nw_spare
 @flip:
     .a8
     lda z:ES_NW_PH
@@ -707,8 +1054,11 @@ nw_w3:
     tax
     sec
     sbc f:ES_NW_DIAG_LONG + NW_D_STAMP
-    sta f:ES_NW_DIAG_LONG + NW_D_CAD
-    cmp f:ES_NW_DIAG_LONG + NW_D_WORST
+    ldy z:ES_NW_FRESH           ; the first of a scene follows a pause, not a delay
+    beq :+
+    stz z:ES_NW_FRESH
+    lda #2
+:   cmp f:ES_NW_DIAG_LONG + NW_D_WORST
     bcc :+
     sta f:ES_NW_DIAG_LONG + NW_D_WORST
 :   cmp #3
@@ -722,6 +1072,25 @@ nw_w3:
     txa
     sta f:ES_NW_DIAG_LONG + NW_D_STAMP
     sep #$20
+    .a8
+    rts
+
+; --- nw_spare: a top band with nothing of the picture's in it: the palette if it
+; is due, else a job. A row whose cells are not in yet waits ------------------------
+nw_spare:
+    .a8
+    .i16
+    ldx z:ES_NW_ROW
+    cpx #NW_NONE
+    beq :+
+    lda z:ES_NW_ROWM
+    beq @rts
+    jmp nw_job                  ; the camera goes first
+:   lda z:ES_NW_PALK
+    cmp z:ES_NW_PALN
+    bne nw_pal_due
+    jmp nw_job
+@rts:
     .a8
     rts
 
@@ -826,6 +1195,8 @@ nw_sync:
     SF_ASSERT_WIDTH 16, 16, "nw_sync"
     sep #$20
     .a8
+    ldy #NW_D_TICK
+    jsr nw_note
     stz z:ES_NW_LIVE
     lda #1
     sta z:ES_SM_NMI
@@ -854,6 +1225,10 @@ nw_idle_rom:
     and #$0F
     bne nw_idle_rom
     stz z:ES_NW_WATCH
+@clock:
+    .a8
+    lda a:ES_SM_FRAME
+    sta z:ES_NW_DONEF
     sei                         ; (the band IRQ reads the same counter)
     lda a:$2137
     lda a:$213F
@@ -863,8 +1238,9 @@ nw_idle_rom:
     cli
     and #1
     sta z:ES_NW_DONE + 1
-    lda a:ES_SM_FRAME
-    sta z:ES_NW_DONEF
+    lda a:ES_SM_FRAME           ; an NMI in between: line and frame disagree
+    cmp z:ES_NW_DONEF
+    bne @clock
     bra nw_idle_rom
 nw_idle_end:
 .assert ES_SM_FRAME_BANK = $7E && (ES_SM_FRAME >> 13) = 0, error, "nw_scr: the stub reads the frame counter with DB = 0"

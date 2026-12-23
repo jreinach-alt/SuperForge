@@ -17,6 +17,7 @@
 
 OM_RUN   = 192                  ; full speed: 3 angle units a frame, ~5.7 s a turn
 OM_CREEP = 64
+PARK     = 224 << 8            ; a 32-line sprite nobody sees: lines 224-255
 Z_DOCK   = 255 << 8
 Z_FAST   = 236                  ; 1/256 steps of the bore a frame
 Z_SLOW   = 60
@@ -25,27 +26,34 @@ PAL_LIT  = 15
 PAL_REST = 3
 TOP_T    = 120                  ; TICK: ok — stage 2 puts the script on the timebase
 
-; --- the script: 6 words a step — frames, wheel's place, speed, lamps, event --
+; --- the script: 6 words a step — frames, wheel's place, speed, lamps, camera, event
 ST_LEN = 0
 ST_Z   = 2
 ST_OM  = 4
 ST_PAL = 6
-ST_EV  = 8
-ST_SIZE = 10
+ST_CAM = 8
+ST_EV  = 10
+HALL = NW_CAM_HALL
+ROOF = NW_CAM_ROOF
 script:
-    .word 100, 0,      24,       PAL_REST, 0 ; asleep: something turns far down
-    .word 90,  0,      OM_CREEP, PAL_LIT,  1 ; the keeper cranks; the lamps come up
-    .word 372, Z_DOCK, 112,      PAL_LIT,  0 ; the wheel comes forward
-    .word 50,  Z_DOCK, 0,        PAL_LIT,  0 ; docked: stillness
-    .word 600, Z_DOCK, OM_RUN,   PAL_LIT,  1 ; the pinion bites; up to speed
-    .word 130, Z_DOCK, 0,        PAL_LIT,  2 ; the brake
-    .word 40,  Z_DOCK, 0,        PAL_LIT,  1
-    .word 230, 0,      .loword(-80), PAL_LIT,  0 ; back into the bore
-    .word 150, 0,      .loword(-80), PAL_REST, 0 ; lamps down
-    .word 300, 0,      24,       PAL_REST, 0 ; the ending: how it went
-STEPS = 10
-ST_END  = 9                     ; the last step's number
-
+    .word 200,  0,      24,       PAL_REST, HALL, 0 ; asleep: something turns far down
+    .word 200,  0,      OM_CREEP, PAL_LIT,  HALL, 1 ; the keeper cranks; the lamps come up
+    .word 372,  Z_DOCK, 112,      PAL_LIT,  HALL, 0 ; the wheel comes forward
+    .word 50,   Z_DOCK, 0,        PAL_LIT,  HALL, 0 ; docked: stillness
+    .word 560,  Z_DOCK, OM_RUN,   PAL_LIT,  HALL, 1 ; the pinion bites; the chain runs
+    .word 500,  Z_DOCK, OM_RUN,   PAL_LIT,  ROOF, 0 ; up with the keeper
+    .word 1440, Z_DOCK, OM_RUN,   PAL_LIT,  ROOF, 0 ; the moon
+    .word 330,  Z_DOCK, 0,        PAL_LIT,  ROOF, 0 ; it hangs
+    .word 520,  Z_DOCK, 0,        PAL_LIT,  HALL, 0 ; down again
+    .word 300,  0,      .loword(-80), PAL_LIT,  HALL, 1 ; the wheel goes back into the bore
+    .word 430,  0,      .loword(-80), PAL_REST, HALL, 0 ; lamps down; he rides home
+    .word 300,  0,      24,       PAL_REST, HALL, 0 ; the ending: how it went
+STEPS = 12
+ST_COME = 2
+ST_MOON = 6
+ST_HANG = 7
+ST_HOME = 10
+ST_END  = 11                    ; the last step's number
 
 enter:
     .a16
@@ -75,6 +83,16 @@ enter:
     stz z:US_STM
     stz z:US_FRAME
     stz z:US_TOLD
+    stz z:US_CV
+    stz z:US_CF
+    stz z:US_DROP
+    stz z:US_MOON
+    stz z:US_KS
+    stz z:US_KX
+    stz z:US_FQN
+    stz z:US_DARK
+    lda #HALL
+    sta z:US_CAMT
 .ifdef NW_BENCH
 .ifndef NW_BENCH_Z
 NW_BENCH_Z = 255
@@ -116,11 +134,17 @@ tick:
     jsr pump
     jsr run_script
     jsr motion
+    jsr camera
+    jsr keeper
     jsr lamps
     jsr sparks
     jsr steam
     jsr fixed_sprites
     jsr words
+    jsr stars
+    lda z:US_TOLD
+    ora z:ES_NW_PLACE
+    sta z:ES_NW_OAMALL
     rts
 
 ; --- set_step: X = the step ----------------------------------------------------
@@ -133,7 +157,8 @@ set_step:
     sta z:US_TMP
     asl a
     asl a
-    adc z:US_TMP                ; x 10
+    adc z:US_TMP
+    adc z:US_TMP                ; x 12
     tax
     lda f:script + ST_LEN, x
     sta z:US_T
@@ -143,6 +168,8 @@ set_step:
     sta z:US_OMT
     lda f:script + ST_PAL, x
     sta z:US_PALT
+    lda f:script + ST_CAM, x
+    sta z:US_CAMT
     ldy z:US_STEP
     cpy #1
     bne :+
@@ -170,14 +197,25 @@ run_script:
     stx z:US_MAN
     ldx #PAL_LIT
     stx z:US_PALT
-    bit #JOY_UP
-    beq :+
+    bit #JOY_UP                 ; up: the wheel forward; once it is docked, the climb
+    beq @no_up
     ldx #Z_DOCK
     stx z:US_ZT
-:   bit #JOY_DOWN
-    beq :+
+    ldy z:US_DOCK
+    beq @no_up
+    stz z:US_CAMT
+@no_up:
+    .a16
+    bit #JOY_DOWN               ; down: back to the hall; then the wheel into its bore
+    beq @no_down
+    ldx #HALL
+    stx z:US_CAMT
+    cpx z:ES_NW_CAM
+    bne @no_down
     stz z:US_ZT
-:   bit #JOY_LEFT
+@no_down:
+    .a16
+    bit #JOY_LEFT
     beq :+
     ldx #.loword(-OM_RUN)
     stx z:US_OMT
@@ -202,21 +240,66 @@ run_script:
     beq @auto
     dec z:US_MAN
     bne @rts
-    ldx #2                      ; hands off: carry on from "comes forward"
-    jmp set_step
+    ldx #ST_COME                ; hands off: carry on from where things stand
+    lda z:ES_NW_CAM
+    cmp #HALL
+    beq :++
+    ldx #ST_MOON
+    lda z:US_MOON
+    cmp #(240 << 8)
+    bcc :+
+    ldx #ST_HANG
+:   jmp set_step
+:   lda z:US_KS                 ; (in the hall, but he has gone home: he must come back)
+    cmp #K_LEAVE
+    bcc :+
+    lda #K_BACK
+    sta z:US_KS
+    stz z:US_FQN
+:   jmp set_step
 @auto:
     .a16
+    lda z:US_DARK
+    bne @dark
     dec z:US_T
+    beq @over
+    lda z:US_STEP               ; the round's last breath fades out
+    cmp #ST_END
     bne @rts
-    ldx z:US_STEP
-    inx
-    cpx #STEPS
-    bcc :+
-    ldx #0
-:   jmp set_step
+    lda z:US_T
+    cmp #17
+    bne @rts
+    sep #$20
+    .a8
+    jsr fade_start_out
+    rep #$20
+    .a16
 @rts:
     .a16
     rts
+@over:
+    .a16
+    ldx z:US_STEP
+    inx
+    cpx #STEPS
+    bcs :+
+    jmp set_step
+:   inc z:US_DARK               ; dark: the keeper comes back to his crank unseen
+    lda #K_BACK
+    sta z:US_KS
+    rts
+@dark:
+    .a16
+    lda z:US_KS
+    bne @rts
+    stz z:US_DARK
+    sep #$20
+    .a8
+    jsr fade_start_in
+    rep #$20
+    .a16
+    ldx #0
+    jmp set_step
 
 ; --- motion: the wheel follows, with weight -------------------------------------
 motion:
@@ -291,6 +374,42 @@ motion:
     clc
     adc z:US_OM
     sta z:US_ANG
+    ; ---- the chain runs with the docked wheel, and hauls the moon --------------
+    lda z:US_DOCK
+    beq @nochain
+    lda z:US_OM
+    cmp #$8000
+    ror a
+    cmp #$8000
+    ror a                       ; speed / 4
+    sta z:US_TMP
+    clc
+    adc z:US_OM
+    clc
+    adc z:ES_NW_CHAINP          ; about a line a frame at full speed
+    sta z:ES_NW_CHAINP
+    lda z:ES_NW_PLACE           ; the moon waits for the camera
+    beq @nochain
+    lda z:ES_NW_CAMN
+    cmp #32
+    bcs @nochain
+    lda z:US_TMP
+    bmi @sinks
+    clc
+    adc z:US_MOON
+    bcc :+
+    lda #$FFFF
+:   sta z:US_MOON
+    bra @nochain
+@sinks:
+    .a16
+    clc
+    adc z:US_MOON
+    bcs :+
+    lda #0
+:   sta z:US_MOON
+@nochain:
+    .a16
     ; ---- the throw of the dock dies away ---------------------------------------
     lda z:ES_NW_SHAKE
     beq @still
@@ -423,7 +542,20 @@ pin_angle:
 lamps:
     .a16
     .i16
-    lda z:US_FRAME
+    lda z:ES_NW_PLACE
+    beq :+
+    lda z:US_MOON               ; under the roof the moon lights the iron
+    xba
+    and #$00FF
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #8
+    sta z:US_PALT
+:   lda z:US_FRAME
     and #7
     bne @flick
     lda z:US_PALT
@@ -434,6 +566,21 @@ lamps:
     bra @flick
 :   dec z:ES_NW_PALK
 @flick:
+    .a16
+    lda z:ES_NW_PLACE
+    beq @hall
+    lda z:US_MOON               ; the sky's table: 16 nights
+    xba
+    and #$00F0
+    asl a
+    sta z:US_TMP
+    asl a
+    asl a
+    adc z:US_TMP                ; x 160
+    clc
+    adc #(ES_R_NW_COLD_ADDR + NW_SKY)
+    bra @table
+@hall:
     .a16
     ; ---- the light on the wheel: deep is dark -------------------------------
     lda z:US_ZPOS
@@ -458,6 +605,8 @@ lamps:
     adc z:US_TMP                ; x 160
     clc
     adc #ES_R_NW_COLD_ADDR
+@table:
+    .a16
     sta f:ES_SM_HDMA_LONG + ES_H_NW_LIGHT_CH * 16 + 2
     rts
 
@@ -500,10 +649,22 @@ pump:
     sta z:ES_NW_PH            ; the next W1 starts it
 @kick:
     .a16
-    lda z:US_BUF
+    lda z:ES_NW_CAMN            ; passing the wall: nothing live shows, and the
+    cmp #NW_SWAP_LO             ;   SA-1 must be idle when the scenes change over
+    bcc :+
+    cmp #(NW_SWAP_HI + 1)
+    bcs :+
+    rts
+:   lda z:US_BUF
     eor #1
     sta z:US_BUF
     sta a:ES_I_NW_JOB + JB_BUF
+    lda z:ES_NW_PLACE
+    sta a:ES_I_NW_JOB + JB_KIND
+    beq @wheel
+    jmp @moon
+@wheel:
+    .a16
     ; ---- the wheel at this distance ------------------------------------------
     lda z:US_ZPOS
     xba
@@ -532,7 +693,37 @@ pump:
     .a16
     sta a:ES_I_NW_JOB + JB_WTEX
     stx a:ES_I_NW_JOB + JB_WBANK
-    ; ---- does this set's tilemap fit the radius? ------------------------------
+    ; ---- the map's rows that can be seen: the hall sinks as the camera climbs --
+    stz a:ES_I_NW_JOB + JB_LO
+    lda #231
+    sec
+    sbc z:US_DROP
+    bcs :+
+    lda #0
+:   lsr a
+    lsr a
+    lsr a
+    and #%11100                 ; by fours, with a margin
+    cmp #20
+    bcc :+
+    lda #20
+:   sta a:ES_I_NW_JOB + JB_HI
+@fits:
+    .a16
+    ; ---- does this set's tilemap fit the radius and the rows? ------------------
+    lda a:ES_I_NW_JOB + JB_HI
+    asl a
+    asl a
+    asl a
+    asl a
+    ora a:ES_I_NW_JOB + JB_LO
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    ora z:US_TMP                ; radius (7 bits), LO by fours, HI by fours
+    sta z:US_TMP
     ldy #0
     lda z:US_BUF
     asl a
@@ -549,7 +740,16 @@ pump:
     cmp #16
     lda #1
     bcc @pin
+    lda z:ES_NW_PLACE
+    bne @nopin
+    lda z:US_DROP
+    cmp #180
+    bcs @nopin                  ; it has sunk out of sight
     lda z:US_DOCK               ; ...then it turns only when the wheel has it
+    bra @pin
+@nopin:
+    .a16
+    lda #0
 @pin:
     .a16
     asl a                       ; NW_M_PIN = 2
@@ -561,7 +761,23 @@ pump:
     beq :+
     lda #NW_SET
 :   sta a:ES_I_NW_JOB + JB_MBASE
-    ; ---- the angles: the pinion turns 4 times as fast, the other way ----------
+    lda z:ES_NW_PLACE
+    beq :+
+    ; ---- the moon turns as it comes, and a little by itself --------------------
+    lda z:US_MOON
+    xba
+    and #$00FF
+    sta z:US_TMP
+    lda z:US_FRAME
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc z:US_TMP
+    and #NW_TURN_MASK
+    sta a:ES_I_NW_JOB + JB_WANG
+    jmp @call
+:   ; ---- the angles: the pinion turns 4 times as fast, the other way ----------
     lda z:US_ANG
     xba
     and #$00FF
@@ -590,6 +806,8 @@ pump:
     sta a:ES_I_NW_JOB + JB_PON
     stz a:ES_I_NW_JOB + JB_COUNT
 .endif
+@call:
+    .a16
     lda #nw_job_draw
     jsr sa1_call
     bcs @rts
@@ -598,6 +816,52 @@ pump:
 @rts:
     .a16
     rts
+@moon:
+    .a16
+    ; ---- the moon at this size -------------------------------------------------
+    lda z:US_MOON
+    xba
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    tax
+    lda f:nw_zoom_bin + NW_ZOOM_MOON + 0, x
+    sta a:ES_I_NW_JOB + JB_WSX
+    lda f:nw_zoom_bin + NW_ZOOM_MOON + 2, x
+    sta a:ES_I_NW_JOB + JB_WSY
+    lda f:nw_zoom_bin + NW_ZOOM_MOON + 4, x
+    sta a:ES_I_NW_JOB + JB_WR
+    sta z:US_TMP
+    lda f:nw_zoom_bin + NW_ZOOM_MOON + 6, x
+    bne :+
+    lda #NW_WHEEL_CEN
+    ldx #NW_MOON_BANK
+    bra :++
+:   lda #NW_MOON_CEN2
+    ldx #NW_PIN_BANK
+:   sta a:ES_I_NW_JOB + JB_WTEX
+    stx a:ES_I_NW_JOB + JB_WBANK
+    ; ---- its rows: the upper ones leave the top as the camera goes down --------
+    lda #20
+    sta a:ES_I_NW_JOB + JB_HI
+    lda z:ES_NW_CAMN
+    clc
+    adc z:ES_NW_B1V
+    bmi @all
+    lsr a
+    lsr a
+    lsr a
+    dec a
+    dec a
+    bmi @all
+    and #%11100
+    bra :+
+@all:
+    .a16
+    lda #0
+:   sta a:ES_I_NW_JOB + JB_LO
+    jmp @fits
 
 ; --- rnd: A = 16 random bits ------------------------------------------------------
 rnd:
@@ -670,6 +934,9 @@ sparks:
     .i16
     lda z:US_DOCK
     beq @fly
+    lda z:US_DROP
+    cmp #150
+    bcs @fly
     lda z:US_OM
     bpl :+
     eor #$FFFF
@@ -740,7 +1007,9 @@ sparks:
     and #$00FF
     cmp #206
     bcs @gone
-    clc
+    adc z:US_DROP
+    cmp #206
+    bcs @park                   ; below the picture for now
     adc #(NW_Y0 - 4)
     sec
     sbc z:ES_NW_SHAKE
@@ -845,6 +1114,9 @@ steam:
     lda z:US_FRAME
     and #63
     bne @rise
+    lda z:US_DROP
+    cmp #60
+    bcs @rise
     lda z:ES_NW_PALK
     cmp #8
     bcc @rise
@@ -883,9 +1155,14 @@ steam:
     and #$00FF
     sta z:US_TMP
     lda f:US_PY_LONG, x
+    xba
+    and #$00FF
     clc
-    adc #(NW_Y0 << 8)
-    and #$FF00
+    adc z:US_DROP
+    cmp #200
+    bcs @park
+    adc #NW_Y0
+    xba
     ora z:US_TMP
     sta z:US_TMP
     lda f:US_PL_LONG, x         ; 63 .. 0 -> pictures 0 .. 3
@@ -917,64 +1194,745 @@ steam:
     txa
     asl a
     tax
-    lda #$F000
+    lda #PARK
     sta f:ES_NW_OAM_LONG + NW_O_STEAM * 4, x
     plx
 @next:
     .a16
     dex
     dex
-    bpl @each
+    bmi :+
+    jmp @each
+:   rts
+
+; --- band_hold / band_release: the bottom band's work and the NMI, in turn ---------
+; in/out A8. Turning the NMI on again inside VBlank raises the one that came due
+band_hold:
+    .a8
+    lda #((1 << 5) | 1)
+    sta a:$4200                 ; V-IRQ + auto-joypad, no NMI
+    rts
+band_release:
+    .a8
+    lda #((1 << 7) | (1 << 5) | 1)
+    sta a:$4200
     rts
 
-; --- fixed_sprites: the keeper at his crank, the bicycle, the pinion ----------------
+; --- place: a 32x32 sprite of the hall ------------------------------------------------
+; X = its entry * 4, A = its look, US_TMP2 = x, Y = its line in the hall. Off the
+; picture it is parked
+place:
+    .a16
+    .i16
+    sta f:ES_NW_OAM_LONG + 2, x
+    tya
+    clc
+    adc z:US_DROP
+at_line:                        ; ...or A = its line on the picture
+    .a16
+    cmp #200
+    bcs :+
+    adc #NW_Y0
+    sec
+    sbc z:ES_NW_SHAKE
+    and #$00FF
+    xba
+    ora z:US_TMP2
+    bra :++
+:   lda #PARK
+:   sta f:ES_NW_OAM_LONG, x
+    rts
+
+; --- fixed_sprites: the pinion; the size bits ------------------------------------------
 fixed_sprites:
     .a16
     .i16
-    ; ---- the crank turns while something is asked of the wheel -----------------
-    lda z:US_OMT
+    .repeat 4, N
+    lda #(NW_PIN_X + (N & 1) * 32)
+    sta z:US_TMP2
+    ldx #((NW_O_PIN + N) * 4)
+    ldy #(NW_PIN_Y + (N / 2) * 32)
+    lda z:ES_NW_PINSET
+    clc
+    adc #(NW_LOOK_PIN + N * 4)      ; palette 4
+    jsr place
+    .endrepeat
+    ; ---- the large ones' size bits: entries 32-47 --------------------------------
+    lda #$AAAA
+    sta f:ES_NW_OAM_LONG + NW_OAM_HI + 8
+    sta f:ES_NW_OAM_LONG + NW_OAM_HI + 10
+    rts
+
+; --- camera: up the tower and down again ------------------------------------------------
+; It gathers speed, eases into its stop, goes one line a frame while something
+; live shows and two past bare wall, where the two scenes change over. A new row
+; is asked for one step ahead; until the top band has it, the camera waits
+CAM_SLOW = 1 << 8
+CAM_FAST = 2 << 8
+camera:
+    .a16
+    .i16
+    ldx z:ES_NW_ROW
+    inx
+    beq :+
+    rts                         ; still waiting for a row
+:   lda z:US_CAMT
+    cmp z:ES_NW_CAMN
+    bne @going
+    stz z:US_CV
+    jmp @seen
+@going:
+    .a16
+    ldx z:ES_NW_CAMN
+    cpx #HALL
+    bne :+
+    ldx z:US_KS                 ; not without the keeper
+    cpx #K_LIFT
+    beq :+
+    stz z:US_CV
+    jmp @seen
+:   sec
+    sbc z:ES_NW_CAMN
+    bcs :+
+    eor #$FFFF
+    inc a
+:   sta z:US_TMP                ; the way to go
+    asl a
+    asl a
+    asl a
+    adc #32                     ; easing: 1/32 of it a frame, and a little
+    ldx z:ES_NW_CAMN
+    cpx #200
+    bcc @slow
+    cpx #264
+    bcs @slow
+    cmp #CAM_FAST
+    bcc @cap
+    lda #CAM_FAST
+    bra @cap
+@slow:
+    .a16
+    cmp #CAM_SLOW
+    bcc @cap
+    lda #CAM_SLOW
+@cap:
+    .a16
+    sta z:US_TMP2
+    lda z:US_CV
+    clc
+    adc #4
+    cmp z:US_TMP2
+    bcc :+
+    lda z:US_TMP2
+:   sta z:US_CV
+    clc
+    adc z:US_CF
+    pha
+    and #$00FF
+    sta z:US_CF
+    pla
+    xba
+    and #$00FF
+    cmp z:US_TMP
+    bcc :+
+    lda z:US_TMP
+:   sta z:US_TMP2               ; lines to go this frame
+    bne :+
+    jmp @seen
+:   lda z:US_CAMT
+    cmp z:ES_NW_CAMN
+    bcs @down
+    ; ---- up --------------------------------------------------------------------
+    lda z:ES_NW_CAMN
+    sec
+    sbc z:US_TMP2
+    ldx z:ES_NW_PLACE
+    bne :+
+    cmp #NW_SWAP_LO
+    bcs :+
+    lda #NW_SWAP_LO             ; the roof is not ready to be seen
+:   tay
+    lsr a
+    lsr a
+    lsr a
+    sta z:US_TMP                ; the row at the top, then and now
+    lda z:ES_NW_CAMN
+    lsr a
+    lsr a
+    lsr a
+    bra @row
+@down:
+    .a16
+    lda z:ES_NW_CAMN
+    clc
+    adc z:US_TMP2
+    ldx z:ES_NW_PLACE
+    beq :+
+    cmp #(NW_SWAP_HI + 1)
+    bcc :+
+    lda #NW_SWAP_HI
+:   tay
+    clc
+    adc #199
+    lsr a
+    lsr a
+    lsr a
+    sta z:US_TMP                ; the row at the bottom, then and now
+    lda z:ES_NW_CAMN
+    clc
+    adc #199
+    lsr a
+    lsr a
+    lsr a
+@row:
+    .a16
+    sty z:ES_NW_CAMN
+    cmp z:US_TMP
+    beq @seen
+    lda z:US_TMP
+    sta z:ES_NW_ROW
+    jsr nw_row_cells
+@seen:
+    .a16
+    ; ---- change over, once the last picture of the old scene is through ---------
+    lda z:ES_NW_CAMN
+    cmp #NW_SWAP_LO
+    bcc @follow
+    cmp #(NW_SWAP_HI + 1)
+    bcs @follow
+    ldx #0
+    lda z:US_CAMT
+    cmp #232
+    bcs :+
+    inx
+:   cpx z:ES_NW_PLACE
+    beq @follow
+    lda z:US_BUSY
+    ora z:US_READY
+    ora z:ES_NW_PH
+    bne @follow
+    stx z:ES_NW_PLACE
+    lda #1
+    sta z:ES_NW_FRESH
+    lda #NW_NONE
+    sta z:US_MAPR0
+    sta z:US_MAPR1
+    sta z:ES_NW_PALN
+    lda #NW_MATH_HALL
+    cpx #0
+    beq :+
+    lda #NW_MATH_ROOF
+:   sta z:ES_NW_MATH
+@follow:
+    .a16
+    ; ---- what hangs on the camera -----------------------------------------------
+    lda #HALL
+    sec
+    sbc z:ES_NW_CAMN
+    sta z:US_DROP
+    lda z:ES_NW_PLACE
+    bne :+
+    stz z:ES_NW_B1H
+    lda #.loword(0 - HALL)
+    sta z:ES_NW_B1V
+    lda z:US_DROP
+    bne @rts
+    stz z:US_MOON               ; back in the hall: tomorrow's moon
+@rts:
+    .a16
+    rts
+:   lda #.loword(NW_HUB_COL * 8 - NW_MOON_X)
+    sta z:ES_NW_B1H
+    lda z:US_MOON
+    xba
+    and #$00FF
+    asl a
+    tax
+    lda #(NW_MOON_ROW - NW_MOON_Y)
+    sec
+    sbc f:nw_zoom_bin + NW_PATH_MOON, x
+    sta z:ES_NW_B1V
+    rts
+
+; --- the keeper ------------------------------------------------------------------------------
+; Four pictures of him fit in VRAM (places 0-3; 4 is the bicycle's), so what he
+; does next is brought in behind what he does now, one picture a free top band.
+K_CRANK = 0                     ; at the crank: places 0-3 turn it
+K_HOLD  = 1                     ; stands (place 1) while the lift is brought in
+K_LIFT  = 2                     ; on the lift: 2 looks out, 3 looks up; 0 the crank alone
+K_BACK1 = 3                     ; stepping off to work again
+K_BACK2 = 4
+K_LEAVE = 5                     ; stepping off to go home
+K_WALK  = 6                     ; 1 and 2 walk, 3 the lift empty
+K_MOUNT = 7
+K_RIDE  = 8                     ; 2, 1, 4
+K_GONE  = 9
+K_BACK  = 10                    ; unseen, back to the crank
+KEEP_X  = 44
+BIKE_X  = 146
+.macro BRING bk_place, bk_picture
+    .word (bk_place << 8) | bk_picture
+.endmacro
+b_lift:   BRING 2, 0
+          BRING 3, 1
+          BRING 0, 12
+          .word NW_NONE
+b_back1:  BRING 1, 9
+          BRING 3, 11
+          .word NW_NONE
+b_back2:  BRING 0, 8
+          BRING 2, 10
+          .word NW_NONE
+b_leave:  BRING 3, 7
+          BRING 1, 2
+          .word NW_NONE
+b_walk:   BRING 2, 3
+          .word NW_NONE
+b_mount:  BRING 2, 4
+          .word NW_NONE
+b_ride:   BRING 1, 5
+          BRING 4, 6
+          .word NW_NONE
+b_all:    BRING 0, 8
+          BRING 1, 9
+          BRING 2, 10
+          BRING 3, 11
+          BRING 4, 13
+          .word NW_NONE
+bring:                          ; X = a list
+    .a16
+    .i16
+    ldy #0
+:   lda f:0, x
+    cmp #NW_NONE
+    beq :+
+    phx
+    tyx
+    sta f:US_FQ_LONG, x
+    plx
+    inx
+    inx
+    iny
+    iny
+    bra :-
+:   sty z:US_FQN
+    rts
+
+keeper:
+    .a16
+    .i16
+    ; ---- hand the next picture to the top band ----------------------------------
+    lda z:US_FQN
+    beq @idle
+    lda z:ES_NW_FRAME
+    cmp #NW_NONE
+    bne @act
+    lda f:US_FQ_LONG
+    pha
+    and #$00FF
+    sta z:ES_NW_FRAME
+    pla
+    xba
+    and #$00FF
+    asl a
+    asl a
+    clc
+    adc #192
+    cmp #208
+    bcc :+
+    lda #256                    ; the bicycle's own place
+:   sta z:ES_NW_FRAMET
+    ldx #0
+:   lda f:US_FQ_LONG + 2, x
+    sta f:US_FQ_LONG, x
+    inx
+    inx
+    cpx #14
+    bcc :-
+    dec z:US_FQN
+    dec z:US_FQN
+    bra @act
+@idle:
+    .a16
+    lda z:ES_NW_FRAME
+    cmp #NW_NONE
+    bne @act
+    jsr settled                 ; everything asked for is in
+@act:
+    .a16
+    ; ---- nobody anywhere, then who is there --------------------------------------
+    lda #PARK
+    sta f:ES_NW_OAM_LONG + NW_O_MAN * 4
+    sta f:ES_NW_OAM_LONG + NW_O_BIKE * 4
+    sta f:ES_NW_OAM_LONG + NW_O_POST * 4
+    sta f:ES_NW_OAM_LONG + NW_O_CAGE * 4
+    lda z:US_KS
+    asl a
+    tax
+    jsr (@does, x)
+    lda z:US_KS                 ; the bicycle, unless he is on it
+    cmp #K_BACK
+    bcs @rts
+    cmp #K_RIDE
+    bcs @rts
+    lda #BIKE_X
+    sta z:US_TMP2
+    ldx #(NW_O_BIKE * 4)
+    ldy #NW_FEET
+    lda #NW_LOOK_BIKE
+    jmp place
+@rts:
+    .a16
+    rts
+@does:
+    .addr k_crank, k_hold, k_lift, k_lift2, k_hold, k_lift2, k_walk, k_mount, k_ride, k_post, k_back, k_none
+; A = the place shown (0-4) -> its look
+look:
+    .a16
+    cmp #4
+    beq :+
+    asl a
+    asl a
+    ora #NW_LOOK_MAN
+    rts
+:   lda #NW_LOOK_BIKE
+    rts
+; the man at US_TMP2 on the hall's deck, A = the place shown
+man_at:
+    .a16
+    .i16
+    jsr look
+    ldx #(NW_O_MAN * 4)
+    ldy #NW_FEET
+    jmp place
+k_crank:
+    .a16
+    .i16
+    lda z:US_OMT                ; it turns while something is asked of the wheel
     beq :+
     lda z:US_CRANK
     clc
     adc #28
     sta z:US_CRANK
-:   lda z:ES_NW_SHAKE
-    and #$00FF
-    xba
-    sta z:US_TMP                ; the throw, in OAM's y byte
-    lda #(((NW_FEET + NW_Y0) << 8) | 44)
-    sec
-    sbc z:US_TMP
-    sta f:ES_NW_OAM_LONG + NW_O_MAN * 4
+:   lda #KEEP_X
+    sta z:US_TMP2
+    lda z:US_CAMT
+    cmp #HALL
+    bne @go
     lda z:US_CRANK
     xba
     and #3
-    asl a
-    asl a
-    ora #NW_LOOK_MAN          ; palette 2
-    sta f:ES_NW_OAM_LONG + NW_O_MAN * 4 + 2
-    lda #(((NW_FEET + NW_Y0) << 8) | 146)
-    sec
-    sbc z:US_TMP
-    sta f:ES_NW_OAM_LONG + NW_O_BIKE * 4
-    lda #NW_LOOK_BIKE                ; name 256
-    sta f:ES_NW_OAM_LONG + NW_O_BIKE * 4 + 2
-    .repeat 4, N
-    lda #(((NW_PIN_Y + NW_Y0 + (N / 2) * 32) << 8) | (NW_PIN_X + (N & 1) * 32))
-    sec
-    sbc z:US_TMP
-    sta f:ES_NW_OAM_LONG + (NW_O_PIN + N) * 4
-    lda z:ES_NW_PINSET
+    jmp man_at
+@go:
+    .a16
+    lda #K_HOLD
+    sta z:US_KS
+    ldx #.loword(b_lift)
+    jsr bring
+k_hold:
+    .a16
+    .i16
+    lda #KEEP_X
+    sta z:US_TMP2
+    lda #1
+    jmp man_at
+k_lift:
+    .a16
+    .i16
+    lda z:ES_NW_CAMN            ; back on the ground, and wanted there?
+    cmp #HALL
+    bne @up
+    cmp z:US_CAMT
+    bne @up
+    lda z:US_MAN
+    bne @work
+    lda z:US_STEP
+    cmp #ST_HOME
+    bcs @home
+    cmp #ST_HANG + 1
+    bcs @up                     ; he waits while the wheel goes back
+@work:
+    .a16
+    lda #K_BACK1
+    sta z:US_KS
+    ldx #.loword(b_back1)
+    jsr bring
+    bra k_lift2
+@home:
+    .a16
+    lda #K_LEAVE
+    sta z:US_KS
+    ldx #.loword(b_leave)
+    jsr bring
+    bra k_lift2
+@up:
+    .a16
+    ldy #3                      ; he looks up on the way, and at the moon
+    lda z:US_CV
+    bne k_shown
+    lda z:ES_NW_PLACE
+    bne k_shown
+k_lift2:
+    .a16
+    .i16
+    ldy #2
+k_shown:
+    .a16
+    lda #KEEP_X
+    sta z:US_TMP2
+    tya
+    jsr look
+    ldx #(NW_O_MAN * 4)
+    sta f:ES_NW_OAM_LONG + 2, x
+    lda #NW_FEET                ; the lift rides with the camera
+    jsr at_line
+k_post:
+    .a16
+    .i16
+    lda #KEEP_X
+    sta z:US_TMP2
+    ldx #(NW_O_POST * 4)
+    ldy #NW_FEET
+    lda #NW_LOOK_MAN            ; place 0: the crank alone
+    jsr place
+    lda z:US_KS
+    cmp #K_WALK
+    bcc :+
+    ldx #(NW_O_CAGE * 4)
+    ldy #NW_FEET
+    lda #(NW_LOOK_MAN + 12)     ; place 3: the lift empty
+    jmp place
+:   rts
+k_walk:
+    .a16
+    .i16
+    jsr k_post
+    lda z:US_KX
     clc
-    adc #(NW_LOOK_PIN + N * 4)      ; palette 4
-    sta f:ES_NW_OAM_LONG + (NW_O_PIN + N) * 4 + 2
-    .endrepeat
-    ; ---- the large ones' size bits: entries 32-47 --------------------------------
-    lda #$AAAA
-    sta f:ES_NW_OAM_LONG + NW_OAM_HI + 8
-    lda #$AAAA
-    sta f:ES_NW_OAM_LONG + NW_OAM_HI + 10
+    adc #150
+    sta z:US_KX
+    xba
+    and #$00FF
+    sta z:US_TMP2
+    cmp #(BIKE_X - 4)
+    bcc @stroll
+    lda #K_MOUNT
+    sta z:US_KS
+    ldx #.loword(b_mount)
+    jsr bring
+    bra @one
+@stroll:
+    .a16
+    lda z:US_FQN                ; the second step is not in yet
+    bne @one
+    lda z:US_KX
+    and #(8 << 8)
+    beq @one
+    lda #2
+    jmp man_at
+@one:
+    .a16
+    lda #1
+    jmp man_at
+k_mount:
+    .a16
+    .i16
+    jsr k_post
+    lda #(BIKE_X - 4)
+    sta z:US_TMP2
+    lda #1
+    jmp man_at
+k_ride:
+    .a16
+    .i16
+    jsr k_post
+    lda z:US_KX
+    clc
+    adc #380                    ; a line and a half a frame
+    sta z:US_KX
+    bcs @away
+    xba
+    and #$00FF
+    sta z:US_TMP2
+    lda z:US_FQN
+    beq :+
+    lda #2                      ; only the first picture of him riding is in
+    jmp man_at
+:   lda z:US_FRAME
+    lsr a
+    lsr a
+    and #3
+    tax
+    lda f:@legs, x
+    and #$00FF
+    jmp man_at
+@away:
+    .a16
+    lda #K_GONE
+    sta z:US_KS
     rts
+@legs:
+    .byte 2, 1, 4, 1
+k_back:
+    .a16
+    .i16
+    lda z:US_FQN
+    bne :+
+    lda z:ES_NW_FRAME
+    cmp #NW_NONE
+    bne :+
+    ldx #.loword(b_all)
+    jsr bring
+    lda #K_BACK + 1
+    sta z:US_KS
+:   rts
+
+k_none:
+    .a16
+    rts
+
+; --- settled: every picture asked for is in: the next thing can be shown -----------------------
+settled:
+    .a16
+    .i16
+    lda z:US_KS
+    asl a
+    tax
+    jmp (@next, x)
+@next:
+    .addr @no, @lift, @no, @back2, @crank, @walk, @no, @ride, @no, @no, @no, @crank
+@no:
+    .a16
+    rts
+@lift:
+    .a16
+    lda #K_LIFT
+    sta z:US_KS
+    rts
+@back2:
+    .a16
+    lda #K_BACK2
+    sta z:US_KS
+    ldx #.loword(b_back2)
+    jmp bring
+@crank:
+    .a16
+    lda #K_CRANK
+    sta z:US_KS
+    rts
+@walk:
+    .a16
+    lda #K_WALK
+    sta z:US_KS
+    lda #(KEEP_X << 8)
+    sta z:US_KX
+    ldx #.loword(b_walk)
+    jmp bring
+@ride:
+    .a16
+    lda #K_RIDE
+    sta z:US_KS
+    lda #(BIKE_X << 8)
+    sta z:US_KX
+    ldx #.loword(b_ride)
+    jmp bring
+
+; --- stars: small lights behind the moon, over the open roof -------------------------------------
+stars:
+    .a16
+    .i16
+    lda z:US_TOLD
+    beq :+
+    rts                         ; the words have these sprites
+:   lda z:ES_NW_PLACE
+    bne @up
+    lda z:ES_NW_OAMALL          ; just left: put them away once
+    bne @away
+    rts
+@up:
+    .a16
+    ldx #((NW_STARS - 1) * 4)
+@star:
+    .a16
+    lda f:star_field, x         ; y * 256 + x on the roof's picture
+    xba
+    and #$00FF
+    sec
+    sbc z:ES_NW_CAMN
+    bcc @off
+    clc
+    adc #(NW_Y0 - 4)
+    xba
+    sta z:US_TMP
+    lda f:star_field, x
+    and #$00FF
+    ora z:US_TMP
+    sta f:ES_NW_OAM_LONG + NW_O_TEXT * 4, x
+    lda f:star_field + 2, x
+    sta z:US_TMP
+    txa                         ; now and then one goes out for a moment
+    asl a
+    asl a
+    asl a
+    clc
+    adc z:US_FRAME
+    and #$00F8
+    bne :+
+    inc z:US_TMP
+:   lda z:US_TMP
+    sta f:ES_NW_OAM_LONG + NW_O_TEXT * 4 + 2, x
+    bra @next
+@off:
+    .a16
+    lda #$F000
+    sta f:ES_NW_OAM_LONG + NW_O_TEXT * 4, x
+@next:
+    .a16
+    dex
+    dex
+    dex
+    dex
+    bpl @star
+    rts
+@away:
+    .a16
+    ldx #((NW_STARS - 1) * 4)
+    lda #$F000
+:   sta f:ES_NW_OAM_LONG + NW_O_TEXT * 4, x
+    dex
+    dex
+    dex
+    dex
+    bpl :-
+    rts
+.macro STAR st_x, st_y, st_name
+    .byte st_x, st_y
+    .word NW_LOOK_STAR + 4 + st_name
+.endmacro
+star_field:
+    STAR 62, 40, 3
+    STAR 88, 31, 7
+    STAR 117, 27, 3
+    STAR 149, 33, 6
+    STAR 171, 29, 7
+    STAR 188, 45, 3
+    STAR 203, 71, 7
+    STAR 199, 99, 3
+    STAR 206, 121, 3
+    STAR 52, 63, 7
+    STAR 49, 92, 3
+    STAR 57, 118, 7
+    STAR 77, 57, 3
+    STAR 101, 48, 7
+    STAR 133, 52, 3
+    STAR 158, 62, 7
+    STAR 178, 77, 3
+    STAR 67, 83, 6
+    STAR 92, 96, 3
+    STAR 143, 90, 7
+    STAR 121, 118, 3
+    STAR 168, 125, 7
+.assert * - star_field = NW_STARS * 4, error, "the star count"
 ; --- words: the ending's plain account of the round ---------------------------------
 ; Letters are sprites, set once when the words change. Select, held during the
 ; ending, puts the figures there instead (docs/nightwheel.md §8).

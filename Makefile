@@ -714,8 +714,9 @@ CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 		-I engine/features/blank_bands -I engine/features/sa1 \
 		-I engine/features/nw_kern -I engine/features/nw_scr
 CO_BLOBS := $(addprefix $(BUILD)/assets/nw_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
-		slo0.bin shi0.bin bchr.bin bmap.bin ochr.bin pals.bin cold.bin sin.bin \
-		hw.bin light.bin zoom.bin hid.bin glyph.bin \
+		slo0.bin slo1.bin shi0.bin shi1.bin mlo0.bin mlo1.bin mhi0.bin mhi1.bin \
+		rows0.bin rows1.bin rows2.bin cells.bin hall.bin roof.bin chain.bin keep.bin \
+		ochr.bin cold.bin sin.bin hw.bin light.bin zoom.bin hid.bin glyph.bin \
 		$(foreach k,0 1 2 3 4 5 6 7,p$(k)0.bin p$(k)1.bin))
 
 $(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
@@ -731,11 +732,11 @@ $(CO_BLOBS) &: tools/gen_nightwheel_assets.py vendor/fonts/unscii-8.hex $(wildca
 $(BUILD)/nightwheel.sfc: $(CO_ASM) $(CO)/nightwheel.inc \
 		$(CO_MAP)/engine_state_globals.inc $(CO_BLOBS) \
 		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
-		$(VROM)/sa1_1m.cfg | $(BUILD)
+		$(VROM)/sa1_2m.cfg | $(BUILD)
 	$(PY) allocator/no_literals.py --map $(CO_MAP)/symbol_map.json $(CO_ASM)
 	$(CA65) $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(BUILD)/nightwheel.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/nightwheel.o
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel.o
 	$(PY) tools/fix_checksum.py $@
 
 # The strained twin: a chip that is often too slow and windows that open late or
@@ -743,7 +744,7 @@ $(BUILD)/nightwheel.sfc: $(CO_ASM) $(CO)/nightwheel.inc \
 $(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
 	$(CA65) -D NW_STRAIN $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(BUILD)/nightwheel_strain.o $(CO)/main.asm
-	$(LD65) -C $(VROM)/sa1_1m.cfg -o $@ $(BUILD)/nightwheel_strain.o
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel_strain.o
 	$(PY) tools/fix_checksum.py $@
 
 nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc

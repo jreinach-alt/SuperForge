@@ -17,6 +17,10 @@ JB_PANG  = 14     ; u16 the pinion's angle
 JB_PON   = 16     ; u16 0 = the pinion is not drawn this picture
 JB_MAP   = 18     ; u16 1 = write the wheel's tilemap for this radius too
 JB_MBASE = 20     ; u16 the map's tile number for tile 0
+JB_KIND  = 24     ; u16 0 = the wheel, 1 = the moon
+JB_LO    = 26     ; u16 the map's rows from here...
+JB_HI    = 28     ; u16 ...to here (0-20) show tiles; the others are off the
+                  ;   picture and stay blank, or they would come round again
 JB_COUNT = 22     ; u16 the measuring build's pictures
 
 ; ---- the kernel's direct page ------------------------------------------------
@@ -53,6 +57,9 @@ K_T   = 76        ; scratch, 4 bytes
 K_XT  = 80        ; 8 words: the band's 8 line texels
 K_PIC = 96        ; the picture's first BW-RAM offset
 K_CEN = 98
+K_LO  = 178
+K_HI  = 180
+.assert 182 <= ES_I_NW_K_SIZE, error, "nw_kern: the direct page outgrew its claim"
 K_X   = 100       ; scratch, 4 bytes
 K_COL = 104       ; half the part's columns
 K_GU  = 108       ; the step across, 8.8
@@ -64,6 +71,7 @@ K_A1  = 118       ; the left pixel's texel address
 K_BK  = 120       ; the neighbour sheet's bank
 K_PAIR = 122      ; 1 = the part has neighbour sheets
 K_CNT = 124       ; bytes of the line written
+K_MOON = 126
 K_ADR = 128       ; 25 words: where the code left of each tile column starts
 .assert K_ADR + 50 <= ES_I_NW_K_SIZE, error, "nw_kern: the direct page outgrew its claim"
 
@@ -222,6 +230,18 @@ nw_job_draw:
     stz z:K_TIL
     lda #1
     sta z:K_HID
+    stz z:K_MOON
+    lda a:ES_I_NW_JOB + JB_KIND
+    beq :+
+    ; ---- the moon: its own widths; ten bands above its middle, not twelve;
+    ; nothing stands close enough before it to hide a tile whole ----------------
+    sta z:K_MOON
+    stz z:K_HID
+    lda z:K_HWP
+    clc
+    adc #NW_HW_MOON
+    sta z:K_HWP
+:
     stz z:K_PAIR
     lda z:K_BNK
     cmp #NW_WTEX_BANK
@@ -258,6 +278,7 @@ nw_job_draw:
     sta z:K_TMP
     stz z:K_HID
     stz z:K_PAIR
+    stz z:K_MOON
     jsr ck_part
 @out:
     .a16
@@ -538,8 +559,7 @@ ck_part:
 :
     ; ---- the first line's middle texel ----------------------------------------
     ldx #K_EU
-    jsr ck_scale
-    jsr ck_half
+    jsr ck_top
     lda z:K_X
     sta z:K_RU
     lda z:K_CEN
@@ -548,8 +568,7 @@ ck_part:
     adc z:K_X + 2
     sta z:K_RU + 2
     ldx #K_EV
-    jsr ck_scale
-    jsr ck_half
+    jsr ck_top
     lda z:K_X
     sta z:K_RV
     lda z:K_CEN
@@ -792,6 +811,35 @@ ck_pair_banks:
     .byte NW_PAIR_BANK + 5, NW_PAIR_BANK + 1, NW_PAIR_BANK + 4, 0
     .byte 0, 0, 0, 0
 
+; --- ck_top: K_X = (X) times the first line's place: 1/2 - 96, or 1/2 - 80 for
+; the moon ------------------------------------------------------------------
+ck_top:
+    .a16
+    .i16
+    jsr ck_scale
+    jsr ck_half
+    lda z:K_MOON
+    beq @rts
+    lda z:0, x
+    sta z:K_T
+    lda z:2, x
+    ldy #4
+:   asl z:K_T
+    rol a
+    dey
+    bne :-
+    sta z:K_T + 2
+    lda z:K_X
+    clc
+    adc z:K_T
+    sta z:K_X
+    lda z:K_X + 2
+    adc z:K_T + 2
+    sta z:K_X + 2
+@rts:
+    .a16
+    rts
+
 ; --- ck_first: the line's first texel coordinate for step (X), 8.8 + 128.5 -----
 ck_first:
     .a16
@@ -814,6 +862,10 @@ ck_map:
     phb
     lda a:ES_I_NW_JOB + JB_MBASE
     sta z:K_TIL
+    lda a:ES_I_NW_JOB + JB_LO
+    sta z:K_LO
+    lda a:ES_I_NW_JOB + JB_HI
+    sta z:K_HI
     lda z:K_PIC
     clc
     adc #NW_MAP_OFS
@@ -828,7 +880,14 @@ ck_map:
     clc
     adc #64
     sta z:K_T                   ; the row's end
-    lda z:K_HWP
+    lda z:K_BND
+    cmp z:K_HI
+    bcc :+
+    plx                         ; below the last row that shows
+    lda z:K_T
+    jsr @blanks
+    jmp @rowend
+:   lda z:K_HWP
     clc
     adc z:K_BND
     tax
@@ -850,6 +909,23 @@ ck_map:
     adc z:K_L
     sta z:K_LFT                 ; ...and the end of them
     lda z:K_BND
+    cmp z:K_LO
+    bcs :+
+    lda z:K_W                   ; above the first: blank, its tiles counted
+    asl a
+    adc z:K_TIL
+    sta z:K_TIL
+    plx
+    lda z:K_T
+    jsr @blanks
+    jmp @rowend
+:   lda z:K_MOON
+    beq :+
+    lda z:K_T
+    sta z:K_RL                  ; no post before the moon
+    sta z:K_RN
+    bra @cells
+:   lda z:K_BND
     asl a
     tax
     lda f:nw_hid_bin + 0, x
@@ -858,6 +934,8 @@ ck_map:
     lda f:nw_hid_bin + 1, x
     jsr @hid
     sta z:K_RN
+@cells:
+    .a16
     plx
     lda z:K_L
     jsr @blanks
@@ -876,10 +954,14 @@ ck_map:
     jsr @tiles
     lda z:K_T
     jsr @blanks
+@rowend:
+    .a16
     inc z:K_BND
     lda z:K_BND
     cmp #NW_WBANDS
-    bcc @maprow
+    bcs :+
+    jmp @maprow
+:
     plb
     rts
 ; a post column (0-24, low byte of A) -> its cell in this row
@@ -910,8 +992,17 @@ ck_map:
 @tiles:
     .a16
     sta z:K_X
-    bra :++
-:   lda f:nw_light_bin, x
+    bra @tcmp
+@tile:
+    .a16
+    lda f:nw_light_bin, x
+    phx
+    ldx z:K_MOON
+    beq :+
+    lda 1, s
+    tax
+    lda f:nw_light_bin + NW_LIGHT_MOON, x
+:   plx
     ora z:K_TIL
     sta a:0, y
     inc z:K_TIL
@@ -919,6 +1010,8 @@ ck_map:
     iny
     inx
     inx
-:   cpx z:K_X
-    bcc :--
+@tcmp:
+    .a16
+    cpx z:K_X
+    bcc @tile
     rts

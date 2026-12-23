@@ -35,81 +35,119 @@ nightwheel_irq:
 
 ; --- ROM blobs, in the allocator's packing order ----------------------------
 .segment "BANK1"
-nw_bchr_bin:
-    .incbin "nw_bchr.bin"
-.assert ^nw_bchr_bin = ES_R_NW_BCHR_BANK, error, "nw_bchr_bin bank drifted from the allocator's claim"
-.assert .loword(nw_bchr_bin) = ES_R_NW_BCHR_ADDR, error, "nw_bchr_bin address drifted from the allocator's claim"
-nw_pals_bin:
-    .incbin "nw_pals.bin"
-.assert ^nw_pals_bin = ES_R_NW_PALS_BANK, error, "nw_pals_bin bank drifted from the allocator's claim"
-.assert .loword(nw_pals_bin) = ES_R_NW_PALS_ADDR, error, "nw_pals_bin address drifted from the allocator's claim"
-.segment "BANK2"
+nw_hall_bin:
+    .incbin "nw_hall.bin"
+.assert ^nw_hall_bin = ES_R_NW_HALL_BANK, error, "nw_hall bank drifted from the allocator's claim"
+.assert .loword(nw_hall_bin) = ES_R_NW_HALL_ADDR, error, "nw_hall address drifted from the allocator's claim"
+nw_roof_bin:
+    .incbin "nw_roof.bin"
+.assert ^nw_roof_bin = ES_R_NW_ROOF_BANK, error, "nw_roof bank drifted from the allocator's claim"
+.assert .loword(nw_roof_bin) = ES_R_NW_ROOF_ADDR, error, "nw_roof address drifted from the allocator's claim"
+nw_keep_bin:
+    .incbin "nw_keep.bin"
+.assert ^nw_keep_bin = ES_R_NW_KEEP_BANK, error, "nw_keep bank drifted from the allocator's claim"
+.assert .loword(nw_keep_bin) = ES_R_NW_KEEP_ADDR, error, "nw_keep address drifted from the allocator's claim"
 nw_ochr_bin:
     .incbin "nw_ochr.bin"
-.assert ^nw_ochr_bin = ES_R_NW_OCHR_BANK, error, "nw_ochr_bin bank drifted from the allocator's claim"
-.assert .loword(nw_ochr_bin) = ES_R_NW_OCHR_ADDR, error, "nw_ochr_bin address drifted from the allocator's claim"
-nw_cold_bin:
-    .incbin "nw_cold.bin"
-.assert ^nw_cold_bin = ES_R_NW_COLD_BANK, error, "nw_cold_bin bank drifted from the allocator's claim"
-.assert .loword(nw_cold_bin) = ES_R_NW_COLD_ADDR, error, "nw_cold_bin address drifted from the allocator's claim"
-nw_sin_bin:
-    .incbin "nw_sin.bin"
-.assert ^nw_sin_bin = ES_R_NW_SIN_BANK, error, "nw_sin_bin bank drifted from the allocator's claim"
-.assert .loword(nw_sin_bin) = ES_R_NW_SIN_ADDR, error, "nw_sin_bin address drifted from the allocator's claim"
-nw_bmap_bin:
-    .incbin "nw_bmap.bin"
-.assert ^nw_bmap_bin = ES_R_NW_BMAP_BANK, error, "nw_bmap_bin bank drifted from the allocator's claim"
-.assert .loword(nw_bmap_bin) = ES_R_NW_BMAP_ADDR, error, "nw_bmap_bin address drifted from the allocator's claim"
-nw_zoom_bin:
-    .incbin "nw_zoom.bin"
-.assert ^nw_zoom_bin = ES_R_NW_ZOOM_BANK, error, "nw_zoom_bin bank drifted from the allocator's claim"
-.assert .loword(nw_zoom_bin) = ES_R_NW_ZOOM_ADDR, error, "nw_zoom_bin address drifted from the allocator's claim"
-nw_hw_bin:
-    .incbin "nw_hw.bin"
-.assert ^nw_hw_bin = ES_R_NW_HW_BANK, error, "nw_hw_bin bank drifted from the allocator's claim"
-.assert .loword(nw_hw_bin) = ES_R_NW_HW_ADDR, error, "nw_hw_bin address drifted from the allocator's claim"
+.assert ^nw_ochr_bin = ES_R_NW_OCHR_BANK, error, "nw_ochr bank drifted from the allocator's claim"
+.assert .loword(nw_ochr_bin) = ES_R_NW_OCHR_ADDR, error, "nw_ochr address drifted from the allocator's claim"
 nw_light_bin:
     .incbin "nw_light.bin"
-.assert ^nw_light_bin = ES_R_NW_LIGHT_BANK, error, "nw_light_bin bank drifted from the allocator's claim"
-.assert .loword(nw_light_bin) = ES_R_NW_LIGHT_ADDR, error, "nw_light_bin address drifted from the allocator's claim"
+.assert ^nw_light_bin = ES_R_NW_LIGHT_BANK, error, "nw_light bank drifted from the allocator's claim"
+.assert .loword(nw_light_bin) = ES_R_NW_LIGHT_ADDR, error, "nw_light address drifted from the allocator's claim"
 nw_glyph_bin:
     .incbin "nw_glyph.bin"
-.assert ^nw_glyph_bin = ES_R_NW_GLYPH_BANK, error, "nw_glyph_bin bank drifted from the allocator's claim"
-.assert .loword(nw_glyph_bin) = ES_R_NW_GLYPH_ADDR, error, "nw_glyph_bin address drifted from the allocator's claim"
+.assert ^nw_glyph_bin = ES_R_NW_GLYPH_BANK, error, "nw_glyph bank drifted from the allocator's claim"
+.assert .loword(nw_glyph_bin) = ES_R_NW_GLYPH_ADDR, error, "nw_glyph address drifted from the allocator's claim"
 nw_hid_bin:
     .incbin "nw_hid.bin"
-.assert ^nw_hid_bin = ES_R_NW_HID_BANK, error, "nw_hid_bin bank drifted from the allocator's claim"
-.assert .loword(nw_hid_bin) = ES_R_NW_HID_ADDR, error, "nw_hid_bin address drifted from the allocator's claim"
+.assert ^nw_hid_bin = ES_R_NW_HID_BANK, error, "nw_hid bank drifted from the allocator's claim"
+.assert .loword(nw_hid_bin) = ES_R_NW_HID_ADDR, error, "nw_hid address drifted from the allocator's claim"
+.segment "BANK2"
+nw_cells_bin:
+    .incbin "nw_cells.bin"
+.assert ^nw_cells_bin = ES_R_NW_CELLS_BANK, error, "nw_cells bank drifted from the allocator's claim"
+.assert .loword(nw_cells_bin) = ES_R_NW_CELLS_ADDR, error, "nw_cells address drifted from the allocator's claim"
+nw_cold_bin:
+    .incbin "nw_cold.bin"
+.assert ^nw_cold_bin = ES_R_NW_COLD_BANK, error, "nw_cold bank drifted from the allocator's claim"
+.assert .loword(nw_cold_bin) = ES_R_NW_COLD_ADDR, error, "nw_cold address drifted from the allocator's claim"
+nw_zoom_bin:
+    .incbin "nw_zoom.bin"
+.assert ^nw_zoom_bin = ES_R_NW_ZOOM_BANK, error, "nw_zoom bank drifted from the allocator's claim"
+.assert .loword(nw_zoom_bin) = ES_R_NW_ZOOM_ADDR, error, "nw_zoom address drifted from the allocator's claim"
+nw_hw_bin:
+    .incbin "nw_hw.bin"
+.assert ^nw_hw_bin = ES_R_NW_HW_BANK, error, "nw_hw bank drifted from the allocator's claim"
+.assert .loword(nw_hw_bin) = ES_R_NW_HW_ADDR, error, "nw_hw address drifted from the allocator's claim"
+nw_sin_bin:
+    .incbin "nw_sin.bin"
+.assert ^nw_sin_bin = ES_R_NW_SIN_BANK, error, "nw_sin bank drifted from the allocator's claim"
+.assert .loword(nw_sin_bin) = ES_R_NW_SIN_ADDR, error, "nw_sin address drifted from the allocator's claim"
+nw_chain_bin:
+    .incbin "nw_chain.bin"
+.assert ^nw_chain_bin = ES_R_NW_CHAIN_BANK, error, "nw_chain bank drifted from the allocator's claim"
+.assert .loword(nw_chain_bin) = ES_R_NW_CHAIN_ADDR, error, "nw_chain address drifted from the allocator's claim"
+.segment "BANK4"
+nw_mlo0_bin:
+    .incbin "nw_mlo0.bin"
+.assert ^nw_mlo0_bin = ES_R_NW_MLO0_BANK, error, "nw_mlo0 bank drifted from the allocator's claim"
+.assert .loword(nw_mlo0_bin) = ES_R_NW_MLO0_ADDR, error, "nw_mlo0 address drifted from the allocator's claim"
+.segment "BANK5"
+nw_mlo1_bin:
+    .incbin "nw_mlo1.bin"
+.assert ^nw_mlo1_bin = ES_R_NW_MLO1_BANK, error, "nw_mlo1 bank drifted from the allocator's claim"
+.assert .loword(nw_mlo1_bin) = ES_R_NW_MLO1_ADDR, error, "nw_mlo1 address drifted from the allocator's claim"
+.segment "BANK6"
+nw_mhi0_bin:
+    .incbin "nw_mhi0.bin"
+.assert ^nw_mhi0_bin = ES_R_NW_MHI0_BANK, error, "nw_mhi0 bank drifted from the allocator's claim"
+.assert .loword(nw_mhi0_bin) = ES_R_NW_MHI0_ADDR, error, "nw_mhi0 address drifted from the allocator's claim"
+.segment "BANK7"
+nw_mhi1_bin:
+    .incbin "nw_mhi1.bin"
+.assert ^nw_mhi1_bin = ES_R_NW_MHI1_BANK, error, "nw_mhi1 bank drifted from the allocator's claim"
+.assert .loword(nw_mhi1_bin) = ES_R_NW_MHI1_ADDR, error, "nw_mhi1 address drifted from the allocator's claim"
 .segment "BANK8"
 nw_wlo0_bin:
     .incbin "nw_wlo0.bin"
-.assert ^nw_wlo0_bin = ES_R_NW_WLO0_BANK, error, "nw_wlo0_bin bank drifted from the allocator's claim"
-.assert .loword(nw_wlo0_bin) = ES_R_NW_WLO0_ADDR, error, "nw_wlo0_bin address drifted from the allocator's claim"
+.assert ^nw_wlo0_bin = ES_R_NW_WLO0_BANK, error, "nw_wlo0 bank drifted from the allocator's claim"
+.assert .loword(nw_wlo0_bin) = ES_R_NW_WLO0_ADDR, error, "nw_wlo0 address drifted from the allocator's claim"
 .segment "BANK9"
 nw_wlo1_bin:
     .incbin "nw_wlo1.bin"
-.assert ^nw_wlo1_bin = ES_R_NW_WLO1_BANK, error, "nw_wlo1_bin bank drifted from the allocator's claim"
-.assert .loword(nw_wlo1_bin) = ES_R_NW_WLO1_ADDR, error, "nw_wlo1_bin address drifted from the allocator's claim"
+.assert ^nw_wlo1_bin = ES_R_NW_WLO1_BANK, error, "nw_wlo1 bank drifted from the allocator's claim"
+.assert .loword(nw_wlo1_bin) = ES_R_NW_WLO1_ADDR, error, "nw_wlo1 address drifted from the allocator's claim"
 .segment "BANK10"
 nw_whi0_bin:
     .incbin "nw_whi0.bin"
-.assert ^nw_whi0_bin = ES_R_NW_WHI0_BANK, error, "nw_whi0_bin bank drifted from the allocator's claim"
-.assert .loword(nw_whi0_bin) = ES_R_NW_WHI0_ADDR, error, "nw_whi0_bin address drifted from the allocator's claim"
+.assert ^nw_whi0_bin = ES_R_NW_WHI0_BANK, error, "nw_whi0 bank drifted from the allocator's claim"
+.assert .loword(nw_whi0_bin) = ES_R_NW_WHI0_ADDR, error, "nw_whi0 address drifted from the allocator's claim"
 .segment "BANK11"
 nw_whi1_bin:
     .incbin "nw_whi1.bin"
-.assert ^nw_whi1_bin = ES_R_NW_WHI1_BANK, error, "nw_whi1_bin bank drifted from the allocator's claim"
-.assert .loword(nw_whi1_bin) = ES_R_NW_WHI1_ADDR, error, "nw_whi1_bin address drifted from the allocator's claim"
+.assert ^nw_whi1_bin = ES_R_NW_WHI1_BANK, error, "nw_whi1 bank drifted from the allocator's claim"
+.assert .loword(nw_whi1_bin) = ES_R_NW_WHI1_ADDR, error, "nw_whi1 address drifted from the allocator's claim"
 .segment "BANK12"
 nw_slo0_bin:
     .incbin "nw_slo0.bin"
-.assert ^nw_slo0_bin = ES_R_NW_SLO0_BANK, error, "nw_slo0_bin bank drifted from the allocator's claim"
-.assert .loword(nw_slo0_bin) = ES_R_NW_SLO0_ADDR, error, "nw_slo0_bin address drifted from the allocator's claim"
+.assert ^nw_slo0_bin = ES_R_NW_SLO0_BANK, error, "nw_slo0 bank drifted from the allocator's claim"
+.assert .loword(nw_slo0_bin) = ES_R_NW_SLO0_ADDR, error, "nw_slo0 address drifted from the allocator's claim"
+.segment "BANK13"
+nw_slo1_bin:
+    .incbin "nw_slo1.bin"
+.assert ^nw_slo1_bin = ES_R_NW_SLO1_BANK, error, "nw_slo1 bank drifted from the allocator's claim"
+.assert .loword(nw_slo1_bin) = ES_R_NW_SLO1_ADDR, error, "nw_slo1 address drifted from the allocator's claim"
 .segment "BANK14"
 nw_shi0_bin:
     .incbin "nw_shi0.bin"
-.assert ^nw_shi0_bin = ES_R_NW_SHI0_BANK, error, "nw_shi0_bin bank drifted from the allocator's claim"
-.assert .loword(nw_shi0_bin) = ES_R_NW_SHI0_ADDR, error, "nw_shi0_bin address drifted from the allocator's claim"
+.assert ^nw_shi0_bin = ES_R_NW_SHI0_BANK, error, "nw_shi0 bank drifted from the allocator's claim"
+.assert .loword(nw_shi0_bin) = ES_R_NW_SHI0_ADDR, error, "nw_shi0 address drifted from the allocator's claim"
+.segment "BANK15"
+nw_shi1_bin:
+    .incbin "nw_shi1.bin"
+.assert ^nw_shi1_bin = ES_R_NW_SHI1_BANK, error, "nw_shi1 bank drifted from the allocator's claim"
+.assert .loword(nw_shi1_bin) = ES_R_NW_SHI1_ADDR, error, "nw_shi1 address drifted from the allocator's claim"
 .segment "BANK16"
 nw_p00_bin:
     .incbin "nw_p00.bin"
@@ -190,9 +228,27 @@ nw_p71_bin:
     .incbin "nw_p71.bin"
 .assert ^nw_p71_bin = ES_R_NW_P71_BANK, error, "nw_p71 bank drifted from the allocator's claim"
 .assert .loword(nw_p71_bin) = ES_R_NW_P71_ADDR, error, "nw_p71 address drifted from the allocator's claim"
+.segment "BANK32"
+nw_rows0_bin:
+    .incbin "nw_rows0.bin"
+.assert ^nw_rows0_bin = ES_R_NW_ROWS0_BANK, error, "nw_rows0 bank drifted from the allocator's claim"
+.assert .loword(nw_rows0_bin) = ES_R_NW_ROWS0_ADDR, error, "nw_rows0 address drifted from the allocator's claim"
+.segment "BANK33"
+nw_rows1_bin:
+    .incbin "nw_rows1.bin"
+.assert ^nw_rows1_bin = ES_R_NW_ROWS1_BANK, error, "nw_rows1 bank drifted from the allocator's claim"
+.assert .loword(nw_rows1_bin) = ES_R_NW_ROWS1_ADDR, error, "nw_rows1 address drifted from the allocator's claim"
+.segment "BANK34"
+nw_rows2_bin:
+    .incbin "nw_rows2.bin"
+.assert ^nw_rows2_bin = ES_R_NW_ROWS2_BANK, error, "nw_rows2 bank drifted from the allocator's claim"
+.assert .loword(nw_rows2_bin) = ES_R_NW_ROWS2_ADDR, error, "nw_rows2 address drifted from the allocator's claim"
 .segment "CODE"
 .assert (ES_R_NW_WLO0_BANK & 1) = 0 && ES_R_NW_WLO1_BANK = ES_R_NW_WLO0_BANK + 1 && ES_R_NW_WHI0_BANK = ES_R_NW_WLO0_BANK + 2, error, "the wheel's sheets must be two whole 64 KiB banks, low then high"
 .assert (ES_R_NW_SLO0_BANK & 1) = 0 && ES_R_NW_SHI0_BANK = ES_R_NW_SLO0_BANK + 2, error, "the small sheets likewise"
+
+.assert ES_R_NW_MHI0_BANK = ES_R_NW_MLO0_BANK + 2 && (ES_R_NW_MLO0_BANK & 1) = 0, error, "the moon's sheets likewise"
+.assert ES_R_NW_ROWS1_BANK = ES_R_NW_ROWS0_BANK + 1 && ES_R_NW_ROWS2_BANK = ES_R_NW_ROWS0_BANK + 2, error, "the tower's rows run on from bank to bank"
 
 .include "scenes/show.asm"
 
