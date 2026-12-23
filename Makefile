@@ -700,6 +700,45 @@ $(BUILD)/sa1_demo.lbl: $(BUILD)/sa1_demo.sfc
 
 sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
 
+# ---- colossus: a machine whose great parts turn and scale live (docs/colossus.md)
+# The SA-1 draws a 192-pixel wheel and a 64-pixel pinion from ROM textures at
+# any angle and size, 30 pictures a second; the S-CPU delivers them through
+# three windows a frame. The art is vendor/art/colossus (converted renders).
+CO      := game/colossus
+CO_MAP  := $(BUILD)/colossus
+CO_ASM  := $(CO)/main.asm $(wildcard $(CO)/scenes/*.asm) \
+           $(wildcard engine/features/*/*.asm)
+CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/irq \
+		-I engine/features/blank_bands -I engine/features/sa1 \
+		-I engine/features/colo_kern -I engine/features/colo_scr
+CO_BLOBS := $(addprefix $(BUILD)/assets/colo_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
+		slo0.bin shi0.bin bchr.bin bmap.bin ochr.bin pals.bin cold.bin sin.bin \
+		hw.bin light.bin zoom.bin)
+
+$(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(CO)/game.toml \
+		$(CO)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(CO) --features-dir engine/features \
+		--out $(CO_MAP)
+
+$(CO_BLOBS) &: tools/gen_colossus_assets.py $(wildcard vendor/art/colossus/*.png) | $(BUILD)
+	$(PY) tools/gen_colossus_assets.py $(BUILD)/assets
+
+$(BUILD)/colossus.sfc: $(CO_ASM) $(CO)/colossus.inc \
+		$(CO_MAP)/engine_state_globals.inc $(CO_BLOBS) \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sa1_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(CO_MAP)/symbol_map.json $(CO_ASM)
+	$(CA65) $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/colossus.o $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_512k.cfg -o $@ $(BUILD)/colossus.o
+	$(PY) tools/fix_checksum.py $@
+
+colossus: $(BUILD)/colossus.sfc
+
 # ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
 # ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:
 # the allocator places the update's state in I-RAM/BW-RAM and the rail links

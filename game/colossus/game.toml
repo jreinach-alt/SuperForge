@@ -1,0 +1,9 @@
+# colossus — one enormous machine, its great wheel and its pinion turned and
+# scaled LIVE by the SA-1 (docs/colossus.md). Stage 1: the prototype of one
+# full motion — the machine wakes, the wheel comes forward out of the bore,
+# docks, runs, brakes and goes back. The pad takes over whenever it is touched.
+globals = ["scene_mgr", "input", "fade", "sa1", "colo_rom", "colo_kern"]
+
+[[scene]]
+id = "show"
+features = ["blank_bands", "irq", "colo_scr"]

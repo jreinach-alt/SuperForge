@@ -1,0 +1,37 @@
+# colossus user state. TICK: ok throughout — the prototype runs per display
+# frame on NTSC; the timebase is stage 2's (docs/colossus.md §7).
+[scene.show]
+busy = "u16@dp"          # the SA-1 is drawing a picture
+ready = "u16@dp"         # a picture is drawn and waits for the delivery
+buf = "u16@dp"           # the picture drawn last / being drawn: 0/1
+jmap = "u16@dp"          # that picture brings a new tilemap
+mapr0 = "u16@dp"         # the radius set 0's tilemap in VRAM was made for
+mapr1 = "u16@dp"         # ... set 1's
+zpos = "u16@dp"          # the wheel's place in the bore, 8.8: 0 far, 255 docked
+zt = "u16@dp"            # ... where it is going
+ang = "u16@dp"           # the wheel's angle, 10.6: a turn is 65,536
+om = "u16@dp"            # its speed, ang units a frame, signed
+omt = "u16@dp"           # ... the speed it is driven toward
+omf = "u16@dp"           # its fraction, 8.8 low byte
+dock = "u16@dp"          # 1 = docked
+step = "u16@dp"          # the script's step
+t = "u16@dp"             # frames left in it. TICK: ok — stage 2 scales it
+man = "u16@dp"           # frames the pad keeps the script waiting. TICK: ok
+palt = "u16@dp"          # the light the lamps are driven toward, 0-15
+rng = "u16@dp"
+tmp = "u16@dp"
+tmp2 = "u16@dp"
+crank = "u16@dp"         # the keeper's crank, 8.8 pictures
+spk = "u16@dp"           # the next spark to throw
+stm = "u16@dp"           # the next puff
+frame = "u16@dp"         # TICK: ok — a plain counter for flicker and rhythm
+sx = "u16[32]"           # sparks: x, y, 8.8 picture pixels
+sy = "u16[32]"
+svx = "u16[32]"
+svy = "u16[32]"
+sl = "u16[32]"           # frames left, 0 = none. TICK: ok
+px = "u16[8]"            # puffs of steam
+py = "u16[8]"
+pvx = "u16[8]"
+pvy = "u16[8]"
+pl = "u16[8]"            # TICK: ok

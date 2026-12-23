@@ -1,0 +1,180 @@
+# colo_scr — colossus's screen: the machine's body, the live wheel and pinion
+# delivered to VRAM without a torn frame, the light, the small sprites.
+#
+# THE PICTURE (mode 1, 200 lines between two 12-line forced-blank bands):
+#   BG1  the wheel: 384 live tiles, two sets, each with its own tilemap
+#   BG2  the body, drawn once; its high-priority tiles stand before the wheel
+#   OBJ  the live pinion (two sets of 64 tiles), sparks, steam, the keeper
+#   colour math: a per-line amount subtracted from BG1 alone, so the light on
+#        the turning wheel stays where the lamp is
+#
+# THE DELIVERY. A picture is 12 rows of 32 wheel tiles (1,024 B a row) and 2
+# rows of pinion: 14,336 B in two display frames, through three windows a
+# frame, all by character conversion (docs/sa1.md §5):
+#   W1  bottom band, IRQ at line 213   OAM (544 B) + 1 row
+#   W2  VBlank, the NMI hook           5 rows
+#   W3  top band, IRQ at line 1        1 row of pinion; or, while the wheel
+#                                      changes size, half its tilemap and a
+#                                      palette step (640 + 512 B)
+# and the flip (BG1SC, the pinion's sprite names) in the second W3, before the
+# first drawn line. The windows are msu1_fmv2's (docs/105), which ran on a
+# console; character conversion inside them has not.
+name = "colo_scr"
+role = "game_logic"
+depends = ["colo_kern", "blank_bands", "irq"]
+
+[[claims.hdma]]
+name = "colo_bq"                 # tiles, tilemap rows: the bands
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "blank"
+
+[[claims.hdma]]
+name = "colo_bc"                 # the palette: top band
+registers = ["CGDATA"]
+mode = 0
+phase = "blank"
+
+[[claims.hdma]]
+name = "colo_bo"                 # OAM: bottom band
+registers = ["OAMDATA"]
+mode = 0
+phase = "blank"
+
+[[claims.hdma]]
+name = "colo_vq"                 # tiles: VBlank
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "vblank"
+own_channel = true
+
+[[claims.hdma]]
+name = "colo_light"              # the light: two bytes a transfer, (R+G) then B
+registers = ["COLDATA"]
+mode = 2
+phase = "active"
+
+[claims.dma]
+vblank_bytes_per_frame = 5120
+vblank_transfers_per_frame = 1
+vblank_cpu_mc = 2168
+blank_bytes_per_frame = 2720     # W1 544 + 1,024, W3 640 + 512 at most
+blank_lines_per_frame = 22       # 213..223 and 1..11
+
+[[claims.dma_init]]
+name = "colo_up"
+channel = 0
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+# BG1's CHR base is one 4K-word page for both wheel sets; tile 768 (its blank)
+# is the body's tile 0, which is blank too.
+[[claims.vram]]
+name = "colo_wchr"
+kind = "chr"
+tiles = 768
+tile_bytes = 32
+at = 0x0000
+
+[[claims.vram]]
+name = "colo_bchr"
+kind = "chr"
+tiles = 768
+tile_bytes = 32
+at = 0x3000
+
+[[claims.vram]]
+name = "colo_ochr"
+kind = "chr"
+obj = true
+words = 0x1400                   # 320 names: pinion A, pinion B, steam, keeper; bicycle, sparks
+at = 0x6000
+
+[[claims.vram]]
+name = "colo_wmap0"
+kind = "tilemap"
+words = 0x400
+at = 0x7400
+
+[[claims.vram]]
+name = "colo_wmap1"
+kind = "tilemap"
+words = 0x400
+at = 0x7800
+
+[[claims.vram]]
+name = "colo_bmap"
+kind = "tilemap"
+words = 0x400
+at = 0x7C00
+
+[[claims.cgram]]
+name = "colo_pal"
+words = 256
+at = 0
+
+[[claims.oam]]
+name = "colo_spr"
+sprites = 128
+at = 0
+
+[[claims.reg]]
+name = "colo_layers"
+registers = ["BGMODE", "TM", "BG1SC", "BG2SC", "BG12NBA", "BG1HOFS", "BG1VOFS", "BG2HOFS", "BG2VOFS", "OBSEL", "CGWSEL", "CGADSUB"]
+
+[[claims.reg]]
+name = "colo_latch"              # $2137 latches only while WRIO bit 7 is 1
+registers = ["WRIO"]
+
+# the delivery's state (S-CPU)
+[[claims.dp]]
+name = "colo_ph"
+bytes = 2                # 0 idle, 1 / 2 = the picture's first / second frame
+
+[[claims.dp]]
+name = "colo_buf"
+bytes = 2                # the picture being delivered: 0/1
+
+[[claims.dp]]
+name = "colo_mode"
+bytes = 2                # COLO_M_*: the picture brings its tilemap, a pinion, neither
+
+[[claims.dp]]
+name = "colo_live"
+bytes = 2                # W3 has run this frame: the tick may start
+
+[[claims.dp]]
+name = "colo_palk"
+bytes = 2                # the palette step to show
+
+[[claims.dp]]
+name = "colo_paln"
+bytes = 2                # ... and the one CGRAM holds
+
+[[claims.dp]]
+name = "colo_shake"
+bytes = 2                # lines the picture is thrown, signed
+
+[[claims.dp]]
+name = "colo_pinset"
+bytes = 2                # the pinion set on screen: OBJ name 0 or 64
+
+[[claims.dp]]
+name = "colo_ofs"
+bytes = 6                # scratch of the windows: BW-RAM offset, VRAM word, bytes
+
+[[claims.wram]]
+name = "colo_oam"
+bytes = 544
+dma_source = true
+
+[[claims.wram]]
+name = "colo_idle"
+bytes = 12               # the sleep stub: the S-CPU waits in WRAM, off the cart bus
+
+# what the windows measured (tests read it): +0 W1 end line, +2 W2 end line,
+# +4 W3 end line — each the largest seen — +6 flips, +8 late windows, +10 the
+# frames the last picture took, +12 the frame stamp of the last flip
+[[claims.wram]]
+name = "colo_diag"
+bytes = 14

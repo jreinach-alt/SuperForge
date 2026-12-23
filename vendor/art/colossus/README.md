@@ -1,0 +1,21 @@
+# colossus — the machine's pictures
+
+First-party. Every picture here is made from numbers: `src/scene_colossus.py`
+models and lights the machine in Blender 4.2 (Cycles) with no imported mesh,
+image or font; `src/sprites.py` draws the small sprites; `src/compose.py`
+turns the renders into SNES art (`src/quantize*.py`: palettes and tiles) and
+`src/export.py` writes the indexed PNGs kept here.
+
+| file | what |
+|---|---|
+| `body.png` | the machine without its turning parts, palette * 16 + colour |
+| `front.png` | 32x28 cells: 1 = this body tile stands before the wheel |
+| `wheel_256.png`, `wheel_128.png` | the great wheel, full and half size, 15 colours |
+| `pinion_128.png` | the pinion, 15 colours |
+| `sprites.png` | 320 OBJ names, 16 across: steam, the keeper, the bicycle, sparks |
+
+`tools/gen_colossus_assets.py` packs these into the ROM's blobs. To render again:
+
+    blender -b --factory-startup -P src/scene_colossus.py -- out  3 64 wheel pinion
+    blender -b --factory-startup -P src/scene_colossus.py -- out2 3 64 body front
+    python3 src/compose.py && python3 src/export.py .
