@@ -267,7 +267,7 @@ def title_sheet():
 # clouds and what is free make room.
 END_LETTERS = "GODNIHT"
 END_SPOTS = [(32, 48), (48, 48), (64, 48), (80, 48), (96, 48), (112, 48), (96, 32), (112, 32), (0, 0), (16, 0), (32, 0), (0, 16), (16, 16), (32, 16)]
-END_AT = [(26 + 20 * i + 12 * (i > 3), c) for i, c in enumerate("GOODNIGHT")]
+END_AT = [(66 + 18 * i + 10 * (i > 3), c) for i, c in enumerate("GOODNIGHT")]
 
 
 def end_sheet():

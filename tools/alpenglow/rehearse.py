@@ -76,7 +76,7 @@ class Stage:
         """Sun or moon: where on the canvas, which."""
         f = self.f
         t = float(f.hour[p])
-        w, az, y = (K.SUN, 270, 57 - 30 + 24 * t) if t < 1 else (K.MOON, 72, float(f.moon[p]))
+        w, az, y = (K.SUN, 270, 57 - 30 + 24 * t) if t < 1 else (K.MOON, 62, float(f.moon[p]))
         x = 128 + ((az - f.heading[p] - f.north + 180) % 360 - 180) * 1024 / 360 - 16
         if t >= 1 and f.moon[p] > 57:       # (not yet: it comes up behind the ranges)
             x = -999
