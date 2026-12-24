@@ -162,7 +162,7 @@ def test_the_shows_round_reads_right_and_its_save_is_guarded(tmp_path):
     out, seen = run(tmp_path, "nightwheel_show_usb", frames=5700)
     save = out.read_bytes()
     c, notes = D.read(save)
-    same = D.against_known(c, D.known_places(0))
+    same = D.against_known(c, D.known_pictures(0))
     assert same == ["SAME"] * D.SNAPS and not notes, D.show_report(c, notes, same)
     assert D.show_verdict(c, same)[0] and c.late == 0 and c.pictures > 2000 and c.used < 420
     assert {s.buffer & 1 for s in c.snaps} == {0, 1} and sum(s.gear_wrong == 0 for s in c.snaps) >= 3
@@ -184,7 +184,7 @@ def test_the_old_address_reads_as_broken_on_the_consoles_board(tmp_path, monkeyp
     (tmp_path / "old.sfc").write_bytes(rom.replace(b"\xA9\x40\x8D\x34\x22", b"\xA9\x00\x8D\x34\x22"))
     monkeypatch.setattr(sys.modules[__name__], "BUILD", tmp_path)
     c, _ = D.read(run(tmp_path, "old", cart=True, frames=5700)[0].read_bytes())
-    ok, says = D.show_verdict(c, D.against_known(c, D.known_places(0)))
+    ok, says = D.show_verdict(c, D.against_known(c, D.known_pictures(0)))
     assert not ok and says.startswith("BROKEN PICTURES")
     assert c.snaps[4].wrong and c.snaps[4].first == 256, "buffer 0: from tile 256 on"
     assert c.snaps[4].gear_wrong not in (0, 0xFFFF)

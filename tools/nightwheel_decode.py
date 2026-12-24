@@ -9,7 +9,10 @@ the show (build/nightwheel_show_usb.sfc; snap.asm). The script sees which by its
 Exit 0: a whole result, and all as it should be. 1: a whole result that is not. 2: no
 result to read (never ran, cut off, or damaged).
 The show's live tiles are compared with nightwheel_known.json, beside this file: what the
-emulator drew at the same places. --learn writes that file from a save.
+emulator drew. A console is a frame or two off the emulator's beat, and then the wheel
+stands a step further on; the file holds several beats, and --learn adds the pictures of
+one more save to it. A picture nobody has drawn before is OTHER MOMENT: no fault, its
+tiles were still compared with their own bitmap by the ROM.
 """
 from __future__ import annotations
 
@@ -104,7 +107,8 @@ class Snap:
     mode: int
 
     def picture(self) -> list[int]:
-        return [self.buffer, self.angle, self.step_y, self.centre, self.bank, self.gear_angle, self.drawn]
+        """what was asked for. Which of the two buffers held it does not change a pixel"""
+        return [self.buffer >> 8, self.angle, self.step_y, self.centre, self.bank, self.gear_angle, self.drawn]
 
     def tiles(self) -> list[int]:
         return [self.sum1, self.sum2, self.gear_sum1, self.gear_sum2]
@@ -172,18 +176,18 @@ def read(save: bytes) -> tuple[Check | Show, list[str]]:
 
 
 def against_known(c: Show, known: list) -> list[str]:
-    """per place: SAME, OTHER PICTURE (nothing to compare it with), PIXELS DIFFER or, if
+    """per place: SAME, OTHER MOMENT (nothing to compare it with), PIXELS DIFFER or, if
     only the gear does, GEAR DIFFERS"""
+    drawn = {tuple(k["picture"]): k["tiles"] for k in known}
     out = []
-    for k, s in enumerate(c.snaps):
-        want = known[k] if k < len(known) else None
-        out.append("OTHER PICTURE" if not want or want["picture"] != s.picture() else
-                   "SAME" if want["tiles"] == s.tiles() else
-                   "GEAR DIFFERS" if want["tiles"][:2] == s.tiles()[:2] else "PIXELS DIFFER")
+    for s in c.snaps:
+        want = drawn.get(tuple(s.picture()))
+        out.append("OTHER MOMENT" if want is None else "SAME" if want == s.tiles() else
+                   "GEAR DIFFERS" if want[:2] == s.tiles()[:2] else "PIXELS DIFFER")
     return out
 
 
-def known_places(pal: int) -> list:
+def known_pictures(pal: int) -> list:
     return json.loads(KNOWN.read_text()).get("pal" if pal else "ntsc", []) if KNOWN.exists() else []
 
 
@@ -201,9 +205,10 @@ def show_verdict(c: Show, same: list[str]) -> tuple[bool, str]:
     late = f"{c.late} OF {c.pictures} PICTURES LATE"
     if c.late * 50 > c.pictures:
         return False, f"THE PICTURE IS RIGHT, BUT {late}"
-    other = same.count("OTHER PICTURE")
-    return not other, f"THE PICTURE IS RIGHT, {late}" + (
-        f" ({other} places showed another picture than the emulator's: nothing to compare their pixels with)" if other else "")
+    other = same.count("OTHER MOMENT")
+    return True, f"THE PICTURE IS RIGHT, {late}" + (
+        f" ({other} of {len(same)} places at another moment than any the emulator drew: their tiles are right, "
+        "their pixels have nothing to be compared with)" if other else "")
 
 
 def show_report(c: Show, notes: list[str], same: list[str]) -> str:
@@ -263,7 +268,7 @@ def report(c: Check, notes: list[str]) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("save", type=Path)
-    ap.add_argument("--learn", action="store_true", help="write nightwheel_known.json from this save")
+    ap.add_argument("--learn", action="store_true", help="add this save's pictures to nightwheel_known.json")
     args = ap.parse_args(argv)
     save = args.save.read_bytes()
     try:
@@ -274,9 +279,13 @@ def main(argv=None) -> int:
     if isinstance(c, Show):
         if args.learn:
             table = json.loads(KNOWN.read_text()) if KNOWN.exists() else {}
-            table["pal" if c.pal else "ntsc"] = [dict(picture=s.picture(), tiles=s.tiles()) for s in c.snaps]
-            KNOWN.write_text(json.dumps(table, indent=1) + "\n")
-        same = against_known(c, known_places(c.pal))
+            rows = table.setdefault("pal" if c.pal else "ntsc", [])
+            rows += [dict(picture=s.picture(), tiles=s.tiles()) for s in c.snaps
+                     if s.picture() not in [k["picture"] for k in rows]]
+            lines = ",\n".join(f' "{k}": [\n' + ",\n".join("  " + json.dumps(x) for x in v) + "\n ]"
+                              for k, v in sorted(table.items()))
+            KNOWN.write_text("{\n" + lines + "\n}\n")
+        same = against_known(c, known_pictures(c.pal))
         print(show_report(c, notes, same))
         return 0 if show_verdict(c, same)[0] and not notes else 1
     print(report(c, notes))
