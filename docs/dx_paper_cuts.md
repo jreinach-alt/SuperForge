@@ -3276,3 +3276,16 @@ channel 5").
 - **clunky, LOW:** a lane grown from an older base can need a name the newer base has dropped as unused: ALPENGLOW's
   save build reads its own header through `sf_hdr_cart_type_at`. Its own ROM showed it at once, no list of changed
   files did. Build every variant a cherry-picked commit adds, not only the shipping ROM.
+
+## Open: three measuring tools that do not run (2026-12-24)
+
+Found while every figure taken with `run_to_break` was measured again. The figures they once gave stand in the docs
+and could not be taken again. Not repaired. None is a gate, which is why nobody noticed; their files are as they were
+before the enhancement-chip work.
+
+- **broken, MEDIUM:** `make m7dg-measure` and `make m7dg-measure-logic`: the rule for `m7_dungeon.lbl` does not pass
+  the sound driver's include paths, and `main.asm` needs `tad-audio.inc`.
+- **broken, MEDIUM:** `make tb-measure`: `tools/build_scroller_tb.sh` does not pass the include paths of `region` and
+  `tick_scale`, which `scroller` composes now.
+- **broken, LOW:** `tools/measure_tad_process.py` stops with "relink is NOT byte-identical to build/room.sfc", also
+  right after `make room`. The figure it stands for is the sound driver's 438 master clocks a frame.
