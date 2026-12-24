@@ -3266,3 +3266,6 @@ channel 5").
   79 fps. Holding the test to 25 % and 40 % of one processor (`systemd-run --user --scope -p CPUQuota=40%`) gives the
   same red every time without loading the machine for anybody else: a good way to be a slow host. The slow half now
   runs at 15 fps.
+- **clunky, LOW:** a lane grown from an older base can need a name the newer base has dropped as unused: ALPENGLOW's
+  save build reads its own header through `sf_hdr_cart_type_at`. Its own ROM showed it at once, no list of changed
+  files did. Build every variant a cherry-picked commit adds, not only the shipping ROM.

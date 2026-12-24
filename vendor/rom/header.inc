@@ -31,6 +31,7 @@ SF_HDR_CART_TYPE = $00      ; default: ROM only. The allocator emits $02
                             ; inc when a game holds sram claims — included
                             ; before this file, so the .ifndef sees it.
 .endif
+sf_hdr_cart_type_at:        ; (a label: no byte) a ROM that reads its own header names it so
 .ifdef SF_HDR_BATTERY       ; a build of an SA-1 rail that keeps its RAM: the board
 .assert SF_HDR_CART_TYPE = $34, error, "SF_HDR_BATTERY knows the SA-1 board with RAM only"
 .byte SF_HDR_CART_TYPE + 1  ;   with a battery is the next chipset number, $35
