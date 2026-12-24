@@ -65,7 +65,7 @@ and in these 12 s the film's clock waits for a late picture. (A 50 Hz console sh
 and so is 2.3 s behind the song when the canyon ends; then its clock runs a tenth faster, for 22 s, and in the village they are together again.) In the ROM's last 31 banks they stand in no order; `ag_tape` knows where. On the console: ROM to WRAM, WRAM to the cart's RAM, the chip unpacks
 and makes map and tiles beside the plane it draws (`unpack`, `video`), and a longer blank, under the lower black bar, copies them into
 the VRAM where the floor was. Two halves take turns, so a picture is never seen half made. On the cart core too the chip has time
-to spare (section 1): done by line 158 of 173 at the latest (before `v_both` 43 of 337 were late in the emulator already). BG1 shows them in Mode 1; the sky behind is
+to spare (section 1): done by line 158 of 173 at the latest on the bench, 164 on the console (before `v_both` 43 of 337 were late in the emulator already). BG1 shows them in Mode 1; the sky behind is
 the backdrop and a table of light. Beside the last 24 pictures the floor's own 32 KB return into the places those no longer use
 (`Tape.loads`), so the first live picture follows the last recorded one like any other. `film.toml` may not change the camera there
 without a new recording: the build stops and says so.
@@ -152,22 +152,30 @@ the inside; what lies between them is the floor's own paint. As a polygon it fil
 picture when one flew over it (10,000 px, 112 units of 72).
 
 **How long the console's chip needs, we do not take from the emulator.** Mesen charges nothing for a GSU read of cart RAM, and here
-everything lives there. A simulation that is not in this repository, called the bench here, runs our two jobs on the cart core's own published source (a simulation, not the console), from the
-cart RAM each picture began with; the output is Mesen's, byte for byte. On 2026-12-24 the console ran a probe of 50 small loops (not in
-this repository), each one kind of work: every row agrees with what the same source had predicted, within 0.3 in 100
-(arithmetic 100 %, cart RAM writes 117 %, reads 228 %, edge set-up 178 %, spans with PLOT 46 %). So the bench's costs are the console's;
-the console and the chip wanting the cart's RAM at one moment is still not in either. Its figures:
+everything lives there. A simulation that is not in this repository, called the bench here, runs our two jobs on the cart core's own published source, from the cart RAM each picture began with; the
+output is Mesen's, byte for byte. Two runs on a console (2026-12-24, 1992 NTSC SNES, FXPak Pro, chip version 4, autosave
+off, started over USB, results read from the save RAM) say that it is right:
 
-- the jobs take 1.16 to 1.42 times as long as in Mesen, 1.31 on average: most where there are many small faces;
-- the first console run is reproduced: 1,845 pictures and 105 late on the console, 1,852 and 94 on the bench,
-  1,847 and 104 with a deadline 6 lines earlier. So we plan with line 185 and not with 201;
-- not in it are the 6 to 7 lines in which the NMI between a picture's two frames takes the cart's RAM for the matrix rows;
-- the film, all 5,080 pictures: none is late at line 201. All but four are done before line 185 (a recorded one before 157: its band begins 28 lines
-  earlier); the four are 1771 (194 of 201), 3458 (163 of 173, the first live one behind the canyon), and 3175 and 3232 of the recorded ones (158 and 157 of 173). The dearest of each scene: city 171, highway 59, harbour 194, farms 50, foothills 184, valley 163 of 173, arch 182, village 181, home 61;
-- the whole film, 65816 and chip together, on a Mesen core slowed to the same costs (reads, writes, refills, pixels beside the program): two
-  pictures come late, 1771 and 3458, the two the bench calls the tightest, 56 s apart. If the console says 2, it is these;
-- the film as it was before (md5 0217254e) would have been late at 32 of 508 pictures looked at: before the canyon (3000-3107,
-  up to line 309), under the door (3630-3790), in the village (4170-4270), a few in the city and the harbour.
+- **the costs**: a probe of 50 small loops, each one kind of work (not in this repository), came out within 0.3 in 100 of
+  what the source had predicted in every row: arithmetic 100 % of Mesen's time, cart RAM writes 117 %, reads 228 %, edge set-up 178 %, spans with PLOT 46 %;
+- **the film** (`alpenglow_usb`, md5 37b08c84): 4,772 pictures whose end the 65816 saw, each against the bench. Whoever is done before the
+  VBlank between his two frames is on the bench's line (0 in the middle). Whoever is done after it is **6 lines later**, 2 to 8 at
+  most: in that VBlank the NMI takes the cart's RAM for 1 KB of matrix rows, and the chip waits. (Those done inside that VBlank are seen up to 15 lines late.
+  They have a whole frame to spare.)
+
+**The rule: the bench's line and 6 more, 8 to be safe, has to be below 201** (173 for a recorded picture). The film, by the console:
+
+| scene | latest line of 201 | | scene | latest line of 201 |
+|---|---|---|---|---|
+| city | 178 | | valley | 198 (170 of a recorded one's 173: picture 3458) |
+| highway | 65 | | arch | 188 |
+| harbour | **200** (picture 1771) | | village | 188 |
+| farms | 53 | | home | 67 |
+| foothills | 188 | | | |
+
+None of 5,079 was late. Three had fewer than ten lines left: 1771 (one), 3458 (three) and 3175 (nine, a recorded one). The jobs take 1.16 to 1.42
+times as long as in Mesen, 1.31 on average: most where there are many small faces. The film as it was before (md5 0217254e) had 32 pictures
+too late by the bench among the 508 looked at, up to line 309.
 
 Two figures that stood here were wrong: "about 22 % slower" was no timing but inferred from that console run, and a flat factor cannot be right;
 "the dearest picture is done by line 184 at that speed" came from a fit older than the renderer: in Mesen itself, at Mesen's speed, it
@@ -236,9 +244,8 @@ cannot grow longer than 5,120 pictures (39 more) without a bank for the camera a
 
 ## 5. On a console
 
-**The film ran on a console on 2026-12-24** (a 1992 NTSC SNES with an FXPak Pro), as the build that saves its figures: 5,079 of 5,079
-pictures, none late. Nobody has watched the finished film there yet. The free flight before it, in a 512 KB ROM, was watched; it
-showed faults that were then fixed, and it counted the late pictures section 1 compares its bench with.
+**The film ran on a console** as the build that saves its figures. Nobody has watched the finished film there yet. The free
+flight before it, in a 512 KB ROM, was watched; it showed faults that were then fixed.
 
 **To ask it: `make alpenglow-console`.** The same film (`AG_CONSOLE`, `game/alpenglow/check.asm`; the shipping ROM has not a byte of
 it), counted while it runs. Behind GOOD NIGHT it says IT RAN SMOOTHLY or how many pictures came late; SELECT shows one page of figures,
@@ -252,19 +259,16 @@ FILE.srm` puts them beside the bench's lines. Its header declares a battery, whi
 time: with the cart's autosave on it would be read and saved again and again. So `EnableAutoSave: false` for this ROM, which is the shipping
 film's condition anyway.
 
-What the film uses there and no eye has checked:
+**What it said** (2026-12-24, as in section 1): IT RAN SMOOTHLY. 5,079 of 5,079 pictures in 10,156 frames, none late in any scene, none held back or left
+out, the ground's stream never behind, the chip never silent, the VBlank's work done by line 252 of 262 as in the emulator. After the last picture VRAM, CGRAM
+and OAM held what they hold in the emulator, in the eight parts of ten that can be compared. So the image of 2 MB, two jobs a picture, the copies between cart RAM, WRAM and
+VRAM, the packets and pieces, the recorded pictures' unpacking and the clock work there.
 
-- the V-timer's interrupt and the GSU's STOP on one IRQ line;
-- two GSU jobs a picture, the first polled by the 65816;
-- Game Pak RAM to WRAM (WMDATA) and WRAM to Game Pak RAM by DMA;
-- a VRAM copy continued in lines 1-14 under forced blank, and forced blank from
-  line 201 of every second frame;
-- all eight channels in use; none of the GP-DMA is on channel 5.
-- Mode 2's offset per column, changed every picture, and BG1's scroll by HDMA (channel 2);
-- light added to the sub screen, with TM and TS from HDMA;
-- the ground's packets, up to nine DMAs in one VBlank; pieces of meshes copied between two pictures;
-- the sound chip's own clock against the picture's over a whole film.
-- a window by HDMA on channel 0 (WH0, WH1), and all copies on channel 1;
-- the recorded pictures: a blank from line 174 on with up to six DMAs in it, forced blank to line 36 under the upper bar, the GSU
-  unpacking, 940 KB of the ROM's second half read by DMA;
-- Mode 1 and Mode 7 in turn: BG1's map and tiles change place in one VBlank, twice in the film.
+**Left to prove:**
+
+- how it looks to a person. Nobody watched, and nothing in the save says what HDMA put on the screen while the beam went down: the leaning horizon and its
+  masked edge, the light that is added, the haze, the change between Mode 7 and the canyon's Mode 1, the bars;
+- how it sounds, and whether the song keeps step with the pictures to the end;
+- a 50 Hz console;
+- the shipping ROM itself: all but bank 0 is the same, and there it has no counting and no battery;
+- the two pages of text, there.

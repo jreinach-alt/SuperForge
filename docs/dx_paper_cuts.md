@@ -3200,7 +3200,10 @@ channel 5").
   known. In Mesen itself the line was 193. Check a model against one measured picture every time it is used for a new scene.
 - **surprise / HIGH** — Mesen charges nothing for a GSU read of cart RAM. A flat factor hides that; a simulation of our own runs the
   real jobs on the cart core's published source in half a second a picture and gives the console's late pictures (94 for 105). It should have been
-  the first tool, not the last.
+  the first tool, not the last. (Confirmed on the console the same day, picture by picture: the bench's line, and 6 more when the
+  NMI takes the cart's RAM during the job. None of 5,079 pictures late.)
+- **easy / HIGH** — a console run with nobody there: started over the cart's USB link, figures left in battery-backed cart RAM, read on
+  the PC. One afternoon gave the chip's line of 4,772 pictures. A photo of a page had given five numbers.
 - **surprise / HIGH** — what cost the most was invisible: houses beside us, wholly outside the picture, 42 lines each because the near
   plane cut all their faces; black walls on black ground; flat cells copied once more only to clear them. The planner of hidden
   things counted by mesh NAME, and there were four houses of one name. Ask of each object: does the picture change without it?
