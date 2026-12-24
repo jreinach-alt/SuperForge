@@ -162,8 +162,10 @@ it (64 rows = 128 tiles), in VBlank:
 BW-RAM, whatever was asked for. NIGHTWHEEL broke on a console this way
 ([`nightwheel.md`](nightwheel.md) §10). `sa1_demo`'s second bitmap starts at `$2000`, so
 its earlier builds showed the first one instead there; the image turns slowly, which
-hides it. `tests/test_sa1_source_bank.py` holds the byte in the built ROMs, and runs the
-check ROM on an emulator that plays the board's rule. The normal DMA
+hides it. `tests/test_sa1_source_bank.py` holds the byte in the built ROMs. Its other
+half runs the check ROM on an emulator that plays the board's rule; that needs an
+optional core, built by hand from `vendor/mesen_patches/sa1_cart_rule.patch`, and is
+**skipped** after a normal setup. The normal DMA
 (`sa1x_dma_rom_iram`) takes a whole 24-bit ROM address and is not affected.
 
 The SA-1 arms the unit once (`sa1x_cc1_arm`, DCNT = `$B0`). Each half is its

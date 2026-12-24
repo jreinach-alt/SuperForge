@@ -556,7 +556,7 @@ $(BUILD)/gsu_copytest_plant.sfc: $(CPT_DEPS) | $(BUILD)
 
 gsu_copytest: $(BUILD)/gsu_copytest.sfc $(BUILD)/gsu_copytest_plant.sfc
 
-# ---- alpenglow: "the last mail of the day", a film of 2:45 (SuperFX) -------------------------
+# ---- alpenglow: "the last mail of the day", a film of 2:49 (SuperFX) -------------------------
 # Timed by game/alpenglow/film.toml alone. tools/alpenglow/way.py paints the ground of the whole
 # way and plans how it goes up, cast.py says who plays, build.py makes the ROM's data. The far
 # country is committed quantised (art/alpenglow/film_pano.npz; its README says how it is made).

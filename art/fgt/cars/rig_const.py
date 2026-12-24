@@ -49,7 +49,7 @@ SHOW_YAW_DEG = -146.0                 # nose towards the viewer, turned to the r
 # point. The art bible asks for box_h - 4 in every tier; that cannot hold in
 # the near tiers (at 31.8 degrees a 57 px long car puts its rear ground edge
 # 15 px below its centre), so the row is per tier and is published in
-# anchors.json and fgt_car_meta.inc. See docs/fgt/dx_paper_cuts_cars.md.
+# anchors.json and fgt_car_meta.inc.
 ANCHOR_Y = [31, 35, 23, 25, 12, 12, 12]
 
 
@@ -72,7 +72,7 @@ IDX_OUTLINE = 15
 # engine draws half the angles mirrored, which carries him into the other
 # seat. So the model is rendered as TWO frame sets: "L", the driver in the
 # car's left seat (x < 0), and "R", in its right. The engine picks the set per
-# draw (docs/fgt/design.md §2.2, "The SPARRA RS's driver"). Set L keeps the
+# draw. Set L keeps the
 # model's own file names (car1_t<t>.png ...); set R's carry an "r" (car1r_...).
 SEAT_MODEL = 1
 SEATS = ("L", "R")

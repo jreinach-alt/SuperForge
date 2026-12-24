@@ -9,9 +9,10 @@ over a valley of 1,024 px. Its source is not in this repository.)
 
 **What is live and what is not.** The film is choreographed, so the camera of every picture, the light, the order in which the
 ground goes up and who is on stage are worked out in advance and read from ROM. With that the chip draws the solids live,
-corner by corner, and the floor is Mode 7: in every picture but 350. **The valley's heart, bars 47.1 to 52.4 (12 s), is a
+corner by corner, and the floor is Mode 7: in every picture but 350. The ground, the sky and the far country are painted in advance
+(`ground.py`, `film_pano.py`); what is live about them is that they are streamed, turned, scrolled and coloured picture by picture. **The valley's heart, bars 47.1 to 52.4 (12 s), is a
 recording:** its rock and its ground were drawn in advance by `valley.py`, packed, and are played back at 30 pictures a second. The
-plane, the far peaks and the sky are live in them too. Drawn live the walls would want a third more time than there is. No text may say otherwise.
+plane is drawn live in them too, and the painted peaks and sky are placed and coloured live. Drawn live the walls would want a third more time than there is. No text may say otherwise.
 
 ## 0. How the film is made
 
@@ -191,7 +192,8 @@ Dashes of light lie on the water from the camera's own point toward the sun, as 
 
 `tests/test_alpenglow.py` runs the film from the first picture to the last one at the console's frame rate and compares every one with
 the plan it was made from: all cells of the ground in view, the matrix, the hour's colours, tiles and sprite list of every 9th
-picture byte for byte, every 40th whole screen, every 7th recorded picture as a whole, and all pictures beside its two seams. None may be late, held back or left out. `AG_UPTO=3740` stops before the door.
+picture byte for byte, every 40th whole screen, every 7th recorded picture as a whole, and all pictures beside its two seams. None may be late, held back or left out. (A gap: in 432 pictures up to 1,833 the outline of the ground in view
+comes out folded, `way.corners`, and none of its cells are compared.) `AG_UPTO=3740` stops before the door.
 
 ## 4. A 2 MB image
 

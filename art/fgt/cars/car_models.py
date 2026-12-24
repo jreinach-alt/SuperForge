@@ -96,8 +96,7 @@ def driver(kit, x, hip_yz=(-0.56, 0.66)):
     He is modelled in ONE seat; the other is empty (`sparra_rs`). The engine
     mirrors half the angles, which would carry him into the other seat, so the
     model is rendered twice, once with him in each seat, and the engine picks
-    the set that puts him on the units' side (docs/fgt/design.md §2.2, "The
-    SPARRA RS's driver"). Every part is symmetric about the figure's own
+    the set that puts him on the units' side. Every part is symmetric about the figure's own
     centre line x, so the two renders are mirror images of each other."""
     hy, hz = hip_yz
     sh_y, sh_z = hy - 0.10, hz + 0.50               # shoulder line, leaning back a touch
@@ -152,7 +151,7 @@ def sparra_rs(kit, seat="L"):
     headrest, and its driver (see `driver`) in the car's LEFT seat (seat "L",
     x < 0) or its RIGHT (seat "R"). The other seat is empty: its back and
     headrest show. The two renders are the SPARRA RS's two frame sets, the
-    engine picking one per draw (docs/fgt/design.md §2.2)."""
+    engine picking one per draw."""
     CL.build_body(kit, dict(
         plan=[(-HL, 0.93), (-1.0, 1.0), (0.3, 0.98), (HL, 0.90)],
         rc_r=0.30, cl_r=0.40, rc_f=0.42, cl_f=0.60,

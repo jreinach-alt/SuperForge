@@ -42,8 +42,9 @@ your game.
 dive, and altitude drives the perspective scale.*
 
 `game/` holds **43 games and 10 enhancement-chip ROMs** built this way. Each one
-composes declared features, builds to a 524,288-byte ROM, and ships tests that boot that ROM on a
-cycle-accurate emulator and read the rendered output back.
+composes declared features, builds to a ROM of 524,288 bytes (five small games:
+65,536; `alpenglow` and `nightwheel`: 2 MB), and ships tests that boot that ROM
+on a cycle-accurate emulator and read the rendered output back.
 
 ## The idea
 
@@ -303,10 +304,12 @@ does not opt in is an ordinary cart.
 
 - **ALPENGLOW** (`make alpenglow`, [`docs/alpenglow.md`](docs/alpenglow.md)). A
   film of 2:49: a small mail plane carries the evening post from a city to a
-  mountain village. The console and the chip draw it live, with one exception:
-  the rock walls and the ground inside the canyon, about 12 seconds, were drawn
-  in advance and are streamed from the ROM. The plane, the far peaks and the sky
-  are live there too.
+  mountain village. The SuperFX draws the solids live: the plane, the buildings,
+  the cliffs. The ground, the sky and the far peaks were painted in advance; the
+  console streams, turns, scrolls and colours them live. The canyon is the
+  exception: for about 12 seconds its rock walls and its ground are finished
+  pictures, drawn in advance and streamed from the ROM, with the plane drawn
+  live in front of them.
 - **NIGHTWHEEL** (`make nightwheel`, [`docs/nightwheel.md`](docs/nightwheel.md)).
   A machine that hauls up the moon. The great wheel, its pinion and the moon are
   turned and scaled live by the SA-1, 30 pictures a second. It plays by itself;

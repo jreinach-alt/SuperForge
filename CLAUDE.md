@@ -75,7 +75,7 @@ measured instance — is outside every gate there is) ·
 installs; the one list is `tools/python_deps.txt`) ·
 `make tick-check` (the FRAME-ASSUMPTION lint, the third sibling — the class
 the allocator cannot see: no NEW site that assumes ONE TICK IS ONE FRAME,
-override `TICK: ok — <reason>`, baseline holds 350 — docs/96. A finding is
+override `TICK: ok — <reason>`, baseline holds 352 — docs/96. A finding is
 not a defect, which is why this one is deliberately **not** in `gates` or
 `bare-check` until its baseline is driven down) ·
 `make toy-bad` (the allocator must refuse; the target itself is **not**

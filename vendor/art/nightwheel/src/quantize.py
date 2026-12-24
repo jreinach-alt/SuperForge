@@ -2,8 +2,8 @@
 """quantize.py — SUPERFORGE GT interface: a 256x224 RGB picture to SNES Mode 1
 BG art — eight 16-colour palettes, ONE palette per 8x8 tile.
 
-This is the art-side half of the pipeline (tools/fgt/ui_convert.py is the
-build-side half and only packs what this writes). The method:
+This is the art-side half of the pipeline (tools/gen_nightwheel_assets.py packs
+what comes out). The method:
 
   1. work in Oklab, where distances look like differences;
   2. reduce the whole picture to a MASTER palette (weighted k-means, the
@@ -23,20 +23,12 @@ build-side half and only packs what this writes). The method:
   4. if the picture still has more unique tiles than its budget, fold the
      most similar single-use tiles together until it fits.
 
-Output: an 8-bit indexed PNG whose pixel value is palette * 16 + colour and
-whose palette's first 128 entries are the eight palettes — exactly what the
-converter reads. Deterministic (no randomness anywhere).
+Output: an index picture whose value is palette * 16 + colour, and the 128
+entries of the eight palettes. Deterministic (no randomness anywhere).
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
-from PIL import Image
-
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 
 
 BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], dtype=np.float64)
@@ -462,31 +454,6 @@ def fold_tiles(idx, palette, max_tiles, log=print):
     n2, _ = count_tiles(out)
     log(f"    folded {removed} tiles (summed error {order_cost:.3f}); now {n2} unique")
     return out.astype(np.uint8)
-
-
-def shared_palettes():
-    """the text and panel palettes exactly as the converter will export them."""
-    _, fpal = UC.load_indexed(UC.SRC / "font.png")
-    _, ppal = UC.load_indexed(UC.SRC / "panels.png")
-    text = UC.bgr555_to_rgb(UC.sheet_palette(fpal))
-    tw = UC.sheet_palette(fpal).copy()
-    tw[4::4] = 0
-    text = UC.bgr555_to_rgb(tw)
-    panel = UC.bgr555_to_rgb(UC.sheet_palette(ppal))
-    return text, panel
-
-
-def save_screen(idx, palette, path, reserve_ui=False):
-    pal = palette.copy()
-    if reserve_ui:
-        text, panel = shared_palettes()
-        pal[0:16] = text
-        pal[16:32] = panel
-        pal[0] = palette[0]
-        pal[16] = palette[0]
-    img = Image.fromarray(idx, "P")
-    img.putpalette(pal.reshape(-1).tolist() + [0] * (768 - 384))
-    img.save(path)
 
 
 def preview(idx, palette):

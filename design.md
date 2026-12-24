@@ -34,10 +34,10 @@ and games declare what they need, and a build-time allocator packs the
 declarations against the machine's measured limits — emitting the complete
 address map, or refusing with names.**
 
-Features declare their claims in a `feature.toml` (155 dirs under
+Features declare their claims in a `feature.toml` (218 dirs under
 `engine/features/`); a game declares its composition — global features,
 per-scene features, transition edges — in a `game.toml` and its variables in a
-`state.toml` (39 games under `game/`); the machine itself is declared in
+`state.toml` (43 games and 10 chip rails under `game/`); the machine itself is declared in
 `allocator/substrate.toml`, every budget either taken exactly from the hardware
 reference or *measured on the cycle-accurate emulator and pinned*, never
 estimated.
@@ -231,9 +231,9 @@ anything but your own bug (`CLAUDE.md` rules 6–7).
 
 An allocator that refuses bad compositions is only worth something if good
 compositions are plentiful, varied and hard. So the bar this engine is held to
-is **39 finished games** (`game/`), not a feature checklist: each declares its
+is **43 finished games** (`game/`), not a feature checklist: each declares its
 composition in a `game.toml`, takes every address from the allocator, builds to
-a byte-exact 524,288-byte ROM, and is verified by booting that ROM and reading
+a byte-exact ROM, and is verified by booting that ROM and reading
 what the PPU actually produced. The `Makefile`'s `gates:` block is the working
 inventory (`make rail-registered` fails the build if a game is missing from any
 registration site), and the library is composition case law:

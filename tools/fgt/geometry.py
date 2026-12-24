@@ -39,8 +39,7 @@ from __future__ import annotations
 import math
 
 # --- the picture -------------------------------------------------------------
-# The race camera is "camera d" (chosen 2026-11-22; docs/fgt/
-# design.md 2.1): a 72-line sky band, a 60-degree lens and a far clip of 556
+# The race camera is "camera d" (chosen 2026-11-22): a 72-line sky band, a 60-degree lens and a far clip of 556
 # texels, with the streamed window centred STREAM_AHEAD texels ahead of the
 # Mode 7 pivot so the far corners of the view stay inside it.
 SCREEN_W = 256

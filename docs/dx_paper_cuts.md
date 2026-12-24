@@ -3215,3 +3215,15 @@ channel 5").
 - **surprise, LOW:** a console report that says "worked great" can hide a fault.
   `sa1_demo` was sending the wrong half of its pictures on the cart and nobody
   could see it. Write down what a run was able to show.
+- **clunky, MEDIUM:** totals and sizes typed into the README, the envelope,
+  `JAM.md` and `design.md` go stale when a rail joins, and no gate reads them.
+  Some had been wrong since long before: five games are 65,536 bytes, not
+  524,288. Count with a command before repeating a total.
+- **surprise, MEDIUM:** a shortened film test (`AG_UPTO=260`) was red on a good
+  ROM. Run the unplanted control beside every plant.
+- **surprise, LOW:** Blender's `license/bfont.ttf.txt` is not the licence of its
+  built-in Bfont; it covers another font.
+- **surprise, HIGH:** ALPENGLOW's ground test compared no cell at all in 432 of
+  its pictures, and said nothing. Its list of cells comes from the generator's
+  own outline of the view, which folds when points lie almost in one line. A
+  total over the run hid it; the least of any one picture shows it at once.
