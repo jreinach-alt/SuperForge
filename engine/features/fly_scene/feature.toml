@@ -1,7 +1,7 @@
 # fly_scene - a free camera over a Mode 7 floor with polygon objects of any
 # size, in true perspective, clipped by the screen, lit by one sun. Scene-scoped.
 #
-# gsu_opoly3 gives each solid its own sprite cell of at most 64 px and scales
+# gsu_opoly gives each solid its own sprite cell of at most 32 px and scales
 # it as a flat picture. This draws ALL objects into one 256 x 192 canvas in Game
 # Pak RAM, each corner with its own depth, and then turns only the cells that
 # hold something into sprites: 16 x 16 ones, and 8 x 8 ones along ragged edges.
