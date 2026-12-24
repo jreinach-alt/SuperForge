@@ -333,14 +333,17 @@ emulator.
 
 **On real hardware** (one 1992 NTSC SNES with an FXPak Pro flash cart):
 
-- **LAST LIGHT** is the only showcase that has passed: picture and sound.
-- **NIGHTWHEEL** ran as an earlier build and drew its wheel, pinion and moon
-  broken up. The cause is found and fixed; the fixed build has not run there yet.
-- **ALPENGLOW** ran as an earlier build, when it was still a free flight. It
-  showed faults that were then fixed. The film itself has not run there yet.
+- **LAST LIGHT** was watched and heard by a person: picture and sound are right.
+- **ALPENGLOW** ran whole: 5,079 of 5,079 pictures, none late.
+- **NIGHTWHEEL** ran a whole round: 2,431 pictures, none late, and no wrong tile
+  at the 12 places looked at, wheel, pinion and moon included. An earlier build
+  had drawn those three broken up; the fault and its cure are both confirmed.
+- ALPENGLOW and NIGHTWHEEL were read back from battery RAM, by builds that differ
+  from the ROMs here only in counting and saving. **Nobody has watched either
+  finished ROM on a television yet.**
 - The smaller demos have all run there, several of them as earlier builds.
-  `sa1_demo` ran with the same fault as NIGHTWHEEL, which nobody noticed at the
-  time; its fixed build has not run there.
+  `sa1_demo` ran with NIGHTWHEEL's fault, unnoticed. Its repaired build has not
+  run there; the repair is in the routine it shares with NIGHTWHEEL.
 
 [`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to
 reach for.
@@ -470,7 +473,7 @@ and a proof does not.
 
 ```
 allocator/   the declarative allocator + the collision and no-literals gates
-engine/      the 65816 engine — features/ (218 dirs), toy/ (the smallest thing
+engine/      the 65816 engine — features/ (220 dirs), toy/ (the smallest thing
              the allocator can prove) and toy_bad/ (its infeasible twin)
 game/        43 games and 10 chip ROMs — a game.toml, its scenes, and the
              game's own state.toml

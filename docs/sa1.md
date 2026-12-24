@@ -280,7 +280,9 @@ same kernel from slow ROM with its direct page block.
   it had the source-bank fault of §5: by the cart core's own source, its second
   bitmap was never sent, and the first was sent in its place. Nobody saw it, because the image turns
   slowly. So it is no evidence that conversion works from every address. The
-  fixed build has not run on a console, and the self-check below was not read.
+  repaired `sa1_demo` itself has not run on a console, and the self-check below was
+  not read. Its fix is the shared `sa1_cc1_open`, which a NIGHTWHEEL check confirmed
+  there: wrong with bank 0 as predicted, right with `$40`.
 - **Use firmware v1.12.0 or later.** Its release notes list fixes to
   character-conversion type 1 and the maths unit, both of which this demo
   uses.

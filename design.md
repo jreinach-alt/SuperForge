@@ -34,7 +34,7 @@ and games declare what they need, and a build-time allocator packs the
 declarations against the machine's measured limits — emitting the complete
 address map, or refusing with names.**
 
-Features declare their claims in a `feature.toml` (218 dirs under
+Features declare their claims in a `feature.toml` (220 dirs under
 `engine/features/`); a game declares its composition — global features,
 per-scene features, transition edges — in a `game.toml` and its variables in a
 `state.toml` (43 games and 10 chip rails under `game/`); the machine itself is declared in

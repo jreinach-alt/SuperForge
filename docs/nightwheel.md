@@ -3,7 +3,9 @@
 > Status: STAGE 2 (`game/nightwheel`, `make nightwheel`, `tests/test_nightwheel.py`).
 > The first build on a console (an FXPak Pro) played its music and drew the tower, the
 > keeper and the chain right, and broke up the pinion, the wheel and the moon (§10). The
-> cause is fixed; the fixed build has not run on a console yet. Built on the SA-1 board
+> cause is fixed, and both the fault and the cure are confirmed there: a build that counts and
+> saves ran one whole round, 2,431 pictures, none late, no wrong tile at 12 places. Nobody
+> has watched the repaired show on a television yet. Built on the SA-1 board
 > ([`sa1.md`](sa1.md)).
 
 A great wheel comes forward out of the dark until it fills the screen, docks on

@@ -234,11 +234,11 @@ only a green or a red screen, for a console. **A console says yes** (2026-12-24,
 **What is left of it.** Two whole banks (10 and 63), 8 KB behind the stage's events, 17 KB behind the camera's second table, 11 KB in bank 9. The film
 cannot grow longer than 5,120 pictures (39 more) without a bank for the camera and one for the light.
 
-## 5. Not proven on a console
+## 5. On a console
 
-**The film has not run on a console.** An earlier build of the same renderer has, as the free flight in a 512 KB ROM (a 1992
-NTSC SNES with an FXPak Pro). It showed faults that were then fixed, among them a viaduct whose pieces did not meet, and it
-counted the late pictures section 1 compares its bench with.
+**The film ran on a console on 2026-12-24** (a 1992 NTSC SNES with an FXPak Pro), as the build that saves its figures: 5,079 of 5,079
+pictures, none late. Nobody has watched the finished film there yet. The free flight before it, in a 512 KB ROM, was watched; it
+showed faults that were then fixed, and it counted the late pictures section 1 compares its bench with.
 
 **To ask it: `make alpenglow-console`.** The same film (`AG_CONSOLE`, `game/alpenglow/check.asm`; the shipping ROM has not a byte of
 it), counted while it runs. Behind GOOD NIGHT it says IT RAN SMOOTHLY or how many pictures came late; SELECT shows one page of figures,
@@ -252,7 +252,7 @@ FILE.srm` puts them beside the bench's lines. Its header declares a battery, whi
 time: with the cart's autosave on it would be read and saved again and again. So `EnableAutoSave: false` for this ROM, which is the shipping
 film's condition anyway.
 
-Open for the film:
+What the film uses there and no eye has checked:
 
 - the V-timer's interrupt and the GSU's STOP on one IRQ line;
 - two GSU jobs a picture, the first polled by the 65816;
