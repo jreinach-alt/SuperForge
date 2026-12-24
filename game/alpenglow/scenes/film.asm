@@ -122,6 +122,9 @@ tick:
     jsr hands
     jsr song
     plp
+.ifdef AG_CONSOLE
+    jsr check::over
+.endif
     bcc @state
     lda z:US_FRESH
     beq @out
@@ -132,7 +135,12 @@ tick:
     jsr pieces
     jsr tape_send
     jsr fs_go
+.ifdef AG_CONSOLE
+    jsr fs_draw
+    jmp check::picture
+.else
     jmp fs_draw
+.endif
 @lost:
     .a16
     lda #0                          ; the chip does not answer, or not any more
@@ -635,6 +643,9 @@ hands:
     sta f:US_HOLD
     lda #2
     sta f:US_TITLE
+.ifdef AG_CONSOLE
+    jsr check::arm
+.endif
     sep #$20
     .a8
     lda #TadCommand::UNPAUSE

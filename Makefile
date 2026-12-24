@@ -567,7 +567,7 @@ AG_ART   := art/alpenglow
 AG_TOOLS := tools/alpenglow
 AG_FEATS := scene_mgr input input2 mtap fade fly_scene fly_world fly_ground
 AG_TAD   := $(AG)/audio/export
-AG_ASM   := $(AG)/main.asm $(AG)/card.asm $(wildcard $(AG)/scenes/*.asm) $(foreach f,$(AG_FEATS),$(wildcard engine/features/$(f)/*.asm))
+AG_ASM   := $(AG)/main.asm $(AG)/card.asm $(AG)/check.asm $(wildcard $(AG)/scenes/*.asm) $(foreach f,$(AG_FEATS),$(wildcard engine/features/$(f)/*.asm))
 AG_PLAN  := $(foreach t,film ground scene_ref color,$(AG_TOOLS)/$(t).py) $(AG)/film.toml
 
 $(AG_MAP)/engine_state_globals.inc $(AG_MAP)/symbol_map.json: \
@@ -633,6 +633,19 @@ $(BUILD)/alpenglow.sfc: $(AG_ASM) $(AG)/film.inc \
 
 .PHONY: alpenglow
 alpenglow: $(BUILD)/alpenglow.sfc
+
+# The console build: the same film, counted while it runs (check.asm), a sentence behind GOOD NIGHT and
+# the figures under SELECT. Not a rail, and not what is shipped.
+$(BUILD)/alpenglow_console.sfc: $(BUILD)/alpenglow.sfc
+	$(CA65) -D AG_CONSOLE=1 -I $(AG_MAP) -I $(VROM) -I $(AG) -I $(AG_GEN) -I vendor/tad -I $(AG_TAD) \
+		$(foreach f,$(AG_FEATS),-I engine/features/$(f)) --bin-include-dir $(AG_GEN) \
+		-o $(BUILD)/alpenglow_console.o $(AG)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_2m.cfg -o $@ $(BUILD)/alpenglow_console.o \
+		$(BUILD)/ag_tad_wrapper.o $(BUILD)/ag_tad_data.o
+	$(PY) tools/fix_checksum.py $@
+
+.PHONY: alpenglow-console
+alpenglow-console: $(BUILD)/alpenglow_console.sfc
 
 # Is every byte of a 2 MB SuperFX image there, for both chips? A probe for the console, not
 # a rail (tests/fixtures/gsu_rom2m, tests/test_gsu_rom2m.py).

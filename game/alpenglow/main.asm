@@ -141,6 +141,9 @@ ag_tape:
 .segment "CODE"
 
 .include "card.asm"
+.ifdef AG_CONSOLE
+.include "check.asm"
+.endif
 .include "scenes/film.asm"
 
 ; ---- VBlank: a new picture, or between two the next one's parts --------------
@@ -172,6 +175,12 @@ fs_nmi_come:
 sm_nmi_hook:
     .a8
     .i16
+.ifdef AG_CONSOLE
+    jsr nmi_work
+    jmp check::blank
+nmi_work:
+    .a8
+.endif
     lda #FS_NMITIMEN
     sta a:$4200                     ; a scene switch leaves only the NMI on
     jsr film::clock
@@ -239,6 +248,9 @@ MAIN:
     sta Tad_audioMode
     rep #$20
     .a16
+.ifdef AG_CONSOLE
+    jsr check::boot
+.endif
 ; A new evening. (Not the reset vector: Tad_Init must never run twice.)
 AGAIN:
     .a16
@@ -273,7 +285,11 @@ AGAIN:
     jsr sf_audio_tick
     rep #$20
     .a16
+.ifdef AG_CONSOLE
+    jsr check::wait
+.else
     jsr sm_frame_sync
+.endif
     bra @loop
 
 .segment "RODATA"

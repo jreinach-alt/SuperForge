@@ -116,6 +116,9 @@ raise:
     rts
 
 cases:  .word silent, multitap
+.ifdef AG_CONSOLE
+        .word check_page
+.endif
 
 ; CONTRACT tick
 ;   entry:    A16 I16 DB=0
@@ -137,6 +140,11 @@ tick:
 silent:
     .a16
     .i16
+.ifdef AG_CONSOLE
+    lda f:check_lost
+    inc a
+    sta f:check_lost
+.endif
     jsr new_line
     SAY s_noanswer
     ldx #R_BIG
