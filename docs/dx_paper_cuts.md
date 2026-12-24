@@ -3243,3 +3243,8 @@ channel 5").
 - **easy, MEDIUM: the lockstep core stops at any picture line** (`RunFramesSync(frames, line)`), and `GetConsoleState` there
   has the DMA registers and the program counter. A probe built on it gives the same records every time.
   A step costs about 2 ms, so step where something is expected.
+- **surprise, HIGH: two tests of `test_wait_primitives` failed on a busy host and it was not this fault.** They compare the
+  emulator flat out with the emulator at 60 fps and want a factor of two; under a load of 30 to 46 flat out was 44 to
+  79 fps. Holding the test to 25 % and 40 % of one processor (`systemd-run --user --scope -p CPUQuota=40%`) gives the
+  same red every time without loading the machine for anybody else: a good way to be a slow host. The slow half now
+  runs at 15 fps.

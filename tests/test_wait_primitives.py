@@ -23,10 +23,11 @@ TEST SURFACE (AGENTS.md "when you finish", item 2).
 
   State cycles driven: boot -> free-running wait -> a wait whose predicate
   flips -> a wait whose predicate NEVER flips (budget exhaustion) -> the same
-  budget at BOTH emulator speeds (the property that makes these
+  budget at TWO emulator speeds (the property that makes these
   host-load-proof) -> parked (the documented hazard) -> resumed. Both
   outcomes of every primitive, not only the happy one.
 """
+import ctypes
 import json
 import os
 import subprocess
@@ -61,6 +62,28 @@ FRAME_SAMPLING_SLOP = 1
 
 def budget_floor(max_frames: int) -> int:
     return max_frames - FRAME_SAMPLING_SLOP
+
+
+class _EmulationConfig(ctypes.Structure):
+    """Mesen2 Core/Shared/SettingTypes.h `struct EmulationConfig`, speeds in %."""
+    _fields_ = [(n, ctypes.c_uint32) for n in
+                ("EmulationSpeed", "TurboSpeed", "RewindSpeed", "RunAheadFrames")]
+
+
+# The two speeds the budget tests compare are "as fast as it goes" and this
+# share of the console's. It was 100 (60 fps), and then the pair needed a host
+# that runs the emulator faster than 120 fps: on this machine under a load of
+# 30 to 46 "as fast as it goes" was 44 to 79 fps, the speeds did not differ,
+# and both tests went red with nothing wrong. At 15 fps they differ on any host
+# that manages 30. The host's own speed no longer decides the result.
+SLOW_PERCENT = 25
+
+
+def _throttle_at(runner, percent: int) -> None:
+    """The speed the core keeps when it is not told to run flat out."""
+    fn = runner._lib.SetEmulationConfig
+    fn.argtypes, fn.restype = [_EmulationConfig], None
+    fn(_EmulationConfig(percent, 300, 100, 0))
 
 
 @pytest.fixture(scope="module")
@@ -185,10 +208,12 @@ def test_wait_until_budget_holds_its_frame_count_at_any_emulator_speed(booted):
             runner.wait_until(lambda: False, max_frames=30, what="never")
         return (_rom_frame(runner, addr) - before) % 65536, time.time() - t0
 
+    _throttle_at(runner, SLOW_PERCENT)
     try:
         fast_frames, fast_wall = spend_budget_at(True)
         slow_frames, slow_wall = spend_budget_at(False)
     finally:
+        _throttle_at(runner, 100)
         runner._free_run_max_speed = True
         runner._apply_free_run_speed()
 
@@ -397,10 +422,12 @@ def test_run_to_break_false_is_a_claim_about_the_rom_not_the_host(booted):
         return (hit, (_rom_frame(runner, addr) - before) % 65536,
                 time.time() - t0)
 
+    _throttle_at(runner, SLOW_PERCENT)
     try:
         fast_hit, fast_frames, fast_wall = spend_at(True)
         slow_hit, slow_frames, slow_wall = spend_at(False)
     finally:
+        _throttle_at(runner, 100)
         runner._free_run_max_speed = True
         runner._apply_free_run_speed()
 
