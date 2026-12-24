@@ -45,11 +45,7 @@ enter:
     lda #0
     sta f:US_CARD
     lda z:ES_MTAP_ON                ; THE POWER RULE
-    sta z:FS_HALT
-    beq :+
-    lda #2
-    jmp card::raise
-:
+    sta z:FS_HALT                   ; (the chip is not started then, but all the NMI looks at has to be set up)
     stz z:US_CLOCK
     stz z:US_CLOCK + 2
     stz z:US_PIC
@@ -98,7 +94,11 @@ enter:
     sta z:ES_SM_NMI+2               ; HDMAEN shadow
     rep #$20
     .a16
-    rts
+    lda z:FS_HALT
+    beq :+
+    lda #2
+    jmp card::raise
+:   rts
 
 exit:
     .a16

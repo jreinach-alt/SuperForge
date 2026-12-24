@@ -12,7 +12,7 @@ INK_BIG  = (1 << 13) | ((AG_INK_PAL + 1) << 10)
 SC_A     = MAP_A >> 8
 R_BIG    = 13                       ; rows of the sentence
 R_SMALL  = 20
-.assert (MAP_A & $3FF) = 0, error, "card: a tilemap starts on a whole KW"
+.assert (MAP_A & $3FF) = 0 && ES_V_M7 = 0, error, "card: a tilemap starts on a whole KW, the letters at 0"
 
 ; a string into the line being built
 .macro SAY str
@@ -43,7 +43,7 @@ raise:
     stz z:ES_FADE_CTL
     stz z:ES_SM_NMI + 1
     lda #SC_A
-    ldy #((FW_CHARS << 4) | FW_CHARS)
+    ldy #(FW_CHARS << 4)            ; BG1's tiles are the letters: at ES_V_M7, and that is 0
     jsr fw_bg1
     stz a:$210D                     ; BG1 where it lies
     stz a:$210D
