@@ -116,6 +116,9 @@ v_ents:   .word 0
 v_row:    .word 0
 v_full:   .word 0
 v_lost:   .word 0
+v_one:    .word 0                   ; `pack`: the last cell of one colour, its rows' two words (0, 0: none yet),
+v_one2:   .word 0
+v_oneu:   .word 0                   ;   and its unit
 v_mark:   .word 0                   ; written as each phase begins: what a profiler breaks on
 v_mask:   .res 24                   ; a word a cell row: bit c = column c
 v_flat_:  .res 32                   ; for each colour the unit that is nothing else, or 0 (`pack`)
@@ -3068,6 +3071,8 @@ pack:
     sub r0, r0
     sms (v_small), r0
     sms (v_lost), r0
+    sms (v_one), r0
+    sms (v_one2), r0
     iwt r1, #v_flat_
     ibt r12, #16
     iwt r13, #@z
@@ -3182,12 +3187,11 @@ p_look:
     inc r1
     or r4, r0, r4
     ldw r0, (r1)
-    inc r1
     or r0, r4
     bne @found
     inc r1                          ; slot
     loop
-    nop                             ; slot
+    inc r1                          ; slot
     bra @empty
     nop                             ; slot
 @found:
@@ -3205,16 +3209,16 @@ p_look:
     iwt r0, #704                    ; BL -> TR
     add r3, r0
 @same:
+    hib r0, r9                      ; three are enough: a whole cell
+    sub r0, #FS_SMALL + 1
+    bpl @whole
+    nop                             ; slot
     ibt r0, #16
     cmp r2, r0
     blt @quarter
     nop                             ; slot
     hib r0, r9
     beq p_step
-    nop                             ; slot
-    ibt r1, #FS_SMALL
-    cmp r1, r0
-    blt @whole
     nop                             ; slot
     iwt r15, #p_small
     nop                             ; slot
@@ -3288,10 +3292,11 @@ p_new:
     beq p_fill
     nop                             ; slot
     stw (r9), r4
+    sms (v_oneu), r4
 p_fill:
     move r3, r6
     link #4
-    iwt r15, #copy                  ; top left (a unit of one colour is written once more: the canvas has to be cleared)
+    iwt r15, #copy                  ; top left
     nop                             ; slot
     iwt r9, #480
     add r4, r9
@@ -3309,10 +3314,26 @@ p_fill:
     link #4
     iwt r15, #copy
     nop                             ; slot
+p_told:
     ibt r9, #2
     iwt r11, #p_step
     iwt r15, #emit                  ; (R1 = 0)
     nop                             ; slot
+; The cell's 128 bytes of the canvas: R3 = R6, R1 = 0, R4 = 2 halves. Clobbers R0 R3 R4 R12 R13.
+p_clear:
+    ibt r12, #32
+    iwt r13, #@z
+@z:
+    stw (r3), r1
+    inc r3
+    loop
+    inc r3                          ; slot
+    iwt r0, #704
+    add r3, r0
+    dec r4
+    bne p_clear
+    nop                             ; slot
+    ret
     ; ---- a ragged one: its filled quarters one by one -----------------------------------
 p_small:
     sms (v_full), r9
@@ -3391,12 +3412,8 @@ p_small:
     iwt r15, #emit
     nop                             ; slot
 @wipe:
-    lms r0, (v_lost)
-    inc r0
-    sms (v_lost), r0
-    iwt r4, #FS_SCRAP
     iwt r11, #@next
-    iwt r15, #copy
+    iwt r15, #p_shed
     nop                             ; slot
 .assert * - p_window <= 512, "the packing phase outgrew the 512-byte cache"
 
@@ -3441,6 +3458,18 @@ p_row:
 
 ; ---- a cell whose rows are all alike: which colour - a bit of each plane - and are its rows whole?
 p_one:
+    lms r0, (v_one)                 ; most often the one before had the same
+    cmp r0, r1
+    bne @look
+    nop                             ; slot
+    lms r0, (v_one2)
+    cmp r0, r9
+    bne @look
+    nop                             ; slot
+    lms r2, (v_oneu)
+    bra p_same
+    nop                             ; slot
+@look:
     ibt r4, #1
     hib r0, r9
     and r0, r4
@@ -3463,49 +3492,49 @@ p_one:
     inc r0
     ldw r0, (r0)
     cmp r0, r9
-    bne @no
+    bne p_no
     nop                             ; slot
     cmp r4, r1
-    bne @no
+    bne p_no
     nop                             ; slot
+    sms (v_one), r1
+    sms (v_one2), r9
     iwt r0, #v_flat_
     add r9, r0, r2                  ; where its unit is, or will be, noted
     ldw r4, (r9)
-    move r2, r4
-    moves r4, r4
+    moves r2, r4
     bne @have
     nop                             ; slot
     iwt r15, #p_new
     nop                             ; slot
 @have:
-    iwt r15, #p_fill
+    sms (v_oneu), r2
+p_same:
+    iwt r11, #p_told                ; it is in the list already (R2 = where): the canvas has only to be cleared
+p_empty:
+    move r3, r6
+    ibt r1, #0
+    ibt r4, #2
+    iwt r15, #p_clear
     nop                             ; slot
-@no:
+p_no:
     iwt r15, #p_mixed
     nop                             ; slot
 
-; ---- no room for a whole cell: it is only cleared
-p_wipe:
+; ---- no room for a quarter, for a whole cell: they are only cleared
+p_shed:
+    iwt r4, #FS_SCRAP
+    iwt r13, #copy
+p_count:
     lms r0, (v_lost)
     inc r0
     sms (v_lost), r0
-    move r3, r6
-    ibt r2, #2
-@half:
-    ibt r12, #32
-    iwt r13, #@z
-    ibt r0, #0
-@z:
-    stw (r3), r0
-    inc r3
-    loop
-    inc r3                          ; slot
-    iwt r0, #704
-    add r3, r0
-    dec r2
-    bne @half
+    jmp r13
     nop                             ; slot
-    iwt r15, #p_step
+p_wipe:
+    iwt r11, #p_step
+    iwt r13, #p_empty
+    bra p_count
     nop                             ; slot
 .assert (FS_TILES / 1024) * 1024 = FS_TILES, "take counts on tiles at a whole KB"
 

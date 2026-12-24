@@ -1,22 +1,18 @@
-"""cost.py - what a picture costs the chip: a fit over 60 measured pictures (within 0.7 ms of each), and the
-line a real console's chip would be done on."""
+"""cost.py - what a picture costs the chip: a linear fit, for placing scenery before a ROM is built.
+
+Fitted to the two jobs of some 480 pictures of the film as the cart core runs them: simulated from its published source on the
+cart RAM each picture begins with (not in this repository). An estimate all the same, +-RMS lines: what counts is that
+simulation of every picture and, in the end, the console."""
 from __future__ import annotations
 
-
-def cost(st, c):
-    """Milliseconds of the draw job, by phase: corners, faces, fill, pack."""
-    return (.0817 * st["objects"] + .0072 * st["verts"] + .56, .0251 * st["objects"] + .0085 * st["faces"] + .0107 * st["tris"] + .2,
-            .0104 * c["edges"] + .0022 * c["bytes8"] + .0014 * st.get("spans", 0),
-            .0403 * st["marked"] + .0404 * st["units"] + .0078 * c["quarters"] + .75)
-
-
-VIEW_MS, LINE_MS = 2.3, .06355            # the view job; a scanline
-CHIP = 1.22                              # a console's chip against Mesen's: 105 late frames of a console run, where Mesen
-                                         # has as many only with a deadline 80 lines earlier
+LINE = 1364                             # clocks
+STARTS = 6                              # the line the first job begins on
+RMS = 7
+CLOCKS = dict(one=82409, objects=3138, verts=-70, faces=1137, tris=-619, near=6650, edges=648, bytes8=6.1, spans=42.5, again=2872, whole=2675, quarters=1078,
+              marked=822, listed=656)
 
 
-def ready(units_before, ms, chip=CHIP):
-    """The line of its second frame the chip is done on: it starts behind the
-    copy in the upper bar, 6.2 lines a KB over the seven that fit before."""
-    late = max(0, -(-units_before // 8) - 7)
-    return (1.5 + 6.2 * late if late else -8) + chip * (VIEW_MS + ms) / LINE_MS - 262
+def line(st, c):
+    """The line of its second frame the chip is done on (201 is too late). st, c: scene_ref's counts."""
+    n = {**{k: c[k] for k in ("edges", "bytes8", "quarters")}, **st, "one": 1}
+    return STARTS + sum(n[k] * v for k, v in CLOCKS.items()) / LINE - 262

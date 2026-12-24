@@ -416,9 +416,25 @@ def again(m):
     return m
 
 
-def homes():
+def cottage(name, w, h, d, roof, body="town", top="snow"):
+    """`house` from afar: its front in one piece, the eaves on the walls, both windows in one."""
+    k = Kit()
+    m, z = (0, h / 2, 0), d / 2
+    wall = lambda s, e: [(s * w / 2, 0, e * z), (s * w / 2, h, e * z)]      # noqa: E731
+    k.face(body, [*wall(-1, -1), (0, h + roof, -z), *wall(1, -1)[::-1]], m)
+    for s in (-1, 1):
+        k.face(body, [*wall(s, -1), *wall(s, 1)[::-1]], m)
+        k.face(top, [(0, h + roof, -z), (0, h + roof, z), (s * w / 2, h, z), (s * w / 2, h, -z)], m)
+    k.face("lamp", [(-w * .3, h * .34, -z - .3), (w * .3, h * .34, -z - .3), (w * .3, h * .7, -z - .3), (-w * .3, h * .7, -z - .3)], m)
+    return k.mesh(name)
+
+
+def homes(far=False):
     """The village's: a cottage, one with a red roof, a long one, the church (its window is dark: `pane`)."""
-    return [again(q) for q in (house("cot0", 24, 12, 26, 11, "town", "snow"), house("cot1", 28, 13, 24, 12, "town", "red"), house("cot2", 38, 12, 22, 10, "town", "snow"), house("church", 24, 15, 40, 13, "town", "snow", church=True))]
+    three = [("cot0", 24, 12, 26, 11, "town", "snow"), ("cot1", 28, 13, 24, 12, "town", "red"), ("cot2", 38, 12, 22, 10, "town", "snow")]
+    if far:
+        return [*(again(cottage(n + "f", *q)) for n, *q in three), None]
+    return [*(again(house(*q)) for q in three), again(house("church", 24, 15, 40, 13, "town", "snow", church=True))]
 
 
 def ship():
@@ -537,7 +553,8 @@ def door():
     for i in range(6):
         m = [sum(p[j] for p in (lip[i], lip[i + 1], cre[i], cre[i + 1])) / 4 for j in (0, 1)]
         k.face("gloom" if i in (0, 2, 4) else "ink", [lip[i], lip[i + 1], back[i + 1], back[i]], (m[0] * 1.3, m[1] * 1.25 + 8, 0))
-        k.face("ink", [lip[i], lip[i + 1], cre[i + 1], cre[i]], (m[0], m[1], 60))
+        if 0 < i < 5:                                       # (the outermost stand behind the black walls)
+            k.face("ink", [lip[i], lip[i + 1], cre[i + 1], cre[i]], (m[0], m[1], 60))
     return k.mesh("door")
 
 

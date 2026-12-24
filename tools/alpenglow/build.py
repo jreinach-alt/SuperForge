@@ -101,7 +101,7 @@ def rows(cast, st):
         # (x and y as the ring has them: the PPU's centre and scroll have 13 bits and a sign, and lose each
         #   other where only one of the two has changed it)
         out[p] = [int(f.x[p]) & 1023, int(f.y[p]) & 1023, h, round(alt * 64), inv, round(f.nose[p]) & 255 | min(p // 40, STEPS - 1) << 8, VW.pano_x(c), a.x, a.h, a.y,
-                  a.yaw & 255 | (a.pitch & 255) << 8, a.roll & 255 | (a.lift & 255) << 8, s.x, s.y, c >> 8 | (y & 255) << 8, x if -32 < x < 256 else 0x8000]
+                  a.yaw & 255 | (a.pitch & 255) << 8, a.roll & 255 | (a.lift & 255) << 8, s.x if s.size else 0x8000, s.y, c >> 8 | (y & 255) << 8, x if -32 < x < 256 else 0x8000]
     return out
 
 

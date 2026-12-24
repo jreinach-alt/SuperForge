@@ -272,7 +272,11 @@ state:
     sta z:US_T0                     ; the step
     ; ---- the plane: shadow, propeller, itself -----------------------------------------------
     lda a:CR_SU, x
-    sta f:OB0 + 0 * FR_BYTES + FR_X
+    cmp #$8000                      ; nobody would see it
+    bne :+
+    lda #0
+    sta f:OB0 + 0 * FR_BYTES + FR_SIZE
+:   sta f:OB0 + 0 * FR_BYTES + FR_X
     lda a:CR_SD, x
     sta f:OB0 + 0 * FR_BYTES + FR_Y
     lda a:CR_U, x

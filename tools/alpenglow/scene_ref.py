@@ -87,6 +87,7 @@ class Obj:
     flat: int = 0                       # quarter px: from here on it lies flat; 0 = it floats, or is near
     key: int = 0                        # the painting order: far first
     tone: str = ""
+    who: int | None = None              # its number among the props (OWN)
 
 
 def matrix(o):
@@ -280,7 +281,7 @@ def path(pix, mask, shift, st):
     st["bars"] = n
 
 
-OWN = None                              # a dictionary: a mesh's name -> how many of its dots are seen
+OWN = None                              # a dictionary: a prop's number, a mesh's name for the plane -> how many of its dots are seen
 
 
 def paint(objs, light, ambient=5, shift=0, with_path=False):
@@ -327,7 +328,8 @@ def paint(objs, light, ambient=5, shift=0, with_path=False):
     if OWN is not None:
         left = np.ones((H, W), bool)
         for o, q in reversed(seen):
-            OWN[o.mesh.name] = OWN.get(o.mesh.name, 0) + int((left & (q > 0)).sum())
+            k = o.mesh.name if o.who is None else o.who
+            OWN[k] = OWN.get(k, 0) + int((left & (q > 0)).sum())
             left &= q == 0
     return whole, mask, st
 
@@ -347,7 +349,7 @@ def pack(pix, mask, sprites=(), st=None):
     -> 9 KB of tiles, entries (x, y, word, big), units used."""
     out = np.zeros((UNITS * 4 + 32, 8, 8), np.uint8)
     ents, band, flat = [], [0] * CH, {}
-    unit, small, quarter, lost = 0, 0, 4, 0
+    unit, small, quarter, lost, again, whole = 0, 0, 4, 0, 0, 0
     for r in range(CH):
         for c in range(CW):
             if not mask[r, c]:
@@ -363,12 +365,14 @@ def pack(pix, mask, sprites=(), st=None):
                 if one and k in flat and len(ents) < ENTRIES:
                     ents.append((c * 16, r * 16, flat[k], 1))
                     band[r] += 2
+                    again += 1
                     continue
                 if unit == UNITS or len(ents) == ENTRIES:
                     lost += 1
                     continue
                 t = unit_tile(unit)
                 unit += 1
+                whole += 1
                 if one:
                     flat[k] = t
                 for k in range(4):
@@ -410,7 +414,7 @@ def pack(pix, mask, sprites=(), st=None):
             band[k] += n
         ents.append((x & 511, (y + TOP_BAR - 1) & 255, w, n - 1))
     if st is not None:
-        st.update(marked=int(mask.sum()), units=unit, entries=len(ents), lost=lost, dropped=dropped, slivers=max(band))
+        st.update(marked=int(mask.sum()), units=unit, entries=len(ents), lost=lost, dropped=dropped, slivers=max(band), again=again, whole=whole)
     return out, ents, unit
 
 
@@ -445,6 +449,7 @@ class Rec:
     stand: bool = False                 # on the ground: its far parts lie flat, its near ones stand
     row: bool = False                   # a piece of a chain: at the reach's end it lies down corner by corner
     tone: str = ""                      # one ramp for all its faces, whatever theirs are
+    who: int | None = None
 
 
 def ground(x, y, cam):
@@ -528,7 +533,7 @@ def view(recs, cam, reach, near=None):
             if gone < FADE:
                 size = s16(fm(size, gone << 6) << 2)
         mesh = o.far if o.far and (D > o.fard or reach <= SPARE) else o.mesh
-        out.append(Obj(mesh, U, fm(o.h << 2, inv), D, 0, o.pitch, o.roll, size, o.lift, (o.yaw * 4 + head) & 1023, flat, D, o.tone))
+        out.append(Obj(mesh, U, fm(o.h << 2, inv), D, 0, o.pitch, o.roll, size, o.lift, (o.yaw * 4 + head) & 1023, flat, D, o.tone, o.who))
     return sorted(out, key=lambda q: -q.key)
 
 

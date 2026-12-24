@@ -47,6 +47,7 @@ def plain(word):
 GOOD_SHEET, GOOD_PACE = 71, 3          # the bar its sheet goes up; 2 ** so many pictures a letter
 FAREWELL = [(x, 16 + 16 * j, SP.w2(*SP.END_SPOTS[2 * SP.END_LETTERS.index(c) + j], 7)) for x, c in SP.END_AT for j in range(2)]
 SUN, MOON, GLINT = plain(SP.SUN2), plain(SP.MOON2), plain(SP.GLINT2[0])
+SHADOW = -1                             # the plane's, among those that are hidden
 
 
 def sheet(base=SP.sheets2):
@@ -83,7 +84,7 @@ def in_hills(f, p):
     return float(film.track([[0, 0], [f.starts[4] - 2.2, 0], [f.starts[4] - .4, 1], [99, 1]], f.at[min(p, f.n - 1):][:1])[0])
 
 
-def cone(name, rings, wide=(8.5, 4.2), strong=((2, 1, 1, 0), (3, 3, 2, 1))):
+def cone(name, rings, wide=(8.5, 4.2), strong=((2, 1, 0), (3, 2, 1))):
     """Two shells of light, one in the other, from the lantern outward along z; paler and paler."""
     k = M.Kit()
     N = 5
@@ -114,7 +115,7 @@ def cloudlet():
 
 
 PUFF = cloudlet()
-CONE, POOL = cone("beam", (10, 62, 122, 192, 270)), pool("pool", 236, 30, 58)
+CONE, POOL = cone("beam", (10, 84, 168, 270)), pool("pool", 236, 30, 58)
 BEAMS = [1.0, .86, .74, .63, .54, .46, .39, .33, .27]      # as long as the picture can bear it, a step a picture
 
 
@@ -166,7 +167,7 @@ class Cast:
         for q, u, m in ((140, -176, e), (196, 204, d), (268, -128, d), (300, 232, e), (392, 250, d)):
             strip(q, u, m)
         strip(112, 40, hangar, 173)
-        for q, u, m in ((self.gate - 190, -112, d), (self.gate, -76, b), (self.gate + 62, 92, a), (self.gate + 200, -132, c), (self.gate + 262, 140, d), (self.gate + 318, -122, e)):
+        for q, u, m in ((self.gate - 190, -112, d), (self.gate, -76, b), (self.gate + 62, 92, a), (self.gate + 200, -132, c), (self.gate + 262, 140, d)):
             town(q, u, m)
         # the engine catches: three puffs that drift back over the wing and thin out
         r5 = math.sqrt(5)
@@ -214,24 +215,26 @@ class Cast:
             side = 1 if u > 0 else -1
             by(4, s_, u, M.spur(40 + i, side, 330 + 10 * i, h, pines_, snow), tones=SLOW[:2] + ((344, "haze4"),))
         for i, (s_, u, u1, long, h0, h1, cap) in enumerate(GATES):
-            by(4, s_, u, M.cliff(f"gate{i}", 70 + i, 1 if u > 0 else -1, long + 26, h0, h1, cap, u1=abs(u1) - abs(u), ledge=i not in (0, 2, 3)), tones=SLOW)
+            wall = lambda name, top: M.cliff(name, 70 + i, 1 if u > 0 else -1, long + 26, h0, h1, top, n=2 if i in (4, 5) else 1, u1=abs(u1) - abs(u), ledge=False)      # noqa: B023, E731  (their ledges come with the recording)
+            # (once we fly beside it nobody sees its top any more, and the near plane would have to cut it)
+            by(4, s_, u, wall(f"gate{i}", False), tones=SLOW, **(dict(far=wall(f"top{i}", True), from_=-80) if cap else {}))
         for s_, u, m in ((180, 150, M.pines(12, 6)), (330, -128, M.pines(13, 5)), (560, 112, M.pines(14, 4))):
             by(4, s_, u, m)
         # ---- behind the canyon the walls stay, lower and black, and run into the door: the ridge itself with a hole worn
         # through. Only behind it the land opens
         for i, (s_, u, u1, long, h0, h1) in enumerate(BLACKS):
-            by(5, s_, u, M.cliff(f"black{i}", 80 + i, 1 if u > 0 else -1, long + 26, h0, h1, night=(1, 1, 1, 3, 3, 3, 2, 2)[i], n=3, u1=abs(u1) - abs(u)), tones=DARKLY)
+            by(5, s_, u, M.cliff(f"black{i}", 80 + i, 1 if u > 0 else -1, long + 26, h0, h1, night=(1, 1, 1, 3, 3, 3, 2, 2)[i], n=3 if i > 5 else 2, u1=abs(u1) - abs(u)), tones=DARKLY)
         by(5, ARCH_AT, 0, M.door(), tones=BLACK, scenes=(5, 6))
         # ---- the village: the houses nearest to the lane, the church, its window; pines; the last house has a light to put on
-        homes = M.homes()
+        homes, afar = M.homes(), M.homes(far=True)
         for i, (x, y, k) in enumerate(g.houses):
-            P.append(Prop(homes[k], x, y, yaw=EAST, scenes=(6, 7, 8)))
+            P.append(Prop(homes[k], x, y, yaw=EAST, scenes=(6, 7, 8), far=afar[k], from_=150))
             if k == 3:                                       # (a window stands 4 px nearer to us than its house, or nobody knows which is in front)
                 self.church = x, y
                 P.append(Prop(M.again(M.pane("pane0", 2.6, 8, 26, -27.6)), x - 4, y, yaw=EAST, scenes=(7, 8), move=lambda p, x=x - 4, y=y: (x, y, 0, EAST) if any(a <= f.at[p] < b for a, b in f.answer) or f.at[p] > f.answer[-1][1] + .25 else None))
         x, y, _ = g.houses[-1]
         P.append(Prop(M.again(M.pane("pane1", 3, 4, 14.5, -9.6)), x - 4, y, yaw=EAST, scenes=(8,), move=lambda p, x=x - 4, y=y: (x, y, 0, EAST) if f.at[p] >= f.late_light else None))
-        for d_, u, m in ((430, 92, M.again(M.pines(21, 5))), (440, -104, M.again(M.pines(22, 6))), (1190, 70, M.again(M.pines(23, 5))), (1400, 96, M.again(M.pines(24, 6)))):
+        for d_, u, m in ((430, 92, M.again(M.pines(21, 5))), (440, -104, M.again(M.pines(22, 6))), (1190, 70, M.again(M.pines(23, 3))), (1400, 96, M.again(M.pines(24, 6)))):
             P.append(Prop(m, g.gate_x + d_, g.vy + u, yaw=EAST, scenes=(6, 7, 8)))
         self.meshes = {}
         for q in P:
@@ -345,6 +348,8 @@ class Cast:
         for r in recs:
             r.x += round(u * 4)
             r.yaw = r.yaw + yaw & 255
+        if p in self.hidden.get(SHADOW, ()):
+            recs[0].size = 0
         return recs
 
     # ---- a picture ------------------------------------------------------------------------------------
@@ -370,7 +375,7 @@ class Cast:
                 continue
             m = q.mesh if d < q.from_ or q.far is None else q.far
             tone = hue or next((n for at_, n in (q.tones or TONES) if d > at_), "")
-            out.append((i, S.Rec(m, round(x) & 1023, round(y) & 1023, round(h * 4), yaw & 255, size=round(16384 * size), keep=True, stand=True, tone=tone)))
+            out.append((i, S.Rec(m, round(x) & 1023, round(y) & 1023, round(h * 4), yaw & 255, size=round(16384 * size), keep=True, stand=True, tone=tone, who=i)))
         return out + (self.beam(p, self.light_plan[p][0]) if p in self.light_plan else [])
 
     def beam_yaw(self, p):
@@ -468,7 +473,7 @@ def plan_light(cast, stage):
             return None
         finally:
             del cast.light_plan[p]
-        if st["units"] > 60 or st["lost"] or st["line"] + 9 * st["near"] >= 150:     # (what the near plane cuts is dear)
+        if st["units"] > 60 or st["lost"] or st["line"] >= 170:
             return None
         if (body & (rays > 0) & (pix == rays)).sum() > .15 * body.sum():      # what shines right at us would hide its own tower
             return None
@@ -485,29 +490,47 @@ def plan_light(cast, stage):
             w += 1
         if w < most:
             out[p] = int(w), m
+    ps = sorted(out)                                         # no flash of a few pictures: it would be a fault
+    for q in np.split(np.array(ps), np.nonzero(np.diff(ps) != 1)[0] + 1):
+        if len(q) < 8:
+            for p in q:
+                del out[int(p)]
     cast.light_plan = dict(out)
     print("light: pictures at each length, longest first", np.bincount(size, minlength=most + 1).tolist())
     return {p: (w, [int(sum(1 << c for c in range(16) if r[c])) for r in m]) for p, (w, m) in out.items()}
 
 
 def plan_hidden(cast, stage):
-    """Who stands in reach and is not seen, not a dot, because others stand before him: he need not be drawn. For four
+    """Who stands in reach and is not seen, not a dot, because others stand before him or he is black on black: he need not be drawn. For four
     pictures or more, or it is not worth his way off the stage. {number of the prop: pictures}"""
-    f, out = cast.f, {}
+    f, out, whole = cast.f, {}, {}
+
+    def same(i, p):
+        """Black before black: the finished picture is the same without him."""
+        own, S.OWN = S.OWN, None
+        if p not in whole:
+            whole.clear()
+            whole[p] = stage.picture(p)[0]
+        cast.hidden = {i: {p}}
+        without = stage.picture(p)[0]
+        cast.hidden, S.OWN = {}, own
+        return bool((whole[p] == without).all())
     for p in range(f.n):
         who = [i for i, _ in cast.solids(p)]
         if len(who) < 3:
             continue
         S.OWN = {}
         stage.solids(p)
+        if not S.OWN.get("shade"):
+            out.setdefault(SHADOW, []).append(p)
         for i in who:
-            if i < 9000 and not S.OWN.get((cast.props[i].mesh if cast.props[i].far is None else cast.props[i].far).name, 0) + S.OWN.get(cast.props[i].mesh.name, 0):
+            if i < 9000 and (not S.OWN.get(i) or cast.props[i].mesh.name.startswith("black") and same(i, p)):
                 out.setdefault(i, []).append(p)
     S.OWN = None
     for i, ps in out.items():
         runs = np.split(np.array(ps), np.nonzero(np.diff(ps) != 1)[0] + 1)
         out[i] = {int(p) for r in runs if len(r) >= 4 for p in r}
-    print("hidden:", {cast.props[i].mesh.name: len(q) for i, q in out.items() if q})
+    print("hidden:", {cast.props[i].mesh.name if i >= 0 else "its shadow": len(q) for i, q in out.items() if q})
     return {i: q for i, q in out.items() if q}
 
 
@@ -524,7 +547,7 @@ if __name__ == "__main__":                                  # cast.py ART_DIR LI
     import sys
 
     import rehearse as H
-    st_ = H.Stage(sys.argv[1])
+    st_ = H.Stage(sys.argv[1], True)
     st_.c.hidden = plan_hidden(st_.c, st_)
     plan = plan_light(st_.c, st_)
     ks = sorted(plan)

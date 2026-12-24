@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """rehearse.py - the film on paper: what each picture costs the chip, and how it looks.
     rehearse.py ART_DIR FROM TO EVERY [SHEET.png PICTURE ...]
-Solids, sprites and tiles are scene_ref's (the ROM's arithmetic), the time tour.py's fit at the
-speed of the console's chip."""
+Solids, sprites and tiles are scene_ref's (the ROM's arithmetic), the line the chip is done on cost.py's."""
 from __future__ import annotations
 
 import sys
@@ -69,7 +68,8 @@ class Stage:
             for i, (ex, ey, w, big) in enumerate(ents):
                 if w >> 9 & 7 == 0 and glow[(ey - S.TOP_BAR + 1) >> 4, ex >> 4]:
                     ents[i] = ex, ey, w | 4 << 9, big
-        st["line"] = round(CO.ready(units, sum(CO.cost(st, S.COST))))
+        st["listed"] = sum(len(q[0]) for q in self.c.lists(p))
+        st["line"] = round(CO.line(st, S.COST))
         return tiles, ents, st
 
     def heaven_at(self, p):
