@@ -556,6 +556,28 @@ $(BUILD)/gsu_copytest_plant.sfc: $(CPT_DEPS) | $(BUILD)
 
 gsu_copytest: $(BUILD)/gsu_copytest.sfc $(BUILD)/gsu_copytest_plant.sfc
 
+# Is every byte of a 2 MB SuperFX image there, for both chips? A probe for the console, not
+# a rail (tests/fixtures/gsu_rom2m, tests/test_gsu_rom2m.py).
+R2M     := tests/fixtures/gsu_rom2m
+R2M_MAP := $(BUILD)/rom2m
+$(R2M_MAP)/engine_state_globals.inc $(R2M_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(R2M)/game.toml $(R2M)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(R2M) --features-dir engine/features --out $(R2M_MAP)
+
+$(BUILD)/gsu_rom2m.sfc: $(R2M)/main.asm $(R2M)/read.gsu $(R2M)/gen.py $(R2M_MAP)/engine_state_globals.inc \
+		$(BUILD)/assets/font_2bpp.bin tools/gsu/asm.py tools/gsu/isa.py \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc $(VROM)/lorom_gsu_2m.cfg | $(BUILD)
+	$(PY) $(R2M)/gen.py $(BUILD)/assets/font_2bpp.bin $(R2M_MAP)
+	$(PY) tools/gsu/asm.py $(R2M)/read.gsu --strict -I $(R2M_MAP) --prefix RD_ --org-symbol ES_G_R2M_IMG \
+		--map $(R2M_MAP)/symbol_map.json -o $(R2M_MAP)/read.bin --inc $(R2M_MAP)/read.inc --list $(R2M_MAP)/read.lst
+	$(CA65) -I $(R2M_MAP) -I $(VROM) --bin-include-dir $(R2M_MAP) -o $(BUILD)/gsu_rom2m.o $(R2M)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_2m.cfg -o $@ $(BUILD)/gsu_rom2m.o
+	$(PY) tools/fix_checksum.py $@
+
+.PHONY: gsu_rom2m
+gsu_rom2m: $(BUILD)/gsu_rom2m.sfc
+
 # ---- sprite_game: the OBJ-only catch game -
 # The oam_sprites ISOLATION rail: no BG feature, no text — two 8x8 sprites
 # from ONE shared tile through TWO OBJ palettes, over the backdrop colour.

@@ -1,0 +1,7 @@
+# gsu_rom2m - does a 2 MB SuperFX image reach every byte, from both chips? One launch,
+# no buttons: five lines of text and a green or a red screen.
+globals = ["rom2m"]
+
+[[scene]]
+id = "proof"
+features = []

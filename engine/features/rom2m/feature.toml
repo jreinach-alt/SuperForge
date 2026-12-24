@@ -1,0 +1,62 @@
+# rom2m - the 2 MB SuperFX image's proof (tests/fixtures/gsu_rom2m), a probe: 63 of
+# the 64 ROM windows full of words that say where they lie, and what both chips
+# read back.
+name = "rom2m"
+role = "game_logic"
+
+[[claims.rom]]
+name = "r2m_fill"
+bytes = 0x1F8000         # 63 windows, whole: $01-$3F
+bank_tiled = true
+dma_source = true
+
+[[claims.gsu_ram]]
+name = "r2m_img"
+kind = "data"
+bytes = 512              # the GSU's program
+at = 0
+
+[[claims.gsu_ram]]
+name = "r2m_out"
+kind = "data"
+bytes = 1024             # what it read: 2 windows x 63 banks x 4 words
+
+[[claims.wram]]
+name = "r2m_stub"
+bytes = 64               # the wait while the ROM is the GSU's
+
+[[claims.wram]]
+name = "r2m_dma"
+bytes = 16
+
+[[claims.dp]]
+name = "r2m_dp"
+bytes = 24
+
+[[claims.vram]]
+name = "r2m_chr"
+kind = "chr"
+words = 0x400
+at = 0x1000
+
+[[claims.vram]]
+name = "r2m_map"
+kind = "tilemap"
+words = 0x400
+at = 0x0400
+
+[[claims.cgram]]
+name = "r2m_pal"
+words = 4
+at = 0
+
+[[claims.dma_init]]
+name = "r2m_up"
+channel = 1
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+[[claims.reg]]
+name = "r2m_ppu"
+registers = ["BGMODE", "TM", "BG1SC", "BG12NBA"]
+scene_writes = ["BGMODE", "TM", "BG1SC", "BG12NBA"]

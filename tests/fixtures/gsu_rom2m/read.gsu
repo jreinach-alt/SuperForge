@@ -1,0 +1,64 @@
+; read.gsu - the first and last words and two in the middle of 63 banks, by GETB, through
+; both windows: $01-$3F (R14 = $8000 + offset), then $40-$5F (the same bytes in line).
+; ROMBR before R14: the cartridge's core (gsu.v, ST_PRF_MEMORY) fetches when R14 is written.
+; In: R10 = where to. RON and RAN are ours. Runs from Game Pak RAM.
+.include "rom2m_const.gsu"
+.export start
+start:
+    cache
+    ibt r9, #R2M_FIRST              ; the bank
+@bank:
+    move r0, r9
+    romb
+    iwt r7, #$8000
+    link #4
+    iwt r15, #four
+    nop
+    inc r9
+    ibt r0, #64
+    cmp r9, r0
+    bne @bank
+    nop
+    ibt r9, #R2M_FIRST
+@line:
+    lsr r0, r9                      ; $40 + bank / 2; odd: the upper half
+    ibt r1, #64
+    add r0, r1
+    romb
+    iwt r7, #$8000
+    ibt r0, #1
+    and r0, r9
+    bne @odd
+    nop
+    sub r7, r7
+@odd:
+    link #4
+    iwt r15, #four
+    nop
+    inc r9
+    ibt r0, #64
+    cmp r9, r0
+    bne @line
+    nop
+    stop
+    nop
+; four words of the bank at R7 -> (R10)+
+four:
+    iwt r5, #offsets
+    ibt r12, #4
+    iwt r13, #@w
+@w:
+    ldw r0, (r5)
+    add r14, r7, r0
+    getb r0
+    inc r14
+    getbh r0
+    stw (r10), r0
+    inc r10
+    inc r10
+    inc r5
+    loop
+    inc r5
+    ret
+.align 2
+offsets: .word R2M_AT0, R2M_AT1, R2M_AT2, R2M_AT3
