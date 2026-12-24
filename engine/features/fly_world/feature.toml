@@ -1,0 +1,87 @@
+# fly_world - alpenglow's world in VRAM: the ground, the panorama (the ranges on BG2, the sky on
+# BG1, each in a 64 x 32 tilemap), the sprite sheet, and the evening: 256 colours that follow the
+# hour. Scene-scoped.
+#
+# THE PANORAMA is 128 columns round. The film knows which ones are seen when, so their map words and
+# their tiles come with the ground's stream (fly_ground, tools/alpenglow/way.py); here is only what the
+# first picture needs. A map uses 13 of its rows; tiles lie in the others too.
+#
+# THE EVENING is 128 palettes of 256 colours in ROM, sent in eight 64-byte pieces.
+#
+# All of it goes up in the VBlank BETWEEN two pictures of fly_scene.
+name = "fly_world"
+role = "consumer"
+depends = ["fly_scene", "fly_rom"]
+
+[[claims.dma_init]]
+name = "fw_up"
+channel = 1
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+[[claims.hdma]]
+name = "fwq"
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+band = "scene"
+phase = "vblank"
+channels = 1
+
+[claims.dma]
+vblank_bytes_per_frame = 512
+vblank_transfers_per_frame = 3
+
+[[claims.vram]]
+name = "m7"
+kind = "mode7"
+
+[[claims.vram]]
+name = "fw_sheet"
+kind = "raw"             # OBJ tiles 384-511
+words = 2048
+at = 0x5800
+
+[[claims.vram]]
+name = "fw_map"
+kind = "tilemap"         # the ranges'; rows 0-3: BG3's heights, 16-31: 64 tiles
+words = 0x800
+shape = "64x32"
+at = 0x6000
+
+[[claims.vram]]
+name = "fw_map1"
+kind = "tilemap"         # the sky's; rows 16-31: 64 tiles
+words = 0x800
+shape = "64x32"
+at = 0x6800
+
+[[claims.vram]]
+name = "fw_sky"
+kind = "raw"             # 96 tiles, 4bpp
+words = 1536
+at = 0x5200
+
+[[claims.vram]]
+name = "fw_tiles"
+kind = "raw"             # 256 more
+words = 4096
+at = 0x7000
+
+[[claims.cgram]]
+name = "fw_bg"
+words = 128              # sky 0-15, floor 32-95, ranges 96-127
+at = 0
+
+[[claims.cgram]]
+name = "fw_objpal"
+words = 112
+at = 144                 # OBJ palettes 1-7; fly_scene owns 0 and this feature
+                         #   rewrites its colours (same hour, same table)
+
+[[claims.dp]]
+name = "fw_ctl"
+bytes = 30
+
+[[claims.reg]]
+name = "fw_regs"
+registers = ["BG1SC", "BG2SC", "BG3SC", "BG12NBA"]

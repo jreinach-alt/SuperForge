@@ -1,0 +1,167 @@
+# fly_scene - a free camera over a Mode 7 floor with polygon objects of any
+# size, in true perspective, clipped by the screen, lit by one sun. Scene-scoped.
+#
+# gsu_opoly3 gives each solid its own sprite cell of at most 64 px and scales
+# it as a flat picture. This draws ALL objects into one 256 x 192 canvas in Game
+# Pak RAM, each corner with its own depth, and then turns only the cells that
+# hold something into sprites: 16 x 16 ones, and 8 x 8 ones along ragged edges.
+# At most 72 units of 16 x 16 a picture: 9 KB.
+#
+# A PICTURE EVERY SECOND FRAME, never more often: two GSU jobs (scene.gsu:
+# `view`, `draw`) have two frames, and a V-timer interrupt on the first line
+# below the picture shows a finished one when its second frame is over. The
+# floor, the ranges and the sprites change together.
+#
+# THE COPY needs more than a VBlank has. The picture is lines FS_TOPV to
+# FS_BOTV - 1 of 224, bars above and below. On the first bar line the screen is
+# blanked and up to 7 KB go up; the NMI sends OAM; the rest goes in lines 1 to 14,
+# still in the upper bar, with no HDMA channel moving data there.
+name = "fly_scene"
+role = "feature"
+depends = ["fly_rom"]
+
+[[claims.gsu_ram]]
+name = "fs_img"
+kind = "data"
+bytes = 23552
+at = 0
+
+[[claims.gsu_ram]]
+name = "fs_canvas"
+kind = "screen"
+height = 192
+colors = 16
+buffers = 1
+
+[[claims.gsu_ram]]
+name = "fs_tiles"
+kind = "data"
+bytes = 9344             # 72 units, and 128 B nothing reads
+
+[[claims.gsu_ram]]
+name = "fs_work"
+kind = "data"
+bytes = 6616             # objects, corners, colours, the matrix rows
+
+[[claims.gsu_ram]]
+name = "fs_oam"
+kind = "data"
+bytes = 720              # the OAM image, the picture's numbers, scratch
+
+[[claims.gsu_ram]]
+name = "fs_in"
+kind = "data"
+bytes = 720
+
+[[claims.vram]]
+name = "fs_chr"
+kind = "raw"             # OBJ tiles 0-287: name table 0 and the start of 1
+words = 4608
+at = 0x4000
+
+[[claims.oam]]
+name = "fs_list"
+sprites = 128
+at = 0
+
+[[claims.cgram]]
+name = "fs_pal"
+words = 16
+at = 128                 # OBJ palette 0: every polygon
+
+[[claims.dma_init]]
+name = "fs_copy"
+channel = 1
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+# BG1's scroll is the floor's too: the sky's stands for the lines above it.
+[[claims.hdma]]
+name = "fsbg"
+registers = ["BG1HOFS", "BG1VOFS"]
+mode = 3
+band = "scene"
+phase = "active"
+
+# The worst VBlank is the one between two pictures: the next picture's matrix
+# rows, 2 x up to 536 B. (The other has OAM's 544 B and the swap instead.)
+[claims.dma]
+vblank_bytes_per_frame = 1136
+vblank_transfers_per_frame = 3
+
+[[claims.hdma]]
+name = "fsab"
+registers = ["M7A", "M7B"]
+mode = 3
+indirect = true
+band = "scene"
+phase = "active"
+
+[[claims.hdma]]
+name = "fscd"
+registers = ["M7C", "M7D"]
+mode = 3
+indirect = true
+band = "scene"
+phase = "active"
+
+# The land's slanted edge.
+[[claims.hdma]]
+name = "fswin"
+registers = ["WH0", "WH1"]
+mode = 1
+band = "scene"
+phase = "active"
+
+[[claims.hdma]]
+name = "bgm"
+registers = ["BGMODE"]
+mode = 0
+band = "scene"
+phase = "active"
+
+[[claims.hdma]]
+name = "tmi"
+registers = ["TM", "TS"]
+mode = 1
+band = "scene"
+phase = "active"
+
+[[claims.hdma]]
+name = "fscol"
+registers = ["CGADSUB", "COLDATA"]
+mode = 1
+indirect = true
+band = "scene"
+phase = "active"
+
+[[claims.wram]]
+name = "fs_slots"
+bytes = 2656             # 2 x FS_SLOT: a view's rows, HDMA tables, scroll
+
+[[claims.wram]]
+name = "fs_stage"
+bytes = 720              # the input block, built here
+
+[[claims.wram]]
+name = "fs_xq"
+bytes = 48               # more copies for one band
+
+[[claims.wram]]
+name = "fs_vwram"
+bytes = 6144             # the next recorded picture's bytes, on their way from ROM to the cart
+dma_source = true
+
+[[claims.dp]]
+name = "fs_ctl"
+bytes = 72
+
+[[claims.reg]]
+name = "fs_ppu"
+registers = ["M7X", "M7Y", "M7SEL", "BG2HOFS", "BG2VOFS", "BG3HOFS", "BG3VOFS", "CGWSEL", "OBSEL", "HVIRQ", "W12SEL", "TMW", "TSW", "ALU"]
+
+[[claims.reg]]
+name = "fs_seed"
+registers = ["BGMODE", "TM", "BG1HOFS", "BG1VOFS"]
+seed = true
+scene_writes = ["BGMODE", "TM", "BG1HOFS", "BG1VOFS"]

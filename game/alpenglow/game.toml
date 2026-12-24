@@ -1,0 +1,23 @@
+# ALPENGLOW - the last mail of the day: a film of 2:45, drawn by a SuperFX.
+#
+# Choreographed from beginning to end by one table (game/alpenglow/film.toml).
+# CONTROLS: none. Start begins it, and plays it again at the end.
+#
+# THE POWER RULE (fullsnes "GSU Power Consumption"): with a multiplayer adaptor detected at
+# boot the GSU is never started.
+globals = ["scene_mgr", "input", "input2", "mtap", "fade", "fly_rom", "film_rom", "audio", "tad_rom"]
+
+[[scene]]
+id = "film"
+features = ["fly_scene", "fly_world", "fly_ground"]
+
+# Every copy is on channel 1, one after the other; HDMA has all the others. Nothing but HDMA on 5.
+[channels]
+fswin = 0
+fwq = 1
+fsbg = 2
+fscol = 3
+fsab = 4
+fscd = 5
+bgm = 6
+tmi = 7

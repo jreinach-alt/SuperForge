@@ -1,0 +1,93 @@
+{
+  "_about": {
+    "file_type": "Terrific Audio Driver project file",
+    "version": "0.3.0"
+  },
+  "instruments": [
+    {
+      "name": "felt",
+      "source": "samples/felt.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 2240,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 2,
+      "last_octave": 5,
+      "envelope": "adsr 15 3 6 14"
+    },
+    {
+      "name": "haze",
+      "source": "samples/haze.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 0,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 2,
+      "last_octave": 5,
+      "envelope": "adsr 5 1 6 3"
+    },
+    {
+      "name": "reed",
+      "source": "samples/reed.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 704,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 3,
+      "last_octave": 5,
+      "envelope": "adsr 11 2 6 5"
+    },
+    {
+      "name": "round",
+      "source": "samples/round.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 1472,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 1,
+      "last_octave": 3,
+      "envelope": "adsr 14 2 5 13"
+    },
+    {
+      "name": "glass",
+      "source": "samples/glass.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 2496,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 4,
+      "last_octave": 5,
+      "envelope": "adsr 15 2 2 16"
+    }
+  ],
+  "samples": [],
+  "default_sfx_flags": {
+    "one_channel": true,
+    "interruptible": true
+  },
+  "high_priority_sound_effects": [],
+  "sound_effects": [
+    "start",
+    "touch",
+    "takeoff",
+    "engine_off",
+    "burner",
+    "train",
+    "glint",
+    "engine",
+    "bell"
+  ],
+  "low_priority_sound_effects": [],
+  "sound_effect_file": "sounds.txt",
+  "songs": [
+    {
+      "name": "evening",
+      "source": "mml/evening.mml"
+    }
+  ]
+}

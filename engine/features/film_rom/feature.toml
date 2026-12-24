@@ -1,0 +1,313 @@
+# film_rom - what alpenglow's film reads as it goes along: the camera of every picture, who is on stage,
+# the ground of the whole way with its panorama as a stream of packets (tools/alpenglow/way.py), and the
+# recorded valley (valley.py, tape.py). In windows of their own; the rest is packed in front of them.
+name = "film_rom"
+role = "blob"
+
+[[claims.rom]]
+name = "film_cam_0"
+bytes = 32768             # 1,024 pictures x 32 bytes
+window = 11
+
+[[claims.rom]]
+name = "film_cam_1"
+bytes = 32768             # 1,024 pictures x 32 bytes
+window = 12
+
+[[claims.rom]]
+name = "film_cam_2"
+bytes = 32768             # 1,024 pictures x 32 bytes
+window = 13
+
+[[claims.rom]]
+name = "film_cam_3"
+bytes = 32768             # 1,024 pictures x 32 bytes
+window = 14
+
+[[claims.rom]]
+name = "film_cam_4"
+bytes = 32768             # 1,024 pictures x 32 bytes
+window = 15
+
+[[claims.rom]]
+name = "film_more_0"
+bytes = 32768             # 2,048 pictures x 16 bytes
+window = 16
+
+[[claims.rom]]
+name = "film_more_1"
+bytes = 32768             # 2,048 pictures x 16 bytes
+window = 17
+
+[[claims.rom]]
+name = "film_more_2"
+bytes = 32768             # 2,048 pictures x 16 bytes
+window = 18
+
+[[claims.rom]]
+name = "film_cast_0"
+bytes = 32768             # who comes on stage and who leaves
+window = 19
+
+[[claims.rom]]
+name = "film_cast_1"
+bytes = 32768             # who comes on stage and who leaves
+window = 20
+
+[[claims.rom]]
+name = "way_00"
+bytes = 32768
+window = 21
+dma_source = true
+
+[[claims.rom]]
+name = "way_01"
+bytes = 32768
+window = 22
+dma_source = true
+
+[[claims.rom]]
+name = "way_02"
+bytes = 32768
+window = 23
+dma_source = true
+
+[[claims.rom]]
+name = "way_03"
+bytes = 32768
+window = 24
+dma_source = true
+
+[[claims.rom]]
+name = "way_04"
+bytes = 32768
+window = 25
+dma_source = true
+
+[[claims.rom]]
+name = "way_05"
+bytes = 32768
+window = 26
+dma_source = true
+
+[[claims.rom]]
+name = "way_06"
+bytes = 32768
+window = 27
+dma_source = true
+
+[[claims.rom]]
+name = "way_07"
+bytes = 32768
+window = 28
+dma_source = true
+
+[[claims.rom]]
+name = "way_08"
+bytes = 32768
+window = 29
+dma_source = true
+
+[[claims.rom]]
+name = "way_09"
+bytes = 32768
+window = 30
+dma_source = true
+
+[[claims.rom]]
+name = "way_10"
+bytes = 32768
+window = 31
+dma_source = true
+
+[[claims.rom]]
+name = "way_11"
+bytes = 32768
+window = 32
+dma_source = true
+
+[[claims.rom]]
+name = "tape_00"
+bytes = 32768
+window = 33
+dma_source = true
+
+[[claims.rom]]
+name = "tape_01"
+bytes = 32768
+window = 34
+dma_source = true
+
+[[claims.rom]]
+name = "tape_02"
+bytes = 32768
+window = 35
+dma_source = true
+
+[[claims.rom]]
+name = "tape_03"
+bytes = 32768
+window = 36
+dma_source = true
+
+[[claims.rom]]
+name = "tape_04"
+bytes = 32768
+window = 37
+dma_source = true
+
+[[claims.rom]]
+name = "tape_05"
+bytes = 32768
+window = 38
+dma_source = true
+
+[[claims.rom]]
+name = "tape_06"
+bytes = 32768
+window = 39
+dma_source = true
+
+[[claims.rom]]
+name = "tape_07"
+bytes = 32768
+window = 40
+dma_source = true
+
+[[claims.rom]]
+name = "tape_08"
+bytes = 32768
+window = 41
+dma_source = true
+
+[[claims.rom]]
+name = "tape_09"
+bytes = 32768
+window = 42
+dma_source = true
+
+[[claims.rom]]
+name = "tape_10"
+bytes = 32768
+window = 43
+dma_source = true
+
+[[claims.rom]]
+name = "tape_11"
+bytes = 32768
+window = 44
+dma_source = true
+
+[[claims.rom]]
+name = "tape_12"
+bytes = 32768
+window = 45
+dma_source = true
+
+[[claims.rom]]
+name = "tape_13"
+bytes = 32768
+window = 46
+dma_source = true
+
+[[claims.rom]]
+name = "tape_14"
+bytes = 32768
+window = 47
+dma_source = true
+
+[[claims.rom]]
+name = "tape_15"
+bytes = 32768
+window = 48
+dma_source = true
+
+[[claims.rom]]
+name = "tape_16"
+bytes = 32768
+window = 49
+dma_source = true
+
+[[claims.rom]]
+name = "tape_17"
+bytes = 32768
+window = 50
+dma_source = true
+
+[[claims.rom]]
+name = "tape_18"
+bytes = 32768
+window = 51
+dma_source = true
+
+[[claims.rom]]
+name = "tape_19"
+bytes = 32768
+window = 52
+dma_source = true
+
+[[claims.rom]]
+name = "tape_20"
+bytes = 32768
+window = 53
+dma_source = true
+
+[[claims.rom]]
+name = "tape_21"
+bytes = 32768
+window = 54
+dma_source = true
+
+[[claims.rom]]
+name = "tape_22"
+bytes = 32768
+window = 55
+dma_source = true
+
+[[claims.rom]]
+name = "tape_23"
+bytes = 32768
+window = 56
+dma_source = true
+
+[[claims.rom]]
+name = "tape_24"
+bytes = 32768
+window = 57
+dma_source = true
+
+[[claims.rom]]
+name = "tape_25"
+bytes = 32768
+window = 58
+dma_source = true
+
+[[claims.rom]]
+name = "tape_26"
+bytes = 32768
+window = 59
+dma_source = true
+
+[[claims.rom]]
+name = "tape_27"
+bytes = 32768
+window = 60
+dma_source = true
+
+[[claims.rom]]
+name = "tape_28"
+bytes = 32768
+window = 61
+dma_source = true
+
+[[claims.rom]]
+name = "tape_29"
+bytes = 32768
+window = 62
+dma_source = true
+
+[[claims.rom]]
+name = "tape_30"
+bytes = 32768
+window = 63
+dma_source = true

@@ -1,0 +1,35 @@
+# alpenglow - the film's own words.
+[scene.film]
+# TICK: ok -- the film's clock IS time: 1/256 of 1/60 s, counted by the VBlank, more a frame on a 50 Hz console.
+clock = "u16[2]@dp"      # 8.8 frames, then their high word
+# TICK: ok -- the film's clock IS time (see clock): what makes 50 and 60 Hz agree.
+rate = "u16@dp"          # what a frame adds: 256, or 307
+pic = "u16@dp"           # the picture being stated
+drawn = "u16@dp"         # the picture the GSU is on
+shown = "u16@dp"         # the picture on screen
+fresh = "u16@dp"         # 1: a picture is stated and not yet begun
+at = "u16[2]@dp"         # u24 the stage's next event
+staged = "u16@dp"        # pictures whose events have happened
+t0 = "u16@dp"
+t1 = "u16@dp"
+t2 = "u16@dp"
+# TICK: ok -- a count of pictures for the tests, not a time.
+skips = "u16@dp"         # pictures the clock went past
+blade = "u16"            # which of the propeller's four pictures
+step = "u16"             # the palettes' step in force or going up
+title = "u16"            # 1: it stands; then pictures since Start, 0: gone
+# TICK: ok -- how long a title waits for somebody, a UI cadence.
+wait = "u16"             # frames it has stood
+mask = "u16"             # the song's channels to be heard, + $100: the driver has not been told yet
+# TICK: ok -- a switch, not a time.
+hold = "u16"             # not 0: the clock stands (tools and tests)
+piece = "u16[8]"         # where in ROM the pieces for the chip's pool wait: address, bank
+pieces = "u16"           # x 4: how many
+taping = "u16"           # 1: the last picture stated was a recorded one, 2: the floor's last pieces are due
+load = "u16"             # the next piece of the floor, in ag_tape
+lane = "u16[12]"         # u32 a lane: how far its cars are, 1/256 px
+# the card (card.asm)
+card = "u16"             # 0: the film; else the case x 2, + 1
+line = "u8[34]"          # a line of text being built
+len = "u16"
+half = "u16"

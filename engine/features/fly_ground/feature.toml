@@ -1,0 +1,17 @@
+# fly_ground - a Mode 7 ground without end: the map in VRAM is a ring of 128 x 128 cells and 256
+# tiles, and a stream from ROM, planned in advance picture by picture (tools/alpenglow/way.py),
+# keeps it filled with what comes into view. Scene-scoped; its copies go over fly_world's
+# channel, in the same VBlank between two pictures.
+name = "fly_ground"
+role = "consumer"
+depends = ["fly_world", "film_rom"]
+
+[[claims.dp]]
+name = "fg_ctl"
+bytes = 10
+
+[[claims.dma_init]]
+name = "fg_up"
+channel = 0
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1                 # the pair of ports; a chunk uses one of them, one byte at a time (DMAP 0)

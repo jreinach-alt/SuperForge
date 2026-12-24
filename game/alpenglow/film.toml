@@ -1,0 +1,128 @@
+# ALPENGLOW's timeline: the one place where the film is timed. tools/alpenglow/film.py reads it,
+# way.py paints the ground along the way it describes, build.py bakes both into the ROM.
+#
+# Times are BARS of the music (72 ticks of the sound driver's timer at 244: 2.196 s), counted
+# from the picture after Start. A key is [bar, value]; between two keys a value eases in and out.
+# To retime a scene, change its bars and the keys inside it; no code knows any of these numbers.
+bar = 2.196
+
+[[scene]]
+name = "city"
+bars = 13
+[[scene]]
+name = "highway"
+bars = 7
+[[scene]]
+name = "harbour"
+bars = 9
+[[scene]]
+name = "farms"
+bars = 9
+[[scene]]
+name = "foothills"
+bars = 9
+[[scene]]
+name = "valley"
+bars = 9
+[[scene]]
+name = "arch"
+bars = 4
+[[scene]]
+name = "village"
+bars = 11
+[[scene]]
+name = "home"
+bars = 6
+
+# Keys count from the beginning of the film. The painted world stands 6 degrees off the compass
+# (camera.north), so that the highway's, the harbour's and the village's straight lines run along the map.
+
+[plane]
+# The path is the plane's: where it goes, degrees (270 = west along the map, 360 = north, 450 = east), and px a
+# second (2.4 px are a metre). How it banks and points its nose follows from that (film.py). The strip lies at
+# 243.435 degrees, two cells west for one south, so that its edges are made of few tiles.
+course = [[0, 243.435], [6.9, 243.435], [9.7, 275], [12.6, 270], [15.2, 270], [17, 261], [19, 261], [21.4, 270], [28.0, 270], [32.6, 318], [34.4, 318], [38.4, 356], [41, 366], [47, 356], [50, 398], [52, 395], [55.6, 450], [77, 450]]
+speed = [[0, 0], [1.3, 0], [2.6, 12], [6, 60], [13, 62], [20, 60], [27, 58], [38, 62], [47, 72], [55, 74], [57, 54], [60, 50], [70, 48], [74, 0], [77, 0]]
+over = [[0, 0], [5.35, 0], [6.3, 7], [8.4, 26], [11, 36], [20, 34], [22.6, 32], [24, 22], [26, 34], [29, 32], [38, 34], [43, 60], [50, 26], [57, 26], [60, 34], [68, 30], [72.9, 0], [77, 0]]
+# its attitude beside what the climb asks for: it sits on its tail, the tail comes up, the wheels get light
+pitch = [[0, 9], [2.7, 9], [3.9, -1], [4.8, -1], [5.4, 5], [7.5, 3], [10, 0], [77, 0]]
+# the propeller: turns of its four pictures a picture. It kicks, kicks again, catches, runs
+spin = [[0, 0], [0.3, 0], [0.34, 0.5], [0.42, 0.02], [0.6, 0], [0.64, 0.7], [0.74, 0.05], [0.86, 0.1], [1.3, 1], [77, 1]]
+# how much it trembles while the engine warms up, degrees
+tremble = [[0, 0], [0.7, 0], [1.0, 1.5], [2.4, 1.5], [3.4, 0], [77, 0]]
+# what it does of its own accord, degrees of bank, + to the right: the answer to the lighthouse, and here I am, to the village
+rock = [[0, 0], [26.6, 0], [26.9, 24], [27.3, -24], [27.7, 20], [28.1, -11], [28.5, 0], [61.5, 0], [61.8, 20], [62.2, -20], [62.6, 14], [63.0, 0], [77, 0]]
+# seconds: first it banks, then the nose comes round, then the path bends
+bank_leads = 0.45
+nose_leads = 0.2
+
+[camera]
+# One change of view a scene, and why. CITY: low behind the plane, up with it, and the horizon sinks as it climbs.
+# HIGHWAY: a look to the right, down into the interchange. HARBOUR: a drift to the plane's side, down to the
+# water past the ship, then the plane goes ahead, to be alone when the light finds it. FARMS: a look after the
+# balloon. FOOTHILLS: the camera stays back and up: how small it is.
+north = 6
+# seconds the camera is late: where it stands, where it looks, how it leans; how much of the plane's bank, and at most (degrees)
+stands_late = 0.5
+looks_late = 1.15
+leans_late = 0.8
+lean = 0.45
+lean_most = [[0, 6], [11, 6], [13, 3], [28, 3], [29.5, 6], [34.5, 6], [36, 3], [45.8, 3], [47, 0.01], [53.4, 0.01], [54.5, 3], [77, 3]]
+# how far the plane is ahead of the camera's point (which is 117 px from the eye at height 256), px; its eye's
+# height (256 = 49 m; 272 at most: seen from higher up, the farthest line is wider than the ring in VRAM)
+gap = [[0, 40], [2, 44], [5.4, 70], [8.5, 46], [12, 30], [21, 32], [24.4, 34], [26.3, 78], [27.8, 74], [30, 34], [38, 34], [43, 168], [47, 60], [51, 37], [57, 40], [60, 30], [68, 30], [74, 150], [77, 154]]
+height = [[0, 150], [5.4, 156], [8.5, 200], [12.5, 246], [14, 258], [18.6, 262], [21.4, 236], [23.4, 158], [24.6, 158], [26.4, 214], [28.5, 210], [33.5, 206], [37, 216], [39.5, 246], [42.5, 266], [46, 264], [50, 214], [57, 214], [60, 222], [64, 266], [70, 264], [75, 266], [77, 266]]
+# degrees it stands to the plane's left and looks to the right; and what it looks farther to the right than that
+orbit = [[0, 0], [13, 0], [16, 16], [18.4, 14], [21.6, -26], [23, -24], [26, -12], [27.6, -12], [30, 0], [77, 0]]
+pan = [[0, 0], [13, 0], [16, 5], [18.4, 4], [21.6, -3], [24, -3], [26, 0], [32, 0], [34, 12], [36.5, 0], [64, 0], [67, 8], [71, 0], [77, 0]]
+# black bars, lines closed in above and below: they close for the narrow place
+bars = [[0, 0], [42.6, 0], [44.9, 28], [57.7, 28], [59.6, 0], [77, 0]]
+# the horizon, lines down: it sinks as the nose comes up and returns as the flight gets level
+nose = [[0, 0], [2.7, 0], [3.9, -3], [5.2, -3], [6.5, 13], [7, 12], [8.3, 0], [22.6, 0], [23.6, -5], [25.2, 5], [27, 0], [45.8, 0], [47.4, 12], [49.4, 17], [51, 15], [52.3, 11], [55, 0], [77, 0]]
+
+[valley]
+# the alpenglow: how much of the last sun is on the far peaks
+fire = [[0, 0], [47.3, 0], [49.3, 1], [50.6, 1], [52.3, 0], [77, 0]]
+# from bar to bar its rock and ground are recorded pictures (tools/alpenglow/valley.py); plane, far peaks and sky stay live
+recorded = [47.1, 52.4]
+
+[light]
+# the evening's hour: 0 golden, 1 dusk, 2 night
+hour = [[0, 0.02], [13, 0.16], [20, 0.42], [29, 0.76], [38, 0.94], [47, 1.02], [50.5, 1.1], [54, 1.42], [58, 1.6], [64, 1.76], [72, 2.0], [77, 2.0]]
+# (while the lighthouse shines it is the sea's own colour, whatever stands here)
+# the haze everything ends in, 480 px away: floor, solids, sprites, the far country's foot (r, g, b)
+haze = [[0, [232, 172, 134]], [13, [228, 164, 132]], [17.5, [172, 120, 142]], [19.7, [82, 80, 156]], [25, [80, 74, 150]], [29, [78, 69, 144]], [31.5, [150, 104, 140]], [34, [196, 128, 138]], [40, [150, 104, 146]], [48, [104, 80, 138]], [57, [54, 60, 112]], [65, [62, 86, 138]], [77, [58, 82, 136]]]
+
+[light.moon]
+# it rises behind the ranges once the land has opened: its upper edge's line (over 57: not yet)
+line = [[0, 99], [58, 99], [58.1, 55], [61, 53], [68, 36], [75, 24], [77, 23]]
+
+[light.strip]
+# the strip's lamps come on, a pair after the other, away from us: from, to
+on = [1.15, 2.5]
+# ... and the other strip's, for us, toward the end of the way
+home = [66.6, 70.2]
+# the church's window has seen the wings rock, and answers: dark, light, dark, light, dark, light
+answer = [[63.05, 63.3], [63.55, 63.8], [64.05, 64.3]]
+# somebody was waiting: one more window; and the farewell, a letter after the other
+last = 74.6
+good = 75.1
+
+[light.path]
+# the sun on the water: how far down from the horizon it comes, lines (32 = the far country's foot, 146 = our own feet);
+# how strong it is (24: single glints, 232: every bar)
+reach = [[0, 32], [18, 32], [22.5, 146], [77, 146]]
+strength = [[0, 150], [13, 150], [19, 232], [27, 232], [33, 90], [35, 0], [77, 0]]
+
+[light.house]
+# it turns once in 256 pictures, 3.9 bars, a step of the chip's angle a picture; when it lights up, when
+# its light lies on the plane, when it is out of sight
+lit = 19.8
+meets = 26.5
+gone = 30
+
+[sound]
+# which layers of the song play from then on: f felt piano, r round bass, h haze (strings), w whistle, g glass
+layers = [[0, "f"], [6, "fr"], [13, "frh"], [20, "frhw"], [38, "fh"], [44, "h"], [47, "rhg"], [52.95, "rh"], [60, "fw"], [64, "fwr"], [68, "fwrh"], [75, "fwrhg"]]
+# effects: start touch takeoff engine_off burner train glint engine bell
+effects = [[0.3, "engine"], [2.7, "takeoff"], [26.45, "glint"], [32, "train"], [33.87, "burner"], [35, "burner"], [57.6, "bell"], [72.85, "touch"], [73.9, "engine_off"], [76.3, "bell"]]

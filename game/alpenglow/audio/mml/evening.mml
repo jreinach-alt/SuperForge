@@ -1,0 +1,141 @@
+#Title Alpenglow, evening
+#Composer SuperForge
+#Tempo 41
+#EchoLength 112
+#EchoVolume 26
+#EchoFeedback 44
+#FirFilter 70 34 14 6 0 0 0 0
+#KeySignature D
+
+@f felt
+@h haze
+@r reed
+@b round
+@g glass
+
+; Each channel is a layer that sounds sensible with or without the others, and film.toml says which play from which
+; bar on:   A felt   B reed (the tune)   C D haze   E round   F glass;   G H are the effects'
+; 6/8: a bar is l4. l4. Bars 0-35: four of flight alone, twelve with the tune; then the other half, G to D by way of
+; B minor, the same again. 36-46: from the beginning once more, for the hills. 47-59 are written to the picture: the
+; valley. 60-76: home, the tune once more on
+; the piano, half as fast. Then silence (L).
+
+; the turning of the air, a broken chord a bar
+A @f v10 E1 p56 l8
+A o3 d a >d e f a | o3 c a >c e a e | o2 b >f a >c d <a | o2 g >d f b >d <b
+A o3 d a >d e f a | o3 c a >c e a e | o2 b >f a >c d <a | o2 g >d f b >d <b
+A o2 f >d f a >d <a | o3 e b >d f g d | o2 g >d g b >d <b | o2 a >e g >d e <g
+A o2 g >d f b >d <b | o2 f >c e a >c <a | o2 b >f a >d f d | o3 e b >d f g d
+A o2 f >d f a >d <a | o2 g >d e b >d <b | o2 a >e g >d e <g | o3 d a >d e f a
+A o2 g >d g b >d <b | o2 f >d f a >d <a | o2 e b >e g b g | o2 a >e g >d e <g
+A o2 b >f a >d f d | o2 g >d g b >d <b | o2 f >d f a >d <a | o2 a >e g >c e c
+A o2 g >d g b >d <b | o2 a >e a >c e c | o2 b >f a >d f d | o2 f >c f a >c <a
+A o2 g >d g b >d <b | o2 e b >e g b g | o2 a >e g >c e c | o3 d a >d e f a
+; A: the hills
+A o3 d a >d e f a | o3 c a >c e a e | o2 b >f a >c d <a | o2 g >d f b >d <b
+A o3 d a >d e f a | o3 c a >c e a e | o2 b >f a >c d <a | o2 g >d f b >d <b
+A o2 f >d f a >d <a | o3 e b >d f g d | o2 g >d g b >d <b
+; A: the valley
+A r1. r1. r1. r1. r1. r1. | r2.
+; A: home
+A @f v9 l4. | o3 d a | >d <a | o3 c a | >e <a | o2 b >f | >d <f | o2 g >d | b d | o2 f >d | a d | o3 e b | >g <b | o2 g >d | b d | o2 a >e | >c <e | o2 d2.
+A L r1.
+
+; the tune, on the low whistle
+B @r v8 E1 p68 MP14,l16,l4 l8
+B r1 r1 r1 | o4 f4 a >d4. | o5 c4 <a e4. | o4 d4 f b4.
+B o4 a4. g4 f | o4 f4 a >d4 e | o5 e4 d <b4. | o4 g4 b >d4 c
+B o4 a2. | o5 d4. c4 <b | o4 a4 e a4. | o4 b4 a f4 d
+B o4 g4.^4 a | o4 f4 g a4 >d | o5 e4. d4 <b | o4 a4 g e4 f
+B o4 d2. | r1 r1 r4 | r4. o4 e f g | o4 f4. b4.
+B o4 b4 a g4. | o4 f4 g a4. | o4 e2. | o4 g4 a b4 >d
+B o5 c4. <a4. | o4 b4 >c d4. | o5 c4 <a f4. | o4 g4. b4 a
+B o4 g4 f e4. | o4 e4 f g4 e | o4 f2.
+; B: the hills
+B r1 r1 r1 | o4 f4 a >d4. | o5 c4 <a e4. | o4 d4 f b4.
+B o4 a4. g4 f | o4 f4 a >d4 e | o5 e4 d <b4. | o4 g4 b >d4 c
+; B: the valley
+B r1. r1. r1. r1. r1. r1. | r2.
+; B: home
+B @f MP0 v10 E1 p72 l8 | o4 f2 a4 | >d2. | c2 <a4 | e2. | d2 f4 | b2. | a2. | g2 f4 | f2 a4 | >d2 e4 | e2 d4 | <b2. | g2 b4 | >d2 c4 | <a2. | ^2. | o4 d2.
+B L r1.
+
+; the bed: two voices; behind the valley the wind
+C @h v7 E1 p40 l2.
+C o3 f | e | d | d
+C o3 f | e | d | d
+C d | g | d | e
+C o3 b | a | f | g
+C a | g | g | f
+C o3 g | f | g | e
+C f | g | f | e
+C o3 g | a | b | a
+C g | g | e | f
+; C: the hills
+C o3 f | e | d | d
+C o3 f | e | d | d
+C d | g | d
+; C: the valley
+C v5 vs+7,216 o3 g | a | b | v12 >d | v11 vs-8,144 <b | a | v3 N10 | N9 | N11 | N10 | N9 | N8 | N10
+; C: home
+C @h v5 l2. | r r r r r r r r | o3 f | f | g | g | b | b | >c | c | v6 <a
+C L r1.
+
+D @h v7 E1 p88 l2.
+D o3 a | >c | <f | b
+D o3 a | >c | <f | b
+D a | b | b | >d
+D o4 d | c | <b | b
+D >d | <b | >d | <a
+D o3 b | o4 d | o3 b | o4 c
+D o4 d | o3 b | o3 a | o4 c
+D o3 b | o4 c | o4 d | o4 c
+D o3 b | o3 b | o4 c | o4 d
+; D: the hills
+D o3 a | >c | <f | b
+D o3 a | >c | <f | b
+D a | b | b
+; D: the valley
+D v5 vs+7,216 o3 b | >c | d | v12 f | v11 vs-8,144 d | d | r | r | r | r | r | r | r
+; D: home
+D @h v5 l2. | r r r r r r r r | o3 a | a | b | b | >d | d | e | e | v6 f
+D L r1.
+
+; bass: the root, and once more before the bar is out; behind the valley the motor
+E @b v11 E0 l4.
+E r1 r2 | o1 b4. >f | o1 g4. >d | o2 d a
+E c a | <b >f | <g >d | <f >d
+E e b | <g >d | <a >e | o1 g >d
+E <f >c | <b >f | e b | <f >d
+E <g >d | <a >e | d2. | o1 g >d
+E o1 f >d | o1 e b | o1 a >e | o1 b >f
+E o1 g >d | o1 f >d | o1 a >e | o1 g >d
+E o1 a >e | o1 b >f | o1 f >c | o1 g >d
+E o1 e b | o1 a >e | o2 d2.
+; E: the hills
+E r1 r2 | o1 b4. >f | o1 g4. >d | o2 d a
+E c a | <b >f | <g >d | <f >d
+E e b | <g >d
+; E: the valley
+E v8 vs+5,216 o1 g g | a a | b b | v13 >d d | v11 vs-8,144 <g g | o2 d2. | v4 v~1,2 o1 a2.& | a2.& | b2.& | a2.& | a2.& | g2.& | a2.
+; E: home
+E @b v8 l2. | r r r r | o1 b | b | o1 g | g | o1 f | f | o1 e | e | o1 g | g | o1 a | a | o2 d
+E L r1.
+
+; a light coming on, far down; in the valley the third string
+F @g v6 E1 p100 l8
+F r1 r2 | r2. | r4. o5 d f a | r1 r2
+F r2. | r4. o5 d b4 | r1 r2 | r2.
+F r4. o5 e a4 | r1 r2 | r2. | r4. o5 g b4
+F r1 r2 | r2. | o5 a4 f e d4 | r1 r2
+F r2. | r4. o5 c e a | r1 r2 | r2.
+F r4. o5 e a4 | r1 r2 | r2. | o5 f4 c <a4.
+F r1 r2 | r4. o5 e g4 | o5 a4 f d4.
+; F: the hills
+F r1 r2 | r2. | r4. o5 d f a | r1 r2
+F r2. | r4. o5 d b4 | r1 r2 | r2.
+; F: the valley
+F @h v4 vs+7,216 r2. | r2. | o4 f2. | v11 a2. | v10 vs-8,144 f2. | e4.^4. | @g v6 r1. | r1. | r1. | r2.
+; F: home
+F @g v5 l8 | r1. r1. r1. r1. r1. r1. | r1. | r4. o5 e a4 | r2. | r4 o5 d a4.
+F L r1.

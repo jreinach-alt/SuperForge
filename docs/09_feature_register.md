@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 213 dirs under `engine/features/` accounted for.** 108 feature &middot; 54 blob &middot; 3 companion &middot; 29 consumer &middot; 19 game_logic.
+**All 218 dirs under `engine/features/` accounted for.** 109 feature &middot; 56 blob &middot; 3 companion &middot; 31 consumer &middot; 19 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -712,6 +712,11 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `dlg_rom` | **blob** | unused | `rom`&times;2 | &mdash; |
 | `enter_scr` | **companion** | global | `dp`, `dma_init`&times;2 | &mdash; |
 | `fade` | **feature** | global | `dp` | &mdash; |
+| `film_rom` | **blob** | unused | `rom`&times;53 | &mdash; |
+| `fly_ground` | **consumer** | unused | `dp`, `dma_init` | `fly_world`, `film_rom` |
+| `fly_rom` | **blob** | unused | `rom`&times;13 | &mdash; |
+| `fly_scene` | **feature** | unused | `vram`, `cgram`, `oam`, `dp`, `wram`&times;4, `hdma`&times;7, `dma_init`, `reg`&times;2, `gsu_ram`&times;6, `dma` | `fly_rom` |
+| `fly_world` | **consumer** | unused | `vram`&times;6, `cgram`&times;2, `dp`, `hdma`, `dma_init`, `reg`, `dma` | `fly_scene`, `fly_rom` |
 | `font_rom` | **blob** | global | `rom` | &mdash; |
 | `fp_obj` | **consumer** | unused | `vram`, `cgram`, `oam`&times;2, `dma_init`, `reg` | `oam_sprites`, `fp_rom`, `mtap` |
 | `fp_rom` | **blob** | unused | `rom`&times;2 | &mdash; |
@@ -955,6 +960,11 @@ machine-written.
 | `dlg_rom` | `dialog`'s nine nine-patch tiles + its 4-colour panel sub-palette |
 | `enter_scr` | **global companion** — enter-time scratch + `mode7_floor`'s two upload shapes |
 | `fade` | fades (§1.2) |
+| `fly_rom` | `fly_scene`, `fly_world` — alpenglow's floor, panorama, 128 evening palettes, haze and light tables, sprite sheets and the renderer's image, written by `tools/alpenglow/build.py` from `art/alpenglow` |
+| `film_rom` | `fly_ground` — alpenglow's camera and stage, picture by picture, the ground of its whole way as a stream, and the recorded valley (`tools/alpenglow/build.py`, `way.py`, `tape.py`) |
+| `fly_ground` | alpenglow — keeps the Mode 7 ring filled from that stream, a packet a picture, in `fly_world`'s VBlank |
+| `fly_scene` | **POLYGON SCENERY OF ANY SIZE UNDER A FREE CAMERA** (docs/alpenglow.md): two SuperFX jobs a picture, a picture every second frame. `view` writes the floor's matrix rows (1,024 headings, any height, a horizon that sinks and leans) and picks what is in reach; `draw` renders every object in true perspective, cut by the picture's edges and lit by one moving light, into one 256 x 192 canvas, and turns the filled cells into at most 72 units of sprite tiles and an OAM list. One view is one WRAM slot, swapped by pointer in the NMI that shows it; the tiles go up in a blanked band from line 201 and in the upper bar. Supplies `fs_arm`, `fs_begin`, `fs_go`, `fs_draw` (tick), `fs_nmi` (hook), `fs_irq`. Bit-exact against `tools/alpenglow/scene_ref.py` |
+| `fly_world` | alpenglow's world: the Mode 7 floor's tiles, a 1,024 px panorama (sky on BG1, ranges on BG2, its columns streamed with the ground), the sprite sheet, and the evening: 256 colours a step |
 | `fp_obj` | `four_pads`' eight actors (docs/102); SPR consumer — four player tokens (slots 0-3) and four pad lamps (slots 4-7) from THREE tiles through FOUR OBJ palettes, the player being the palette. The lamps are the screen's statement of the input stack: present — lamp and token — only while that player's pad is connected (`mtap`'s `pad_here`, per pad: P1/P2 in their ports, P3/P4 behind the adapter), LIT while that pad holds a button; a token's h-flip toggles once per A press (the `pad_btnp` edge). Claims OBSEL and two whole hi-table bytes; every X is clamped below 256, so both bytes are zero by construction |
 | `fp_rom` | `fp_obj` — the three 8×8 tiles (token, lamp ring, lamp lit; 96 B) + four OBJ palettes (128 B), from `tools/gen_four_pads_assets.py`, which encodes them from their pixel descriptions |
 | `font_rom` | `bg_text` |

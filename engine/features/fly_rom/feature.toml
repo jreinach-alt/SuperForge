@@ -1,0 +1,68 @@
+# fly_rom - alpenglow's ROM data (global: blobs are program-lifetime). All of
+# it is written by tools/alpenglow/build.py from art/alpenglow (drawn by
+# tools/alpenglow/film_pano.py, quantised jointly over the hours).
+name = "fly_rom"
+role = "blob"
+
+[[claims.rom]]
+name = "ag_floor"
+bytes = 32768             # the interleaved Mode 7 plane
+dma_source = true
+
+[[claims.rom]]
+name = "ag_solid"
+bytes = 512              # a tile of each of 16 colours
+dma_source = true
+
+[[claims.rom]]
+name = "ag_light"
+bytes = 32768             # 128 steps x 64 headings x light U H D, ambient
+
+[[claims.rom]]
+name = "ag_pals"
+bytes = 65536             # 128 steps of the evening x 256 colours
+bank_tiled = true
+dma_source = true
+
+[[claims.rom]]
+name = "fs_bin"
+bytes = 23552             # scene.gsu's image, padded at the .incbin site
+
+[[claims.rom]]
+name = "ag_haze"
+bytes = 14214             # 128 steps x 48 lines x CGADSUB, COLDATA; + 3 rows; and the valley's skies
+dma_source = true
+
+[[claims.rom]]
+name = "ag_sheet"
+bytes = 8192              # OBJ tiles 384-511: the evening's, and the last ones with the farewell
+dma_source = true
+
+[[claims.rom]]
+name = "ag_title"
+bytes = 4096              # the same tiles with the title's letters where the night's art goes
+dma_source = true
+
+[[claims.rom]]
+name = "ag_font"
+bytes = 15360             # the cards' letters: 96 of 8 x 8, 96 of 16 x 16, 4bpp
+dma_source = true
+
+[[claims.rom]]
+name = "ag_pano"
+bytes = 19456             # the panorama at the first picture: its VRAM, $5200-$57FF and $6000-$7FFF
+dma_source = true
+
+[[claims.rom]]
+name = "ag_floor2"
+bytes = 32768             # the Mode 7 plane as the first picture behind the valley has it
+dma_source = true
+
+[[claims.rom]]
+name = "ag_tape"
+bytes = 3072              # where each recorded picture is; what comes back of the floor beside the last ones
+
+[[claims.rom]]
+name = "ag_fire"
+bytes = 11264             # the ranges' 32 colours, every second recorded picture: the alpenglow
+dma_source = true

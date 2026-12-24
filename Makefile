@@ -48,7 +48,7 @@ LD65    := ld65
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	last_light last-light-content \
-	gsu_demo gsu_m7_demo gsu_copytest mtap-probe stomper scroll_run brawler \
+	gsu_demo gsu_m7_demo alpenglow gsu_copytest mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
 	split_h_demo shd-autodemo shp-assets split_h_persp_demo shp-autodemo \
@@ -555,6 +555,84 @@ $(BUILD)/gsu_copytest_plant.sfc: $(CPT_DEPS) | $(BUILD)
 	$(call cpt_rom,$@,-D CT_PLANT=1)
 
 gsu_copytest: $(BUILD)/gsu_copytest.sfc $(BUILD)/gsu_copytest_plant.sfc
+
+# ---- alpenglow: "the last mail of the day", a film of 2:45 (SuperFX) -------------------------
+# Timed by game/alpenglow/film.toml alone. tools/alpenglow/way.py paints the ground of the whole
+# way and plans how it goes up, cast.py says who plays, build.py makes the ROM's data. The far
+# country is committed quantised (art/alpenglow/film_pano.npz; its README says how it is made).
+AG       := game/alpenglow
+AG_MAP   := $(BUILD)/ag
+AG_GEN   := $(BUILD)/ag/gen
+AG_ART   := art/alpenglow
+AG_TOOLS := tools/alpenglow
+AG_FEATS := scene_mgr input input2 mtap fade fly_scene fly_world fly_ground
+AG_TAD   := $(AG)/audio/export
+AG_ASM   := $(AG)/main.asm $(AG)/card.asm $(wildcard $(AG)/scenes/*.asm) $(foreach f,$(AG_FEATS),$(wildcard engine/features/$(f)/*.asm))
+AG_PLAN  := $(foreach t,film ground scene_ref color,$(AG_TOOLS)/$(t).py) $(AG)/film.toml
+
+$(AG_MAP)/engine_state_globals.inc $(AG_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(AG)/game.toml $(AG)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(AG) --features-dir engine/features --out $(AG_MAP)
+
+$(AG_GEN)/way.npz: $(AG_TOOLS)/way.py $(AG_TOOLS)/pano_way.py $(AG_PLAN) $(AG_ART)/film_pano.npz
+	mkdir -p $(AG_GEN)
+	$(PY) $(AG_TOOLS)/way.py $@
+
+$(AG_GEN)/light.npz: $(AG_PLAN) $(foreach t,cast rehearse models plane sprites light cost,$(AG_TOOLS)/$(t).py) $(AG_ART)/film_pano.npz
+	mkdir -p $(AG_GEN)
+	$(PY) $(AG_TOOLS)/cast.py $(AG_ART) $@
+
+$(AG_GEN)/ag_data.inc: $(wildcard $(AG_TOOLS)/*.py) $(AG_GEN)/way.npz $(AG_ART)/film_pano.npz $(AG_MAP)/symbol_map.json
+	$(PY) $(AG_TOOLS)/outs.py $(AG_MAP)/symbol_map.json $(AG_GEN)
+	$(PY) $(AG_TOOLS)/build.py $(AG_ART) $(AG_GEN)/way.npz $(AG_GEN)
+
+$(AG_GEN)/scene.bin: engine/features/fly_scene/scene.gsu $(AG_GEN)/ag_data.inc tools/gsu/asm.py tools/gsu/isa.py
+	$(PY) tools/gsu/asm.py engine/features/fly_scene/scene.gsu --strict \
+		-I $(AG_GEN) --prefix FSJ_ --org-symbol ES_G_FS_IMG \
+		--map $(AG_MAP)/symbol_map.json -o $(AG_GEN)/scene.bin \
+		--inc $(AG_GEN)/scene.inc --list $(AG_GEN)/scene.lst
+
+# (image.bin comes with it: the chip's program and what is in its pool at the beginning)
+$(AG_GEN)/cast.bin: $(AG_GEN)/scene.bin $(AG_GEN)/light.npz
+	$(PY) $(AG_TOOLS)/build.py $(AG_ART) $(AG_GEN)/way.npz $(AG_GEN) after
+
+# The sound driver with this game's own songs, sounds and instruments. The export is
+# committed; `make alpenglow-audio` writes it again (needs tad-compiler, see
+# assets/audio/README.md for the pinned one).
+$(BUILD)/ag_tad_wrapper.o: engine/features/audio/tad_wrapper.asm \
+		vendor/tad/tad-audio.s vendor/tad/tad-audio.inc \
+		$(AG_MAP)/engine_state_globals.inc | $(BUILD)
+	$(CA65) -I $(AG_MAP) -I vendor/tad -o $@ $<
+
+$(BUILD)/ag_tad_data.o: $(AG_TAD)/tad_audio_data.asm \
+		$(AG_TAD)/tad_audio_data.bin | $(BUILD)
+	$(CA65) --bin-include-dir $(AG_TAD) -o $@ $<
+
+TAD_COMPILER ?= tad-compiler
+.PHONY: alpenglow-audio
+alpenglow-audio:
+	$(PY) tools/alpenglow/instruments.py $(AG)/audio/samples
+	cd $(AG)/audio && $(TAD_COMPILER) ca65-export --lorom --segment AUDIO_DATA0 \
+		-a export/tad_audio_data.asm -b export/tad_audio_data.bin \
+		-i export/tad_audio_enums.inc alpenglow.terrificaudio
+
+$(BUILD)/alpenglow.sfc: $(AG_ASM) $(AG)/film.inc \
+		$(AG_MAP)/engine_state_globals.inc $(AG_GEN)/scene.bin $(AG_GEN)/cast.bin \
+		$(AG_GEN)/ag_data.inc \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_gsu_2m.cfg $(AG_TAD)/tad_audio_enums.inc \
+		$(BUILD)/ag_tad_wrapper.o $(BUILD)/ag_tad_data.o | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(AG_MAP)/symbol_map.json $(AG_ASM)
+	$(CA65) -I $(AG_MAP) -I $(VROM) -I $(AG) -I $(AG_GEN) -I vendor/tad -I $(AG_TAD) \
+		$(foreach f,$(AG_FEATS),-I engine/features/$(f)) --bin-include-dir $(AG_GEN) \
+		-o $(BUILD)/alpenglow.o $(AG)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_2m.cfg -o $@ $(BUILD)/alpenglow.o \
+		$(BUILD)/ag_tad_wrapper.o $(BUILD)/ag_tad_data.o
+	$(PY) tools/fix_checksum.py $@
+
+.PHONY: alpenglow
+alpenglow: $(BUILD)/alpenglow.sfc
 
 # Is every byte of a 2 MB SuperFX image there, for both chips? A probe for the console, not
 # a rail (tests/fixtures/gsu_rom2m, tests/test_gsu_rom2m.py).
@@ -4065,7 +4143,7 @@ gates: | $(BUILD)
 	run sa1_demo; run sa1_boost_demo; run nightwheel; \
 	run msu1_demo; \
 	run msu1_fmv_demo; run last_light; \
-	run gsu_demo; run gsu_m7_demo; run gsu_copytest; \
+	run gsu_demo; run gsu_m7_demo; run alpenglow; run gsu_copytest; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -4087,7 +4165,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo last_light \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4263,7 +4341,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim last_light \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4517,7 +4595,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo stomper \
 	msu1_fmv_demo last_light \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

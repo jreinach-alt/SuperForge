@@ -1,0 +1,4200 @@
+; =============================================================================
+; scene.gsu - alpenglow's picture: a free camera over a Mode 7 floor, and
+; polygon objects of any size, in true perspective, cut by the screen's edge
+; =============================================================================
+; tools/alpenglow/scene_ref.py re-runs this integer algorithm step for step;
+; tests/test_alpenglow.py compares every output byte.
+;
+; TWO JOBS A PICTURE, both run from Game Pak RAM (PBR $70, RON 0):
+;   view    R1 = the input block. The floor's matrix rows (fs_rows), the
+;           objects in view with their depth order, the sprites' screen points
+;   draw    the objects, farthest first, into the canvas; then the cells that
+;           hold anything as sprite tiles (fs_tiles) and the OAM list (fs_oam).
+;           It clears what it copies, so the canvas is empty when it ends
+; Words stand on even addresses: LDW at an odd one pairs the byte with the one
+; BELOW it.
+;
+; DELAY SLOTS: every branch / LOOP / JMP is followed by the byte the GSU runs
+; before landing; they are marked "; slot".
+
+.include "scene_const.gsu"          ; generated: FI_*, FR_*, FS_*, sizes
+.include "scene_out.gsu"            ; generated: where the claims are
+
+.assert * < $10, "the variables must sit below $200 (LMS/SMS)"
+v_in:     .word 0
+v_s:      .word 0                   ; the heading's sine and cosine, 1.15
+v_c:      .word 0
+v_k:      .word 0                   ; 1 / height, 2.14
+v_cx:     .word 0
+v_cy:     .word 0
+v_reach:  .word 0                   ; for what may be shed
+v_far:    .word 0                   ; for what may not
+v_rnow:   .word 0                   ; for this object
+v_kind:   .word 0                   ; an object: FR_RAW's bits 1 and up
+v_turn:   .word 0                   ;   its yaw, 1/1024 turns, the heading in it
+v_key:    .word 0                   ;   its place in the painting order
+v_flat:   .word 0                   ;   from this D on it lies flat; 0: nowhere
+v_ctl:    .word 0
+v_mode:   .word 0                   ; `faces`: 1 = the second time, for the cut ones
+v_nnear:  .word 0                   ; faces to be cut
+v_np:     .word 0                   ;   their notes: place in the list, polygon, object
+v_cnt:    .word 0                   ; a polygon being cut: its corners,
+v_a:      .word 0                   ;   where they are, where they go,
+v_b:      .word 0
+v_out:    .word 0                   ;   how many went,
+v_pln:    .word 0                   ;   the plane
+v_eye:    .word 0                   ; the true horizon's canvas line
+v_yaw:    .word 0                   ; the heading, 1/1024 turns
+v_nobj:   .word 0
+v_nspr:   .word 0
+v_n:      .word 0
+v_pass:   .word 0
+v_lp:     .word 0
+v_l:      .word 0
+v_sz:     .word 0
+v_ret:    .word 0
+v_op:     .word 0                   ; the object being drawn / next order entry
+v_u:      .word 0
+v_h:      .word 0
+v_d:      .word 0
+v_m:                                ; the matrix, rows U H D
+v_m0:     .word 0
+v_m1:     .word 0
+v_m2:     .word 0
+v_m3:     .word 0
+v_m4:     .word 0
+v_m5:     .word 0
+v_m6:     .word 0
+v_m7:     .word 0
+v_m8:     .word 0
+v_lx:     .word 0                   ; the light, camera space x 16
+v_ly:     .word 0
+v_lz:     .word 0
+v_tone:   .word 0                   ; the object's tone (FR_FAR), a word nobody wants (its corners' mark), then v_ox:
+v_none:   .word 0                   ;   in the order they have from OB_TONE on
+v_ox:     .word 0                   ; ... in the object's own space
+v_oy:     .word 0
+v_oz:     .word 0
+v_shade:  .word 0                   ; ambient + the object's lift
+v_ex:     .word 0                   ; the eye in the object's space, px x 32
+v_ey:     .word 0
+v_ez:     .word 0
+v_esz:    .word 0                   ; its size, 2.14 (v_ox .. here: OB_LIGHT's order)
+v_amb:    .word 0
+v_svp:    .word 0                   ; the free end of the corners' pool
+v_dl:     .word 0                   ; the polygon list's next
+v_last:   .word 0                   ; a polygon: the line behind its last,
+v_pl:     .word 0                   ;   down its left: which corner, the x and the line
+v_xl:     .word 0                   ;   the edge ends at
+v_yl:     .word 0
+v_pr:     .word 0                   ;   and down its right
+v_xr:     .word 0
+v_yr:     .word 0
+v_cor:    .word 0                   ;   its object's corners
+v_min:    .word 0                   ;   its x counts from here: 256 x px, low byte
+v_lean:   .word 0                   ; the picture's lean x 65536, and for a point's distance to the side
+v_lean2:  .word 0
+v_strong: .word 0                   ; `path`: FI_PATH's five words: how strong,
+v_sx:     .word 0                   ;   the sun's x, which bands are water, the time, two colours
+v_wet:    .word 0
+v_wave:   .word 0
+v_cols:   .word 0
+v_lines:  .word 0                   ;   a bar's lines
+v_x0:     .word 0                   ; `video`: what a colour changes in a tile line's halves; `corners`: scratch
+v_x1:     .word 0
+v_top:    .word 0                   ; the canvas' first line that is seen, and the one
+v_bot:    .word 0                   ;   behind the last: bars may close in
+v_in8:    .word 0                   ;   which loop: 0 wide, 1 inside, 2 cut left, 3 cut right
+v_fn:     .word 0                   ; faces to go
+v_nc:     .word 0                   ; a face's corners
+v_ob:     .word 0
+v_unit:   .word 0
+v_next:   .word 0                   ; the next free unit's tiles
+v_small:  .word 0                   ; the next 8 x 8 tile of the unit being filled with them, 0: none
+v_off:    .word 0                   ; a quarter's place in its cell
+v_ents:   .word 0
+v_row:    .word 0
+v_full:   .word 0
+v_lost:   .word 0
+v_mark:   .word 0                   ; written as each phase begins: what a profiler breaks on
+v_mask:   .res 24                   ; a word a cell row: bit c = column c
+v_flat_:  .res 32                   ; for each colour the unit that is nothing else, or 0 (`pack`)
+v_band:   .res 24                   ; slivers on each cell row
+.assert * <= $200, "variables overflow the LMS/SMS window"
+.export view, draw
+
+
+; =============================================================================
+; view, phase 1 - this camera, the floor's matrix rows
+; =============================================================================
+.align 16
+view:
+    cache
+    sms (v_mark), r15
+    sub r0, r0
+    ramb
+    sms (v_in), r1
+    iwt r3, #FI_HEAD
+    add r3, r1
+    ldw r0, (r3)                    ; 0..1023
+    move r5, r0
+    sms (v_yaw), r5
+    add r0, r0
+    iwt r3, #sin1024
+    add r3, r0
+    ldw r5, (r3)
+    sms (v_s), r5
+    iwt r0, #512
+    add r3, r0
+    ldw r4, (r3)
+    sms (v_c), r4
+    iwt r3, #FI_ALT
+    add r3, r1
+    ldw r7, (r3)                    ; height x 64 (8.14)
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_k), r0
+    inc r3
+    inc r3
+    ldw r12, (r3)                   ; floor lines
+    iwt r3, #FI_LEAN
+    add r3, r1
+    ldw r0, (r3)
+    sms (v_lean), r0
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_lean2), r0
+    inc r3
+    inc r3
+    ldw r11, (r3)                   ; how much a line's slope is, by its scale
+    iwt r1, #s16                    ; from where on: the floor begins higher when it leans
+    iwt r3, #FI_RISE
+    lms r0, (v_in)
+    add r0, r3
+    ldw r0, (r0)
+    add r0, r0
+    sub r1, r0
+    iwt r2, #FS_ROWS_AB
+    iwt r3, #FS_ROWS_CD
+    iwt r13, #@row
+@row:
+    ldw r6, (r1)
+    inc r1
+    inc r1
+    fmult r8, r7                    ; S x height x 8 (the product's bit 15 is in C)
+    rol r8
+    fmult r0, r11
+    rol r0
+    add r8, r8
+    move r6, r8
+    move r8, r0
+    fmult r9, r4
+    fmult r10, r5
+    move r6, r8
+    fmult r0, r10                   ; along a line the ground goes by a little farther or nearer, too
+    add r0, r0
+    add r0, r0
+    add r0, r9
+    add r0, #4
+    asr r0
+    asr r0
+    asr r0
+    stw (r2), r0                    ; M7A
+    inc r2
+    inc r2
+    add r0, r10, #4
+    asr r0
+    asr r0
+    asr r0
+    stw (r2), r0                    ; M7B
+    inc r2
+    inc r2
+    fmult r0, r9
+    add r0, r0
+    add r0, r0
+    sub r0, r10
+    add r0, #4
+    asr r0
+    asr r0
+    asr r0
+    stw (r3), r0                    ; M7C
+    inc r3
+    inc r3
+    add r0, r9, #4
+    asr r0
+    asr r0
+    asr r0
+    stw (r3), r0                    ; M7D
+    inc r3
+    loop
+    inc r3                          ; slot
+    iwt r15, #objects
+    nop                             ; slot
+.assert * - view <= 512, "the row loop outgrew the 512-byte cache"
+
+; =============================================================================
+; view, phase 2 - which objects are in view, farthest first
+; =============================================================================
+; An input record (FR_*, 20 bytes): mesh, x, y, h, yaw | pitch, roll | lift,
+; size, its tone ($F000: every face its own ramp; $00n0: all of them ramp n), -, raw. A drawn one (OB_*): D U H, yaw | pitch,
+; roll | lift, size, mesh; the draw job adds the rest.
+.align 16
+objects:
+    sms (v_mark), r15
+    lms r1, (v_in)
+    iwt r0, #FI_CAMX
+    add r3, r1, r0
+    ldw r12, (r3)
+    sms (v_cx), r12
+    inc r3
+    inc r3
+    ldw r13, (r3)
+    sms (v_cy), r13
+    iwt r0, #FI_FULL
+    add r3, r1, r0
+    ldw r0, (r3)
+    sms (v_far), r0
+    iwt r0, #FI_REACH
+    add r3, r1, r0
+    ldw r0, (r3)
+    sms (v_reach), r0
+    iwt r0, #FI_SHIFT
+    add r3, r1, r0
+    ldw r0, (r3)
+    iwt r3, #FS_EYE
+    add r0, r3
+    sms (v_eye), r0
+    iwt r0, #FI_LIGHT
+    add r3, r1, r0
+    ldw r0, (r3)
+    sms (v_lx), r0
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_ly), r0
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_lz), r0
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_amb), r0
+    sub r0, r0
+    sms (v_nobj), r0
+    sms (v_pass), r0
+    iwt r0, #FI_TOP
+    add r3, r1, r0
+    ldw r0, (r3)
+    sms (v_top), r0
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_bot), r0
+    iwt r0, #FI_STAT                ; what stands here, for the side of the chain we are on
+    add r3, r1, r0
+    ldw r9, (r3)
+    inc r3
+    inc r3
+    ldw r0, (r3)
+    sms (v_n), r0
+    iwt r10, #FS_OBJ
+    iwt r15, #o_window
+    nop                             ; slot
+.align 16
+o_window:
+    cache
+@obj:
+    ibt r0, #FR_RAW
+    add r0, r9
+    ldw r0, (r0)
+    lsr                             ; bit 0: already in camera space; then 1: never shed
+    bcc @world
+    nop                             ; slot
+    ibt r0, #FR_X                   ; already in camera space
+    add r3, r9, r0
+    ldw r7, (r3)
+    inc r3
+    inc r3
+    ldw r8, (r3)
+    inc r3
+    inc r3
+    ldw r4, (r3)
+    ibt r0, #FR_SIZE
+    add r0, r9
+    ldw r0, (r0)
+    moves r5, r0
+    beq @gone                       ; (no size: not there now)
+    nop                             ; slot
+    ldw r2, (r9)
+    ibt r0, #FR_FARD                ; (raw: how much earlier it is painted)
+    add r0, r9
+    ldw r0, (r0)
+    add r0, r8
+    sms (v_key), r0
+    ibt r0, #FR_YAW
+    add r0, r9
+    ldw r1, (r0)
+    lob r0, r1
+    add r0, r0
+    add r0, r0
+    sms (v_turn), r0
+    sub r0, r0
+    sms (v_flat), r0
+    iwt r15, #@keep
+    nop                             ; slot
+@gone:
+    iwt r15, #@skip
+    nop                             ; slot
+@world:
+    sms (v_kind), r0                ; bit 0 never shed, 1 it stands, 2 a bay, 3 a car
+    lms r4, (v_reach)               ; how far this one is seen
+    lsr
+    bcc @shed
+    nop                             ; slot
+    lms r4, (v_far)
+@shed:
+    sms (v_rnow), r4
+    ibt r0, #FR_X
+    add r5, r9, r0
+    ldw r3, (r5)
+    inc r5
+    inc r5
+    ldw r4, (r5)
+    link #4
+    iwt r15, #ground
+    nop                             ; slot
+    ibt r0, #FR_SIZE
+    add r0, r9
+    ldw r0, (r0)
+    moves r0, r0
+    bne @some                       ; (no size: it is not there now)
+    nop                             ; slot
+    iwt r15, #@skip
+    nop                             ; slot
+@some:
+    fmult r5, r0                    ; (R6 is still 1 / height)
+    add r5, r5
+    add r5, r5                      ; its size here, 2.14
+    ldw r2, (r9)                    ; the mesh
+    ldw r0, (r2)                    ; its radius, 1/16 px
+    move r6, r5
+    fmult r3, r0
+    ; ---- behind the near plane, past the reach, off to a side: gone ----------
+    add r0, r8, r3
+    iwt r4, #FS_NEAR4
+    add r0, r4
+    bpl @far1
+    nop                             ; slot
+    iwt r15, #@skip
+    nop                             ; slot
+@far1:
+    sub r4, r8, r3
+    lms r0, (v_rnow)
+    sub r0, r4
+    bpl @far2
+    nop                             ; slot
+    iwt r15, #@skip
+    nop                             ; slot
+@far2:
+    iwt r0, #FS_BACK4
+    add r0, r8
+    add r0, r0
+    iwt r6, #FS_EDGE
+    fmult r4, r0
+    ibt r0, #16
+    add r4, r0
+    moves r0, r7
+    bpl @abs
+    nop                             ; slot
+    not r0
+    inc r0
+@abs:
+    sub r0, r3
+    sub r4, r0
+    bpl @far9
+    nop                             ; slot
+    iwt r15, #@skip
+    nop                             ; slot
+@far9:
+    ; ---- the reach's last 64 px: the viaduct lies down there, corner by corner;
+    ; all else grows from nothing. And its place in the painting order. -----------
+    link #4
+    iwt r15, #o_place
+    nop                             ; slot
+    bcs @far29                      ; C = 0: past the reach
+    nop                             ; slot
+    iwt r15, #@skip
+    nop                             ; slot
+@far29:
+    ibt r0, #FR_H
+    add r0, r9
+    ldw r0, (r0)
+    add r0, r0
+    add r0, r0
+    lms r6, (v_k)
+    fmult r4, r0
+    ibt r0, #FR_YAW
+    add r0, r9
+    ldw r1, (r0)
+    lob r0, r1                      ; yaw and heading as ONE angle, 1/1024: every
+    add r0, r0                      ;   piece of a thing gets the same rounding
+    add r0, r0
+    lms r3, (v_yaw)
+    add r0, r3
+    iwt r3, #1023
+    and r0, r3
+    sms (v_turn), r0
+@keep:
+    move r11, r10
+    stw (r11), r8                   ; D
+    inc r11
+    inc r11
+    stw (r11), r7                   ; U
+    inc r11
+    inc r11
+    stw (r11), r4                   ; H
+    inc r11
+    inc r11
+    stw (r11), r1                   ; yaw | pitch
+    inc r11
+    inc r11
+    ibt r0, #FR_ROLL
+    add r0, r9
+    ldw r0, (r0)
+    stw (r11), r0
+    inc r11
+    inc r11
+    stw (r11), r5                   ; size
+    inc r11
+    inc r11
+    stw (r11), r2                   ; mesh
+    ibt r0, #OB_TURN - OB_MESH
+    add r11, r0
+    lms r0, (v_turn)
+    stw (r11), r0
+    inc r11
+    inc r11
+    lms r8, (v_key)
+    stw (r11), r8
+    inc r11
+    inc r11
+    lms r0, (v_flat)
+    stw (r11), r0
+    ibt r0, #OB_FLAT - OB_TONE
+    sub r11, r0
+    ibt r0, #FR_FAR                 ; its tone: which bits of a face's ramp count, and what replaces them
+    add r0, r9
+    ldw r0, (r0)
+    stw (r11), r0
+    ; ---- into the order: after everything at least as early ----------------------
+    lms r3, (v_nobj)
+    move r1, r3
+    inc r1
+    sms (v_nobj), r1
+    add r3, r3
+    iwt r1, #FS_ORDER
+    add r1, r3                      ; the free end
+@ins:
+    moves r3, r3
+    beq @here
+    nop                             ; slot
+    move r4, r1
+    dec r4
+    dec r4
+    ldw r5, (r4)
+    ibt r0, #OB_KEY
+    add r0, r5
+    ldw r0, (r0)
+    sub r0, r8
+    bpl @here
+    nop                             ; slot
+    stw (r1), r5
+    move r1, r4
+    dec r3
+    bra @ins
+    dec r3                          ; slot
+@here:
+    stw (r1), r10
+    ibt r0, #FS_OBJ_BYTES
+    add r10, r0
+@skip:
+    ibt r0, #FR_BYTES
+    add r9, r0
+    lms r0, (v_n)
+    dec r0
+    sms (v_n), r0
+    beq @end
+    nop                             ; slot
+    iwt r15, #@obj
+    nop                             ; slot
+@end:
+    ; ---- the world's own records, then the ones that move ----------------------
+    lms r0, (v_pass)
+    inc r0
+    sms (v_pass), r0
+    dec r0
+    bne @done
+    nop                             ; slot
+    lms r1, (v_in)
+    iwt r0, #FI_NDYN
+    add r3, r1, r0
+    ldw r0, (r3)
+    sms (v_n), r0
+    iwt r9, #FI_OBJ
+    add r9, r1
+    moves r0, r0
+    beq @done
+    nop                             ; slot
+    iwt r15, #@obj
+    nop                             ; slot
+@done:
+    iwt r15, #sprites
+    nop                             ; slot
+
+; --- ground: R3 / R4 = world x / y -> R7 / R8 = U / D, quarter camera px;
+; R6 = 1 / height. R12 / R13 = the camera. Clobbers R0 R3 R4.
+ground:
+    iwt r6, #1023
+    iwt r0, #512
+    sub r3, r12
+    add r3, r0
+    and r3, r6
+    sub r3, r0
+    sub r4, r13
+    add r4, r0
+    and r4, r6
+    sub r4, r0
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    lms r6, (v_s)
+    fmult r8, r3
+    fmult r7, r4
+    lms r6, (v_c)
+    fmult r0, r4
+    add r8, r0
+    sub r0, r0
+    sub r8, r0, r8
+    fmult r0, r3
+    sub r7, r0, r7
+    lms r6, (v_k)
+    fmult r7, r7
+    fmult r8, r8
+    ret
+.assert * - o_window <= 512, "the objects' loop outgrew the 512-byte cache"
+
+; R9 = a record, R7 / R8 = its U / D, R3 = its radius, R5 = its size, v_kind,
+; v_rnow. -> C = 0: out of reach. Else R5 (it grows from nothing over the reach's last
+; FS_FADE), v_flat, v_key. Keeps R2 R7 R8 R9 R10. (A few calls a picture: no cache.)
+o_place:
+    sms (v_key), r8                 ; far first
+    lms r0, (v_rnow)
+    sub r4, r0, r8                  ; how far inside the reach
+    sub r0, r0
+    sms (v_flat), r0
+    lms r0, (v_kind)
+    lsr
+    lsr                             ; C = it stands
+    bcc @floats
+    nop                             ; slot
+    bne @row                        ; (R0 = a piece of a chain)
+    nop                             ; slot
+    lsr r1, r3                      ; from half its width before the reach on
+    add r4, r1
+    bra @grow
+    nop                             ; slot
+@floats:
+    sub r0, r8, r3                  ; a balloon is never seen cut open: whole or not at all
+    iwt r1, #FS_NEAR4
+    add r0, r1
+    bmi @none
+    nop                             ; slot
+@grow:
+    moves r4, r4
+    bmi @none
+    nop                             ; slot
+    iwt r1, #FS_FADE
+    cmp r4, r1
+    bge @yes
+    nop                             ; slot
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r6, r4, r4                  ; how much of it, 2.14
+    fmult r5, r5
+    add r5, r5
+    add r5, r5
+@yes:
+    ibt r0, #1
+    lsr                             ; C = 1
+    ret
+@row:
+    sub r0, r4, r3                  ; its farthest corner within FADE of the end?
+    iwt r1, #FS_FADE
+    cmp r0, r1
+    bge @yes
+    nop                             ; slot
+    lms r0, (v_rnow)
+    sms (v_flat), r0
+    bra @yes
+    nop                             ; slot
+@none:
+    sub r0, r0
+    lsr                             ; C = 0
+    ret
+
+sprites:
+    cache
+    sms (v_mark), r15
+    iwt r10, #FS_SPR
+    lms r1, (v_in)
+    iwt r0, #FI_NRAW
+    add r3, r1, r0
+    ldw r5, (r3)
+    sms (v_nspr), r5
+    iwt r0, #FI_RAWS
+    add r3, r1, r0
+    moves r0, r5
+    beq @lists
+    nop                             ; slot
+    add r5, r0
+    add r5, r0                      ; words
+    move r12, r5
+    iwt r13, #@raw
+@raw:
+    ldw r0, (r3)
+    inc r3
+    inc r3
+    stw (r10)
+    inc r10
+    loop
+    inc r10                         ; slot
+@lists:
+    iwt r0, #FI_LIST
+    add r1, r0
+    ibt r0, #FS_LISTS
+    sms (v_l), r0
+@list:
+    ldw r9, (r1)
+    inc r1
+    inc r1
+    ldw r5, (r1)
+    inc r1
+    inc r1
+    lms r12, (v_cx)                 ; a list that moves = a camera that moves
+    ldw r0, (r1)                    ;   the other way
+    sub r12, r0
+    inc r1
+    inc r1
+    lms r13, (v_cy)
+    ldw r0, (r1)
+    sub r13, r0
+    inc r1
+    inc r1
+    sms (v_lp), r1
+    moves r5, r5
+    bne @one
+    nop                             ; slot
+    iwt r15, #@lnext
+    nop                             ; slot
+@one:
+    ldw r3, (r9)
+    move r2, r9
+    inc r2
+    inc r2
+    ldw r4, (r2)
+    inc r2
+    inc r2
+    link #4
+    iwt r15, #s_ground
+    nop                             ; slot
+    moves r0, r8                    ; behind the near plane?
+    iwt r3, #FS_NEAR4
+    add r0, r3
+    bpl @far3
+    nop                             ; slot
+    iwt r15, #@gone
+    nop                             ; slot
+@far3:
+    ldw r1, (r2)                    ; h | flags << 8
+    ibt r4, #FS_F_NEAR
+    hib r0, r1
+    and r4, r0, r4
+    beq @anyd
+    nop                             ; slot
+    iwt r0, #FS_NEARD4
+    sub r0, r8
+    bpl @far4
+    nop                             ; slot
+    iwt r15, #@gone
+    nop                             ; slot
+@far4:
+@anyd:
+    iwt r4, #FS_DEEP                ; past the table
+    add r0, r8, r3
+    cmp r0, r4
+    blt @far5
+    nop                             ; slot
+    iwt r15, #@gone
+    nop                             ; slot
+@far5:
+    ; ---- its height, its screen point ---------------------------------------
+    lob r0, r1
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    fmult r3, r0                    ; H (R6 is still 1 / height)
+    lms r6, (v_lean)                ; the picture leans (scene_ref.lean)
+    moves r6, r6
+    beq @upright
+    nop                             ; slot
+    fmult r4, r3
+    fmult r0, r7
+    add r3, r0
+    lms r6, (v_lean2)
+    add r0, r7, r7
+    add r0, r0
+    fmult r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    move r6, r0
+    fmult r0, r7
+    sub r7, r0
+    sub r7, r4
+@upright:
+    iwt r4, #FS_NEAR4
+    add r0, r8, r4
+    ibt r4, #1
+    bic r0, r4
+    iwt r4, #rk
+    add r0, r4
+    ldw r6, (r0)
+    add r7, r7
+    fmult r7, r7
+    ibt r0, #120                    ; 128, less half a sprite
+    add r7, r0
+    iwt r0, #FS_H4
+    sub r0, r3
+    add r0, r0
+    fmult r8, r0
+    lms r0, (v_eye)
+    add r8, r0
+    ibt r0, #8
+    sub r8, r0
+    ; ---- on the canvas? ------------------------------------------------------
+    ibt r0, #15
+    add r3, r7, r0
+    bmi @gone
+    nop                             ; slot
+    iwt r4, #271
+    cmp r3, r4
+    bge @gone
+    nop                             ; slot
+    add r3, r8, r0
+    bmi @gone
+    nop                             ; slot
+    iwt r4, #FS_H + 15
+    cmp r3, r4
+    bge @gone
+    nop                             ; slot
+    stw (r10), r7
+    inc r10
+    inc r10
+    stw (r10), r8
+    inc r10
+    inc r10
+    inc r2
+    inc r2
+    ldw r3, (r2)
+    hib r0, r1
+    ibt r4, #$40
+    add r4, r4
+    and r4, r0, r4
+    beq @word
+    nop                             ; slot
+    lms r0, (v_k)                   ; its size on the screen: three of art side by side
+    fmult r0, r0
+    iwt r4, #FS_LOD0
+    cmp r0, r4
+    bge @word
+    nop                             ; slot
+    inc r3
+    inc r3
+    iwt r4, #FS_LOD1
+    cmp r0, r4
+    bge @word
+    nop                             ; slot
+    inc r3
+    inc r3
+    hib r1
+    lsr r1                          ; the flag's lowest bit: the third is 8 x 8, and there is a fourth
+    bcc @word
+    nop                             ; slot
+    iwt r4, #FS_SMALL_BIT
+    add r3, r4
+    iwt r4, #FS_LOD2
+    cmp r0, r4
+    bge @word
+    nop                             ; slot
+    inc r3
+@word:
+    stw (r10), r3
+    inc r10
+    inc r10
+    lms r0, (v_nspr)
+    inc r0
+    sms (v_nspr), r0
+    ibt r3, #FS_MAXSPR
+    cmp r0, r3
+    beq @full
+    nop                             ; slot
+@gone:
+    ibt r0, #8
+    add r9, r0
+    dec r5
+    beq @lnext
+    nop                             ; slot
+    iwt r15, #@one
+    nop                             ; slot
+@lnext:
+    lms r1, (v_lp)
+    lms r0, (v_l)
+    dec r0
+    sms (v_l), r0
+    beq @full
+    nop                             ; slot
+    iwt r15, #@list
+    nop                             ; slot
+@full:
+    lms r1, (v_in)
+    iwt r0, #FI_AIM
+    add r1, r0
+    ldw r3, (r1)
+    inc r1
+    inc r1
+    ldw r4, (r1)
+    lms r12, (v_cx)
+    lms r13, (v_cy)
+    link #4
+    iwt r15, #s_ground
+    nop                             ; slot
+    iwt r1, #FS_AIM
+    stw (r1), r7
+    inc r1
+    inc r1
+    stw (r1), r8
+    sms (v_mark), r15
+    stop
+    nop
+
+; `ground` once more, inside this phase's cache window: outside it costs six times as much
+; (sixty points a picture).
+s_ground:
+    iwt r6, #1023
+    iwt r0, #512
+    sub r3, r12
+    add r3, r0
+    and r3, r6
+    sub r3, r0
+    sub r4, r13
+    add r4, r0
+    and r4, r6
+    sub r4, r0
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r3, r3
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    add r4, r4
+    lms r6, (v_s)
+    fmult r8, r3
+    fmult r7, r4
+    lms r6, (v_c)
+    fmult r0, r4
+    add r8, r0
+    sub r0, r0
+    sub r8, r0, r8
+    fmult r0, r3
+    sub r7, r0, r7
+    lms r6, (v_k)
+    fmult r7, r7
+    fmult r8, r8
+    ret
+.assert * - sprites <= 500, "the sprites' points outgrew the 512-byte cache"
+
+; =============================================================================
+; draw, phase 1 - every object's matrix and its light
+; =============================================================================
+; Each phase runs over ALL objects before the next begins: its code then comes
+; into the cache once a picture, not once an object.
+.align 16
+draw:
+    sub r0, r0
+    ramb
+    lms r1, (v_in)
+    iwt r0, #FI_VID
+    add r1, r0
+    ldw r0, (r1)
+    moves r0, r0
+    bpl @keep                       ; $8000: the recorded pictures are over, the canvas is wanted
+    nop                             ; slot
+    iwt r15, #wipe
+    nop                             ; slot
+@keep:
+draw_on:
+    ibt r0, #2
+    cmode                           ; dither: even x + y take a colour's low digit, odd ones its
+    sub r0, r0                      ;   high one. Colour 0 is never plotted: a digit 0 is a gap
+    iwt r1, #v_mask
+    ibt r12, #24
+    iwt r13, #@zero
+@zero:
+    stw (r1), r0
+    inc r1
+    loop
+    inc r1                          ; slot
+    iwt r15, #path                  ; the sun on the water is behind everything
+    nop                             ; slot
+path_done:
+    iwt r0, #FS_SV
+    sms (v_svp), r0
+    iwt r0, #FS_ORDER
+    sms (v_op), r0
+    lms r0, (v_nobj)
+    sms (v_n), r0
+    iwt r15, #turn
+    nop                             ; slot
+.align 16
+turn:
+    cache
+    sms (v_mark), r15
+    sub r0, r0
+    sms (v_mode), r0
+    sms (v_nnear), r0
+    iwt r0, #FS_NL
+    sms (v_np), r0
+t_next:
+    lms r0, (v_n)
+    dec r0
+    bpl t_more
+    nop                             ; slot
+    iwt r15, #corners
+    nop                             ; slot
+t_more:
+    sms (v_n), r0
+    lms r1, (v_op)
+    ldw r9, (r1)                    ; the object
+    inc r1
+    inc r1
+    sms (v_op), r1
+    sms (v_ob), r9
+    ibt r0, #OB_TURN
+    add r0, r9
+    ldw r0, (r0)                    ; yaw and heading, 1/1024
+    link #4
+    iwt r15, #sincos4
+    nop                             ; slot
+    ibt r0, #OB_YAW
+    add r9, r0
+    ldw r5, (r9)                    ; (yaw) | pitch
+    move r3, r1
+    move r4, r2
+    hib r0, r5
+    link #4
+    iwt r15, #sincos
+    nop                             ; slot
+    inc r9
+    inc r9
+    ldw r5, (r9)                    ; roll | lift
+    ; ---- yaw (sine R3, cosine R4), then pitch (R1, R2) -----------------------------
+    sms (v_m0), r4
+    sms (v_m2), r3
+    sub r0, r0
+    sms (v_m1), r0
+    move r6, r1
+    fmult r0, r3
+    add r0, r0
+    add r0, r0
+    sms (v_m3), r0
+    fmult r0, r4
+    add r0, r0
+    add r0, r0
+    not r0
+    inc r0
+    sms (v_m5), r0
+    sms (v_m7), r1
+    sms (v_m4), r2
+    move r6, r2
+    fmult r0, r3
+    add r0, r0
+    add r0, r0
+    not r0
+    inc r0
+    sms (v_m6), r0
+    fmult r0, r4
+    add r0, r0
+    add r0, r0
+    sms (v_m8), r0
+    ; ---- roll, when there is any ------------------------------------------------------
+    lob r0, r5
+    beq @level
+    nop                             ; slot
+    link #4
+    iwt r15, #sincos
+    nop                             ; slot
+    iwt r7, #v_m0
+    iwt r8, #v_m3
+    ibt r12, #3
+    iwt r13, #@roll
+@roll:
+    ldw r3, (r7)
+    ldw r4, (r8)
+    move r6, r2                     ; cos a - sin b
+    fmult r11, r3
+    add r11, r11
+    add r11, r11
+    fmult r10, r4
+    add r10, r10
+    add r10, r10
+    move r6, r1
+    fmult r0, r4
+    add r0, r0
+    add r0, r0
+    sub r11, r0
+    stw (r7), r11
+    fmult r0, r3                    ; sin a + cos b
+    add r0, r0
+    add r0, r0
+    add r0, r10
+    stw (r8), r0
+    inc r7
+    inc r7
+    inc r8
+    loop
+    inc r8                          ; slot
+@level:
+    ; ---- the light in the object's own space, the shade it starts from ------------------
+    lms r10, (v_ob)
+    ibt r0, #OB_LIGHT
+    add r10, r0
+    iwt r7, #v_m0
+    lms r1, (v_lx)
+    lms r2, (v_ly)
+    lms r3, (v_lz)
+    ibt r12, #3
+    iwt r13, #@light
+@light:
+    link #4
+    iwt r15, #column0
+    nop                             ; slot
+    stw (r10), r0
+    inc r10
+    inc r10
+    inc r7
+    loop
+    inc r7                          ; slot
+    hib r0, r5
+    lms r3, (v_amb)
+    add r0, r3
+    stw (r10), r0
+    ; ---- the eye in the object's own space, px x 32 ----------------------------------------
+    inc r10
+    inc r10
+    lms r11, (v_ob)
+    ldw r0, (r11)                   ; D
+    iwt r3, #FS_BACK4
+    add r3, r0
+    not r3
+    inc r3
+    inc r11
+    inc r11
+    ldw r1, (r11)                   ; U
+    not r1
+    inc r1
+    inc r11
+    inc r11
+    ldw r0, (r11)                   ; H
+    iwt r2, #FS_H4
+    sub r2, r0
+    iwt r7, #v_m0
+    ibt r12, #3
+    iwt r13, #@eye
+@eye:
+    link #4
+    iwt r15, #column                ; R7's column of the matrix, by R1 R2 R3 x 8
+    nop                             ; slot
+    add r0, r0
+    add r0, r0
+    stw (r10), r0
+    inc r10
+    inc r10
+    inc r7
+    loop
+    inc r7                          ; slot
+    inc r9
+    inc r9
+    ldw r6, (r9)                    ; its size
+    stw (r10), r6
+    inc r10
+    inc r10
+    iwt r7, #v_m0
+    ibt r12, #9
+    iwt r13, #@size
+@size:
+    ldw r0, (r7)
+    fmult r0, r0
+    add r0, r0
+    add r0, r0
+    stw (r10), r0
+    inc r10
+    inc r10
+    inc r7
+    loop
+    inc r7                          ; slot
+    ; ---- room for its corners and its colours -----------------------------------------------
+    inc r9
+    inc r9
+    ldw r1, (r9)                    ; the mesh: radius, corners, where, faces, attributes, polygons
+    inc r9
+    inc r9
+    lms r2, (v_svp)
+    stw (r9), r2
+    inc r9
+    inc r9
+    inc r9
+    inc r9
+    sub r0, r0
+    stw (r9), r0                    ; no unusable corner yet
+    inc r1
+    inc r1
+    ldw r0, (r1)
+    add r0, r0
+    add r0, r0
+    add r2, r0
+    sms (v_svp), r2
+    iwt r15, #t_next
+    nop                             ; slot
+
+; --- column: R0 = R1 R2 R3 x 8 (column) or as they are (column0), by the
+; matrix column at R7. Clobbers R4 R6 R8.
+column:
+    add r0, r1, r1
+    add r0, r0
+    add r6, r0, r0
+    ldw r0, (r7)
+    fmult r4, r0
+    add r0, r2, r2
+    add r0, r0
+    add r6, r0, r0
+    ibt r0, #6
+    add r8, r7, r0
+    ldw r0, (r8)
+    fmult r0, r0
+    add r4, r0
+    add r0, r3, r3
+    add r0, r0
+    add r6, r0, r0
+    ibt r0, #12
+    add r8, r7, r0
+    ldw r0, (r8)
+    fmult r0, r0
+    add r0, r4
+    ret
+column0:
+    move r6, r1
+    ldw r0, (r7)
+    fmult r4, r0
+    move r6, r2
+    ibt r0, #6
+    add r8, r7, r0
+    ldw r0, (r8)
+    fmult r0, r0
+    add r4, r0
+    move r6, r3
+    ibt r0, #12
+    add r8, r7, r0
+    ldw r0, (r8)
+    fmult r0, r0
+    add r0, r4
+    ret
+
+; --- sincos: R0 = 1/256 turns -> R1 = sine, R2 = cosine, 2.14. Clobbers R0.
+sincos:
+    add r0, r0
+    add r0, r0
+sincos4:                            ; R0 = 1/1024 turns
+    add r0, r0
+    iwt r1, #sin1024
+    add r1, r0
+    iwt r0, #512
+    add r2, r1, r0
+    ldw r1, (r1)
+    asr r1                          ; 1.15 -> 2.14
+    ldw r2, (r2)
+    asr r2
+    ret
+.assert * - turn <= 512, "the matrix phase outgrew the 512-byte cache"
+
+; =============================================================================
+; draw, phase 0 - the sun on the water (scene_ref.py, `path`)
+; =============================================================================
+; A column of bars from the waterline under the sun down to us. A row (8 bytes): how far under the horizon, half
+; its width there | its pace | where it is in the noise, how strong the light must be for it | its lines.
+; R10 = the rows, R2 = y, R8 = x, R9 = its half width now, R7 = how far down.
+.align 16
+path:
+    cache
+    sms (v_mark), r15
+    lms r1, (v_in)
+    iwt r0, #FI_PATH
+    add r1, r0
+    iwt r2, #v_strong
+    ibt r12, #5
+    iwt r13, #@in
+@in:
+    ldw r0, (r1)
+    stw (r2), r0
+    inc r1
+    inc r1
+    inc r2
+    loop
+    inc r2                          ; slot
+    lms r0, (v_strong)
+    moves r0, r0
+    beq @none
+    nop                             ; slot
+    lms r0, (v_sx)                  ; the horizon, where the sun stands over it
+    iwt r3, #128
+    sub r0, r3
+    lms r6, (v_lean)
+    fmult r3, r0
+    lms r0, (v_eye)
+    sub r0, r3
+    sms (v_x0), r0
+    iwt r10, #path_rows
+@row:
+    ldw r5, (r10)
+    moves r5, r5
+    bne @some
+    nop                             ; slot
+@none:
+    iwt r15, #path_done
+    nop                             ; slot
+@far:
+    iwt r15, #@next
+    nop                             ; slot
+@some:
+    lob r7, r5
+    hib r5
+    ibt r0, #6
+    add r1, r10, r0
+    ldw r0, (r1)
+    sms (v_lines), r0
+    lms r2, (v_x0)
+    add r2, r7
+    add r0, r2
+    lms r1, (v_bot)
+    dec r0
+    cmp r0, r1
+    bge @none
+    nop                             ; slot
+    ibt r0, #4
+    add r1, r10, r0
+    ldw r1, (r1)
+    hib r0, r1
+    lms r3, (v_strong)
+    cmp r0, r3
+    bge @far
+    nop                             ; slot
+    ; ---- is there water? ---------------------------------------------------------------------------
+    lms r0, (v_eye)                 ; (bands go by the screen's lines, not by the lean)
+    sub r0, r2, r0
+    ibt r3, #32
+    sub r0, r3
+    bmi @wet
+    nop                             ; slot
+    lsr
+    lsr
+    lsr
+    lms r3, (v_wet)
+@band:
+    lsr r3                          ; its bit -> C
+    dec r0
+    bpl @band
+    nop                             ; slot
+    bcc @far
+    nop                             ; slot
+@wet:
+    ; ---- where it is in the noise: its place, and as far on as time and its pace say --------------------
+    lms r6, (v_wave)
+    inc r10
+    inc r10
+    ldw r0, (r10)
+    dec r10
+    dec r10
+    lmult r0, r0                    ; R4 = the product's low 16 bits: 64 places a turn, 10 bits between
+    hib r0, r4
+    lsr
+    lsr
+    lob r1
+    add r0, r1
+    ibt r3, #63
+    and r0, r3
+    iwt r4, #noise
+    add r6, r0, r4
+    ldb r6, (r6)                    ; how far it is off the middle
+    ibt r9, #21
+    add r0, r9
+    and r0, r3
+    add r0, r4
+    ldb r0, (r0)                    ; how wide it is
+    sms (v_x1), r0
+    ibt r3, #60
+    add r0, r3
+    umult r0, r5
+    hib r9, r0
+    inc r9
+    umult r0, r6, r5
+    hib r0
+    lms r3, (v_sx)
+    add r8, r0, r3
+    add r0, r5, r5
+    add r0, r5
+    lsr
+    lsr
+    lsr
+    sub r8, r0
+    lms r6, (v_lean)
+    fmult r0, r7
+    add r8, r0
+    ; ---- the bar, its bright middle, and now and then a glint beside it -------------------------------------
+    lms r0, (v_cols)
+    lob r0
+    move r4, r9
+    link #4
+    iwt r15, #@span
+    nop                             ; slot
+    add r0, r9, r9
+    add r0, r0
+    add r0, r9
+    lsr
+    lsr
+    lsr
+    move r4, r0
+    lms r0, (v_cols)
+    hib r0
+    link #4
+    iwt r15, #@span
+    nop                             ; slot
+    ibt r0, #8
+    cmp r5, r0
+    blt @next
+    nop                             ; slot
+    lms r0, (v_x1)
+    ibt r3, #97
+    cmp r0, r3
+    blt @next
+    nop                             ; slot
+    ibt r0, #4
+    add r9, r0
+    ibt r0, #4
+    add r1, r10, r0
+    ldw r0, (r1)
+    lsr                             ; which side
+    bcs @right
+    nop                             ; slot
+    not r9
+    inc r9
+@right:
+    add r8, r9
+    ibt r4, #2
+    lms r0, (v_cols)
+    hib r0
+    link #4
+    iwt r15, #@span
+    nop                             ; slot
+@next:
+    ibt r0, #8
+    add r10, r0
+    iwt r15, #@row
+    nop                             ; slot
+
+; R0 = a colour, twice; R8 = the middle, R4 = half the width, R2 = the first line, v_lines. Marks its cells.
+; Keeps R2 R5 R7 R8 R9 R10. Clobbers R0 R1 R3 R4 R6 R12 R13.
+@span:
+    color
+    sub r3, r8, r4
+    bpl @l
+    nop                             ; slot
+    sub r3, r3
+@l:
+    add r4, r8                      ; the end
+    iwt r0, #256
+    cmp r4, r0
+    blt @r
+    nop                             ; slot
+    move r4, r0
+@r:
+    sub r12, r4, r3
+    dec r12
+    bmi @out
+    nop                             ; slot
+    lms r6, (v_lines)
+    move r0, r2
+@line:
+    move r1, r3
+    sub r12, r4, r3
+    iwt r13, #@px
+@px:
+    loop
+    plot                            ; slot
+    inc r2
+    dec r6
+    bne @line
+    nop                             ; slot
+    move r2, r0
+    ; ---- its cells: columns as bits, in the row of its first line and of its last
+    iwt r6, #upfrom + 64
+    move r0, r3
+    lsr
+    lsr
+    lsr
+    lsr
+    add r0, r0
+    add r0, r6
+    ldw r3, (r0)
+    dec r4
+    move r0, r4
+    lsr
+    lsr
+    lsr
+    lsr
+    add r0, r0
+    add r0, r6
+    ibt r6, #64
+    add r0, r6
+    ldw r0, (r0)
+    and r3, r0, r3
+    lsr r0, r2
+    lsr
+    lsr
+    lsr
+    add r0, r0
+    iwt r6, #v_mask
+    add r1, r0, r6
+    ldw r0, (r1)
+    or r0, r3
+    stw (r1), r0
+    lms r0, (v_lines)
+    add r0, r2
+    dec r0
+    lsr
+    lsr
+    lsr
+    lsr
+    add r0, r0
+    add r1, r0, r6
+    ldw r0, (r1)
+    or r0, r3
+    stw (r1), r0
+@out:
+    ret
+.assert * - path <= 512, "the sun's path outgrew the 512-byte cache"
+
+; =============================================================================
+; draw, phase 2 - the corners: turned, placed, projected
+; =============================================================================
+; An upright object needs five products a corner, one that rolls or pitches
+; (the plane, its propeller) all nine: a pass for each kind.
+.align 16
+corners:
+    cache
+    sms (v_mark), r15
+    iwt r0, #FS_ORDER
+    sms (v_op), r0
+    lms r0, (v_nobj)
+    sms (v_n), r0
+c_next:
+    lms r0, (v_n)
+    dec r0
+    bpl c_more
+    nop                             ; slot
+    iwt r15, #tilted
+    nop                             ; slot
+c_more:
+    sms (v_n), r0
+    lms r1, (v_op)
+    ldw r9, (r1)                    ; the object
+    inc r1
+    inc r1
+    sms (v_op), r1
+    sms (v_ob), r9
+    ibt r1, #OB_YAW                 ; pitched or rolled: the next pass has it
+    add r1, r9
+    ldw r0, (r1)
+    hib r0
+    inc r1
+    inc r1
+    ldw r2, (r1)
+    lob r2
+    or r2, r0, r2
+    ibt r0, #OB_FLAT
+    add r0, r9
+    ldw r0, (r0)
+    or r0, r2
+    bne c_next
+    nop                             ; slot
+    ldw r0, (r9)
+    sms (v_d), r0
+    ibt r0, #OB_U
+    add r1, r9, r0
+    ldw r0, (r1)
+    sms (v_u), r0
+    inc r1
+    inc r1
+    ldw r0, (r1)
+    sms (v_h), r0
+    ibt r0, #OB_SV
+    add r1, r9, r0
+    ldw r10, (r1)
+    ibt r0, #OB_M
+    add r1, r9, r0
+    ldw r3, (r1)                    ; m0
+    ibt r2, #4
+    add r1, r2
+    ldw r4, (r1)                    ; m2
+    add r1, r2
+    ldw r5, (r1)                    ; m4
+    add r1, r2
+    ldw r7, (r1)                    ; m6
+    add r1, r2
+    ldw r8, (r1)                    ; m8
+    ibt r0, #OB_MESH
+    add r9, r0
+    ldw r9, (r9)
+    inc r9
+    inc r9
+    ldw r12, (r9)
+    inc r9
+    inc r9
+    ldw r9, (r9)
+    iwt r13, #@v
+@v:
+    ldw r6, (r9)                    ; x
+    inc r9
+    inc r9
+    fmult r1, r3
+    fmult r2, r7
+    ldw r6, (r9)                    ; y
+    inc r9
+    inc r9
+    fmult r11, r5
+    ldw r6, (r9)                    ; z
+    inc r9
+    inc r9
+    fmult r0, r4
+    add r1, r0
+    fmult r0, r8
+    add r2, r0
+    lms r0, (v_u)
+    add r1, r0
+    lms r0, (v_h)
+    add r11, r0
+    lms r6, (v_lean)                ; the picture leans (scene_ref.lean)
+    moves r6, r6
+    beq @upright
+    nop                             ; slot
+    sms (v_x0), r2
+    fmult r2, r11
+    fmult r0, r1
+    add r11, r0
+    lms r6, (v_lean2)
+    add r0, r1, r1
+    add r0, r0
+    fmult r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    move r6, r0
+    fmult r0, r1
+    sub r1, r0
+    sub r1, r2
+    lms r2, (v_x0)
+@upright:
+    lms r0, (v_d)
+    add r0, r2
+    ; ---- R1 R11 R0 = U H D -> the canvas --------------------------------------------------
+    iwt r2, #FS_NEAR4
+    add r0, r2
+    bmi @none
+    nop                             ; slot
+    iwt r2, #FS_TABLE
+    cmp r0, r2
+    bge @none
+    nop                             ; slot
+    ibt r2, #1
+    bic r0, r2
+    iwt r2, #rk
+    add r0, r2
+    ldw r6, (r0)
+    add r0, r1, r1
+    fmult r1, r0
+    iwt r0, #128
+    add r1, r0                      ; x
+    iwt r0, #FS_H4
+    sub r0, r11
+    add r0, r0
+    fmult r2, r0
+    lms r0, (v_eye)
+    add r2, r0                      ; y
+    iwt r0, #512
+    add r0, r1
+    iwt r11, #1024
+    cmp r0, r11                     ; (unsigned: C = 0 is below)
+    bcs @none
+    nop                             ; slot
+    iwt r0, #512
+    add r0, r2
+    cmp r0, r11
+    bcs @none
+    nop                             ; slot
+    stw (r10), r1
+    inc r10
+    inc r10
+    stw (r10), r2
+    inc r10
+    loop
+    inc r10                         ; slot
+    iwt r15, #c_next
+    nop                             ; slot
+@none:
+    iwt r0, #$8000
+    stw (r10), r0
+    ibt r0, #4
+    add r10, r0
+    loop
+    nop                             ; slot
+    iwt r15, #c_next
+    nop                             ; slot
+.assert * - corners <= 512, "the corner phase outgrew the 512-byte cache"
+
+.align 16
+tilted:
+    cache
+    sms (v_mark), r15
+    iwt r0, #FS_ORDER
+    sms (v_op), r0
+    lms r0, (v_nobj)
+    sms (v_n), r0
+d_next:
+    lms r0, (v_n)
+    dec r0
+    bpl d_more
+    nop                             ; slot
+    iwt r15, #faces
+    nop                             ; slot
+d_more:
+    sms (v_n), r0
+    lms r1, (v_op)
+    ldw r9, (r1)                    ; the object
+    inc r1
+    inc r1
+    sms (v_op), r1
+    sms (v_ob), r9
+    ibt r1, #OB_YAW
+    add r1, r9
+    ldw r0, (r1)
+    hib r0
+    inc r1
+    inc r1
+    ldw r2, (r1)
+    lob r2
+    or r2, r0, r2
+    ibt r0, #OB_FLAT
+    add r0, r9
+    ldw r0, (r0)
+    or r0, r2
+    beq d_next
+    nop                             ; slot
+    link #4
+    iwt r15, #ob_load
+    nop                             ; slot
+    iwt r13, #@v
+@v:
+    ldw r3, (r9)
+    inc r9
+    inc r9
+    ldw r4, (r9)
+    inc r9
+    inc r9
+    ldw r5, (r9)
+    inc r9
+    inc r9
+    lms r6, (v_m0)
+    fmult r1, r3
+    lms r6, (v_m1)
+    fmult r0, r4
+    add r1, r0
+    lms r6, (v_m2)
+    fmult r0, r5
+    add r1, r0
+    lms r0, (v_u)
+    add r1, r0
+    lms r6, (v_m3)
+    fmult r11, r3
+    lms r6, (v_m4)
+    fmult r0, r4
+    add r11, r0
+    lms r6, (v_m5)
+    fmult r0, r5
+    add r11, r0
+    lms r0, (v_h)
+    add r11, r0
+    lms r6, (v_m6)
+    fmult r2, r3
+    lms r6, (v_m7)
+    fmult r0, r4
+    add r2, r0
+    lms r6, (v_m8)
+    fmult r0, r5
+    add r2, r0
+    lms r0, (v_d)
+    add r0, r2
+    lms r6, (v_flat)
+    moves r6, r6
+    beq @stands
+    nop                             ; slot
+    sub r6, r0                      ; past there its height goes down with the distance
+    iwt r2, #FS_FADE
+    cmp r6, r2
+    bge @stands
+    nop                             ; slot
+    moves r6, r6
+    bpl @part
+    nop                             ; slot
+    ibt r6, #0
+@part:
+    swap r6
+    lsr r6
+    add r11, r11
+    fmult r11, r11
+@stands:
+    move r4, r0
+    lms r6, (v_lean)                ; the picture leans (scene_ref.lean)
+    moves r6, r6
+    beq @upright
+    nop                             ; slot
+    fmult r3, r11
+    fmult r0, r1
+    add r11, r0
+    lms r6, (v_lean2)
+    add r0, r1, r1
+    add r0, r0
+    fmult r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    move r6, r0
+    fmult r0, r1
+    sub r1, r0
+    sub r1, r3
+@upright:
+    move r0, r4
+    iwt r2, #FS_NEAR4
+    add r0, r2
+    bmi @none
+    nop                             ; slot
+    iwt r2, #FS_TABLE               ; (a long thing's corners may lie behind the view's end)
+    cmp r0, r2
+    bge @none
+    nop                             ; slot
+    ibt r2, #1
+    bic r0, r2
+    iwt r2, #rk
+    add r0, r2
+    ldw r6, (r0)
+    add r0, r1, r1
+    fmult r1, r0
+    iwt r0, #128
+    add r1, r0                      ; x
+    iwt r0, #FS_H4
+    sub r0, r11
+    add r0, r0
+    fmult r2, r0
+    lms r0, (v_eye)
+    add r2, r0                      ; y
+    iwt r0, #512
+    add r0, r1
+    iwt r11, #1024
+    cmp r0, r11                     ; (unsigned: C = 0 is below)
+    bcs @none
+    nop                             ; slot
+    iwt r0, #512
+    add r0, r2
+    cmp r0, r11
+    bcs @none
+    nop                             ; slot
+    stw (r10), r1
+    inc r10
+    inc r10
+    stw (r10), r2
+    inc r10
+    loop
+    inc r10                         ; slot
+    iwt r15, #d_next
+    nop                             ; slot
+@none:
+    iwt r0, #$8000
+    stw (r10), r0
+    ibt r0, #4
+    add r10, r0
+    loop
+    nop                             ; slot
+    iwt r15, #d_next
+    nop                             ; slot
+; R9 = an object -> v_d v_u v_h v_flat, the matrix v_m0..8, R10 = where its screen
+; corners go, R12 = how many, R9 = its mesh's corners. Clobbers R0 R1 R2 R13.
+ob_load:
+    ldw r0, (r9)
+    sms (v_d), r0
+    ibt r0, #OB_U
+    add r1, r9, r0
+    ldw r0, (r1)
+    sms (v_u), r0
+    inc r1
+    inc r1
+    ldw r0, (r1)
+    sms (v_h), r0
+    ibt r0, #OB_FLAT
+    add r0, r9
+    ldw r0, (r0)
+    sms (v_flat), r0
+    ibt r0, #OB_SV
+    add r1, r9, r0
+    ldw r10, (r1)
+    ibt r0, #OB_M
+    add r1, r9, r0
+    iwt r2, #v_m0
+    ibt r12, #9
+    iwt r13, #@m
+@m:
+    ldw r0, (r1)
+    stw (r2), r0
+    inc r1
+    inc r1
+    inc r2
+    loop
+    inc r2                          ; slot
+    ibt r0, #OB_MESH
+    add r9, r0
+    ldw r9, (r9)
+    inc r9
+    inc r9
+    ldw r12, (r9)
+    inc r9
+    inc r9
+    ldw r9, (r9)
+    ret
+.assert * - tilted <= 512, "the tilted corner phase outgrew the 512-byte cache"
+
+; =============================================================================
+; draw, phase 3 - the faces: which look at us, and what colour each is
+; =============================================================================
+; A face (8 bytes): ramp x 16, normal x y z (s8 / 63); the plane's distance;
+; where its polygon is. The eye is taken into the object's own space once, so a
+; face that looks away costs three products and is forgotten. What is seen goes
+; into one list for all objects, five words a polygon, 0 ends it: its colour ($100
+; more when it is all between the canvas' sides), where its top corner's number is
+; for the way round to the right and to the left, its object's corners, the line
+; behind its last. Its cells are marked for the packing.
+.align 16
+faces:
+    cache
+    lms r0, (v_mode)
+    dec r0
+    bmi @first
+    nop                             ; slot
+    iwt r15, #s_cut                 ; again, for the cut ones
+    nop                             ; slot
+@first:
+    sms (v_mark), r15
+    iwt r10, #FS_DL
+    iwt r0, #FS_ORDER
+    sms (v_op), r0
+    lms r0, (v_nobj)
+    sms (v_n), r0
+s_next:
+    cache                           ; the window begins here: what is above runs once
+    lms r0, (v_n)
+    dec r0
+    bpl s_more
+    nop                             ; slot
+    sub r0, r0
+    stw (r10), r0
+    iwt r15, #nears
+    nop                             ; slot
+s_more:
+    sms (v_n), r0
+    lms r1, (v_op)
+    ldw r9, (r1)                    ; the object
+    sms (v_ob), r9
+    inc r1
+    inc r1
+    sms (v_op), r1
+    ; ---- its light, its first shade, the eye in its space, its size -> v_ox ... -----------
+    ibt r0, #OB_TONE                ; (its tone with them)
+    add r1, r9, r0
+    iwt r2, #v_tone
+    ibt r12, #10
+    iwt r13, #@l
+@l:
+    ldw r0, (r1)
+    stw (r2), r0
+    inc r1
+    inc r1
+    inc r2
+    loop
+    inc r2                          ; slot
+    ibt r0, #OB_SV
+    add r1, r9, r0
+    ldw r11, (r1)                   ; its corners
+    ibt r0, #OB_MESH
+    add r9, r0
+    ldw r9, (r9)
+    ibt r0, #6
+    add r9, r0
+    ldw r12, (r9)
+    inc r9
+    inc r9
+    ldw r9, (r9)
+    lms r7, (v_ex)
+    iwt r13, #s_face
+s_face:
+    ldw r5, (r9)                    ; the ramp, x
+    inc r9
+    inc r9
+    ldw r8, (r9)                    ; y, z
+    inc r9
+    inc r9
+    ibt r6, #0                      ; bytes to the top of a word: n x 256
+    hib r0, r5
+    swap r1, r0                     ; x
+    lob r0, r8
+    swap r2, r0                     ; y
+    hib r0, r8
+    swap r3, r0                     ; z
+    move r6, r7
+    fmult r4, r1
+    lms r6, (v_ey)
+    fmult r0, r2
+    add r4, r0
+    lms r6, (v_ez)
+    fmult r0, r3
+    add r4, r0
+    ldw r0, (r9)                    ; the plane
+    inc r9
+    inc r9
+    lms r6, (v_esz)
+    fmult r0, r0
+    sub r0, r4
+    blt @far1                       ; (signed: a tall thing far away is more than 32767 off)
+    nop                             ; slot
+    iwt r15, #s_away
+    nop                             ; slot
+@far1:
+    ; ---- seen: its shade ------------------------------------------------------------------------
+    lms r6, (v_ox)
+    fmult r1, r1
+    lms r6, (v_oy)
+    fmult r0, r2
+    add r1, r0
+    lms r6, (v_oz)
+    fmult r0, r3
+    add r0, r1
+    asr
+    asr
+    asr
+    lms r1, (v_shade)
+    add r0, r1
+    bpl @pos
+    nop                             ; slot
+    sub r0, r0
+@pos:
+    ibt r1, #15
+    cmp r0, r1
+    blt @lvl
+    nop                             ; slot
+    move r0, r1
+@lvl:
+    lms r1, (v_tone)                ; each face its own ramp, or all of them one
+    hib r4, r1
+    and r4, r5, r4
+    lob r1, r1
+    add r1, r4
+    add r0, r1
+    iwt r1, #ramps
+    add r0, r1
+    ldb r4, (r0)                    ; its colour
+    stw (r10), r4
+    ldw r4, (r9)                    ; its polygon
+    sms (v_fn), r12
+s_scan:
+    ; ---- its box: R3 / R5 = least and most x, R2 / R8 = y, R6 = where its top corner is ------------
+    ldb r12, (r4)
+    sms (v_nc), r12
+    inc r4
+    iwt r2, #$7FFF
+    move r3, r2
+    iwt r5, #$8000
+    move r8, r5
+    iwt r13, #@scan
+@scan:
+    ldb r0, (r4)
+    add r0, r11
+    ldw r1, (r0)
+    cmp r1, r3
+    bge @x0
+    inc r0                          ; slot
+    move r3, r1
+@x0:
+    cmp r5, r1
+    bge @x1
+    inc r0                          ; slot
+    move r5, r1
+@x1:
+    ldw r1, (r0)
+    cmp r1, r2
+    bge @y0
+    nop                             ; slot
+    move r2, r1
+    move r6, r4
+@y0:
+    cmp r8, r1
+    bge @y1
+    nop                             ; slot
+    move r8, r1
+@y1:
+    loop
+    inc r4                          ; slot
+    iwt r1, #$8000                  ; a corner behind the near plane, or far out:
+    cmp r3, r1                      ;   to be cut, later
+    bne @whole
+    nop                             ; slot
+    iwt r15, #s_near
+    nop                             ; slot
+@whole:
+    ; ---- flat, or all outside? ------------------------------------------------------------------------------
+    cmp r2, r8
+    bge s_out
+    dec r8                          ; slot: its last line
+    lms r1, (v_top)
+    cmp r8, r1
+    blt s_out
+    dec r5                          ; slot
+    bmi s_out
+    nop                             ; slot
+    iwt r1, #255
+    cmp r1, r3
+    blt s_out
+    nop                             ; slot
+    lms r1, (v_bot)
+    dec r1
+    cmp r1, r2
+    blt s_out
+    nop                             ; slot
+    iwt r1, #FS_DL + FS_DL_ROOM - 12
+    cmp r1, r10
+    bge s_seen
+    nop                             ; slot
+s_out:
+    iwt r15, #s_drop
+    nop                             ; slot
+s_seen:
+    ; ---- seen, and on the canvas: where to begin, which corners, the line behind its last ----------------
+    lms r1, (v_bot)
+    dec r1
+    cmp r8, r1
+    blt @low
+    nop                             ; slot
+    move r8, r1
+@low:
+    ; which loop fills it, on the colour: 1 = inside, 2 = the left side cuts it, 3 = the
+    ; right one does, 0 = wider than 255
+    inc r5
+    inc r8
+    lms r1, (v_nc)
+    ldw r0, (r10)
+    lob r0
+    ibt r4, #1
+    dec r3                          ; (counted from a pixel farther left: a slope is rounded down, so an
+    moves r3, r3                    ;   edge can end a little to the left of its end)
+    bmi @side
+    inc r4                          ; slot
+    iwt r12, #256
+    cmp r5, r12
+    blt @side
+    dec r4                          ; slot
+    inc r4
+    inc r4
+@side:
+    sub r12, r5, r3
+    hib r12
+    beq @fits
+    nop                             ; slot
+    ibt r4, #0
+@fits:
+    swap r4
+    or r0, r4
+    stw (r10), r0
+    inc r10
+    inc r10
+    stw (r10), r6                   ; its top corner's number; the same, once more round
+    inc r10
+    inc r10
+    add r1, r6
+    stw (r10), r1
+    inc r10
+    inc r10
+    stw (r10), r11
+    inc r10
+    inc r10
+    stb (r10), r8                   ; the line behind its last; its left end, low byte
+    inc r10
+    stb (r10), r3
+    inc r10
+    inc r3
+    dec r5
+    dec r8
+    ; ---- the cells of its box: columns as bits, for each cell row ----------------------------------------
+    iwt r4, #upfrom + 64            ; a word for each 16 px from -512 on
+    move r0, r3
+    asr
+    asr
+    asr
+    asr
+    add r0, r0
+    add r0, r4
+    ldw r3, (r0)                    ; its first column and all after it
+    move r0, r5
+    asr
+    asr
+    asr
+    asr
+    add r0, r0
+    add r0, r4
+    ibt r4, #64
+    add r0, r4
+    ldw r0, (r0)                    ; its last and all before it
+    and r3, r0, r3
+    lms r0, (v_top)
+    cmp r0, r2
+    bge @top
+    nop                             ; slot
+    move r0, r2
+@top:
+    lsr
+    lsr
+    lsr
+    lsr
+    add r1, r0, r0
+    move r5, r0
+    move r0, r8
+    lsr
+    lsr
+    lsr
+    lsr
+    sub r12, r0, r5
+    inc r12
+    iwt r0, #v_mask
+    add r1, r0
+    iwt r13, #@r
+@r:
+    ldw r0, (r1)
+    or r0, r3
+    stw (r1), r0
+    inc r1
+    loop
+    inc r1                          ; slot
+s_drop:
+    lms r0, (v_mode)
+    dec r0
+    bpl s_cut
+    nop                             ; slot
+    lms r12, (v_fn)
+    iwt r13, #s_face
+s_away:
+    inc r9
+    loop
+    inc r9                          ; slot
+    iwt r15, #s_next
+    nop                             ; slot
+.assert OB_TONE + 4 = OB_LIGHT, "the faces take both in one go"
+.assert * - (s_next & $FFF0) <= 512, "the face phase outgrew the 512-byte cache"
+
+; (a few times a picture: not worth its bytes in the cache)
+s_cut:
+    ; ---- the next cut polygon: its place in the list, its new corners --------------------------
+    lms r0, (v_n)
+    dec r0
+    bpl @one
+    nop                             ; slot
+    iwt r15, #fill
+    nop                             ; slot
+@one:
+    sms (v_n), r0
+    lms r1, (v_np)
+    ldw r10, (r1)
+    inc r1
+    inc r1
+    ldw r4, (r1)
+    inc r1
+    inc r1
+    ldw r11, (r1)
+    inc r1
+    inc r1
+    sms (v_np), r1
+    moves r4, r4                    ; nothing was left of it
+    beq s_cut
+    nop                             ; slot
+    iwt r15, #s_scan
+    nop                             ; slot
+
+; A face with an unusable corner: its place in the list is kept (a colour with bit
+; 15 is skipped by `fill`), itself noted for `nears`.
+s_near:
+    iwt r1, #FS_DL + FS_DL_ROOM - 12
+    cmp r1, r10
+    blt @full
+    nop                             ; slot
+    lms r1, (v_nnear)
+    ibt r0, #FS_NEARS
+    cmp r1, r0
+    bge @full
+    nop                             ; slot
+    inc r1
+    sms (v_nnear), r1
+    lms r1, (v_np)
+    stw (r1), r10
+    inc r1
+    inc r1
+    ldw r0, (r9)
+    stw (r1), r0
+    inc r1
+    inc r1
+    lms r0, (v_ob)
+    stw (r1), r0
+    inc r1
+    inc r1
+    sms (v_np), r1
+    ldw r0, (r10)
+    iwt r1, #$8000
+    or r0, r1
+    stw (r10), r0
+    ibt r0, #10
+    add r10, r0
+@full:
+    iwt r15, #s_drop
+    nop                             ; slot
+
+; =============================================================================
+; draw, phase 3b - the noted faces are cut: by the near plane, and by two planes
+; that keep what is left within the edge arithmetic
+; =============================================================================
+; The corners of an object are turned once more, now into camera space. A cut
+; between two corners is reckoned from the inner one, so two faces that share an
+; edge share the cut, and no crack opens between them.
+.align 16
+nears:
+    cache
+    iwt r0, #FS_NL
+    sms (v_np), r0
+    sub r0, r0
+    sms (v_ob), r0
+    lms r0, (v_nnear)
+    sms (v_n), r0
+n_next:
+    lms r0, (v_n)
+    dec r0
+    bpl n_more
+    nop                             ; slot
+    iwt r15, #n_done
+    nop                             ; slot
+n_more:
+    sms (v_n), r0
+    lms r1, (v_np)
+    inc r1
+    inc r1
+    ldw r7, (r1)                    ; the polygon
+    inc r1
+    inc r1
+    ldw r9, (r1)                    ; the object
+    lms r0, (v_ob)
+    cmp r0, r9
+    beq n_have
+    nop                             ; slot
+    sms (v_ob), r9
+    link #4
+    iwt r15, #ob_load
+    nop                             ; slot
+    iwt r10, #FS_CAM
+    iwt r13, #@v
+@v:
+    ldw r3, (r9)
+    inc r9
+    inc r9
+    ldw r4, (r9)
+    inc r9
+    inc r9
+    ldw r5, (r9)
+    inc r9
+    inc r9
+    lms r6, (v_m0)
+    fmult r1, r3
+    lms r6, (v_m1)
+    fmult r0, r4
+    add r1, r0
+    lms r6, (v_m2)
+    fmult r0, r5
+    add r1, r0
+    lms r0, (v_u)
+    add r1, r0
+    lms r6, (v_m3)
+    fmult r11, r3
+    lms r6, (v_m4)
+    fmult r0, r4
+    add r11, r0
+    lms r6, (v_m5)
+    fmult r0, r5
+    add r11, r0
+    lms r0, (v_h)
+    add r11, r0
+    lms r6, (v_m6)
+    fmult r2, r3
+    lms r6, (v_m7)
+    fmult r0, r4
+    add r2, r0
+    lms r6, (v_m8)
+    fmult r0, r5
+    add r2, r0
+    lms r0, (v_d)
+    add r2, r0                      ; (what lies flat is far from every cut)
+    move r5, r11                    ; (R11 is the way back)
+    link #4
+    iwt r15, #n_lean
+    nop                             ; slot
+    stw (r10), r1
+    inc r10
+    inc r10
+    stw (r10), r5
+    inc r10
+    inc r10
+    stw (r10), r2
+    inc r10
+    loop
+    inc r10                         ; slot
+n_have:
+    ; ---- the polygon's corners, one after the other ------------------------------------------------
+    ldb r12, (r7)
+    inc r7
+    sms (v_cnt), r12
+    iwt r10, #FS_CLIP
+    sms (v_a), r10
+    iwt r0, #FS_CLIP + 60
+    sms (v_b), r0
+    iwt r13, #@p
+@p:
+    ldb r0, (r7)                    ; its number x 4 -> x 6
+    inc r7
+    lsr
+    add r1, r0, r0
+    add r1, r0
+    iwt r0, #FS_CAM
+    add r9, r1, r0
+    link #4
+    iwt r15, #n_copy
+    nop                             ; slot
+    loop
+    nop                             ; slot
+    sub r0, r0
+n_plane:
+    sms (v_pln), r0
+    lms r12, (v_cnt)
+    add r0, r12, r12                ; the first once more behind the last
+    add r1, r0, r12
+    add r1, r1
+    lms r9, (v_a)
+    add r10, r9, r1
+    link #4
+    iwt r15, #n_copy
+    nop                             ; slot
+    lms r10, (v_b)
+    lms r9, (v_a)
+    sub r0, r0
+    sms (v_out), r0
+    link #4
+    iwt r15, #n_dist
+    nop                             ; slot
+    move r5, r0
+    iwt r13, #@edge
+@edge:                              ; R9 -> a, its distance R5; then b behind it
+    moves r5, r5
+    bmi @a_out
+    nop                             ; slot
+    lms r0, (v_out)
+    inc r0
+    sms (v_out), r0
+    link #4
+    iwt r15, #n_copy                ; (R9 is b's now)
+    nop                             ; slot
+    bra @b
+    nop                             ; slot
+@a_out:
+    ibt r0, #6
+    add r9, r0
+@b:
+    link #4
+    iwt r15, #n_dist
+    nop                             ; slot
+    move r7, r0
+    xor r0, r5
+    bpl @same
+    nop                             ; slot
+    ; ---- they lie on two sides: R4 -> the inner, R2 -> the outer, R1 / R3 = how far along ----
+    ibt r0, #6
+    sub r8, r9, r0
+    move r4, r8
+    move r2, r9
+    move r1, r5
+    sub r3, r5, r7
+    moves r5, r5
+    bpl @in
+    nop                             ; slot
+    move r4, r9
+    move r2, r8
+    move r1, r7
+    sub r3, r7, r5
+@in:
+    ibt r6, #0
+    ibt r0, #15
+@div:
+    add r1, r1
+    add r6, r6
+    cmp r1, r3
+    blt @zero
+    nop                             ; slot
+    sub r1, r3
+    inc r6
+@zero:
+    dec r0
+    bne @div
+    nop                             ; slot
+    ibt r8, #3
+@axis:
+    ldw r1, (r4)
+    inc r4
+    inc r4
+    ldw r0, (r2)
+    inc r2
+    inc r2
+    sub r0, r1
+    add r0, r0
+    fmult r0, r0
+    add r0, r1
+    stw (r10), r0
+    inc r10
+    dec r8
+    bne @axis
+    inc r10                         ; slot
+    lms r0, (v_out)
+    inc r0
+    sms (v_out), r0
+@same:
+    move r5, r7
+    loop
+    nop                             ; slot
+    lms r0, (v_out)
+    sms (v_cnt), r0
+    ibt r1, #3
+    cmp r0, r1
+    blt n_none
+    nop                             ; slot
+    lms r0, (v_a)
+    lms r1, (v_b)
+    sms (v_a), r1
+    sms (v_b), r0
+    lms r0, (v_pln)
+    inc r0
+    ibt r1, #3
+    cmp r0, r1
+    beq @far34
+    nop                             ; slot
+    iwt r15, #n_plane
+    nop                             ; slot
+@far34:
+    iwt r15, #n_project
+    nop                             ; slot
+n_none:
+    ibt r4, #0
+n_put:
+    ; ---- the note again: its corner numbers (0: none left), where its corners are -----------------
+    lms r1, (v_np)
+    inc r1
+    inc r1
+    stw (r1), r4
+    inc r1
+    inc r1
+    stw (r1), r5
+    inc r1
+    inc r1
+    sms (v_np), r1
+    iwt r15, #n_next
+    nop                             ; slot
+; three words R9 -> R10, both move on. Clobbers R0.
+n_copy:
+    ldw r0, (r9)
+    stw (r10), r0
+    inc r9
+    inc r9
+    inc r10
+    inc r10
+    ldw r0, (r9)
+    stw (r10), r0
+    inc r9
+    inc r9
+    inc r10
+    inc r10
+    ldw r0, (r9)
+    stw (r10), r0
+    inc r9
+    inc r9
+    inc r10
+    inc r10
+    ret
+; R9 -> a corner: R0 = how far inside plane v_pln it is. Clobbers R1-R3.
+n_dist:
+    ldw r3, (r9)                    ; U
+    ibt r0, #4
+    add r0, r9
+    ldw r2, (r0)                    ; D
+    lms r0, (v_pln)
+    dec r0
+    bmi @near
+    nop                             ; slot
+    iwt r1, #FS_BACK4
+    add r2, r1
+    add r1, r2, r2
+    add r1, r1
+    add r1, r1
+    add r1, r2                      ; x 9 / 4
+    asr r1
+    asr r1
+    moves r0, r0
+    beq @right
+    nop                             ; slot
+    add r0, r1, r3
+    ret
+@right:
+    sub r0, r1, r3
+    ret
+@near:
+    iwt r0, #FS_NEAR4
+    add r0, r2
+    ret
+.assert * - nears <= 512, "the cutting phase outgrew the 512-byte cache"
+
+; (outside the window: some thirty corners a picture)
+n_lean:
+    lms r6, (v_lean)                ; the picture leans (scene_ref.lean)
+    moves r6, r6
+    beq @upright
+    nop                             ; slot
+    fmult r3, r5
+    fmult r0, r1
+    add r5, r0
+    lms r6, (v_lean2)
+    add r0, r1, r1
+    add r0, r0
+    fmult r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    move r6, r0
+    fmult r0, r1
+    sub r1, r0
+    sub r1, r3
+@upright:
+    ret
+
+; What is left, v_cnt corners at v_a, onto the canvas: into the corners' pool.
+n_project:
+    lms r12, (v_cnt)
+    lms r9, (v_a)
+    lms r10, (v_svp)
+    move r5, r10
+    iwt r0, #FS_SV + FS_SV_ROOM - 36
+    cmp r0, r10
+    bge @room
+    nop                             ; slot
+    iwt r15, #n_none
+    nop                             ; slot
+@room:
+    iwt r13, #@c
+@c:
+    ldw r1, (r9)
+    inc r9
+    inc r9
+    ldw r3, (r9)
+    inc r9
+    inc r9
+    ldw r0, (r9)
+    inc r9
+    inc r9
+    iwt r2, #FS_NEAR4
+    add r0, r2
+    ibt r2, #1
+    bic r0, r2
+    iwt r2, #rk
+    add r0, r2
+    ldw r6, (r0)
+    add r0, r1, r1
+    fmult r1, r0
+    iwt r0, #128
+    add r1, r0
+    stw (r10), r1
+    inc r10
+    inc r10
+    iwt r0, #FS_H4
+    sub r0, r3
+    add r0, r0
+    fmult r2, r0
+    lms r0, (v_eye)
+    add r2, r0
+    stw (r10), r2
+    inc r10
+    loop
+    inc r10                         ; slot
+    sms (v_svp), r10
+    lms r0, (v_cnt)
+    add r0, r0
+    iwt r1, #seqs - 6
+    add r0, r1
+    ldw r4, (r0)
+    iwt r15, #n_put
+    nop                             ; slot
+
+n_done:
+    lms r0, (v_nnear)
+    sms (v_n), r0
+    iwt r0, #FS_NL
+    sms (v_np), r0
+    ibt r0, #1
+    sms (v_mode), r0
+    iwt r15, #faces
+    nop                             ; slot
+
+; =============================================================================
+; draw, phase 4 - the polygons: two chains of edges, spans by PLOT
+; =============================================================================
+; A face that looks at us is clockwise on screen: from its top corner the next
+; ones run down the right side, the ones before it down the left. One span a
+; line for the whole polygon: a span's two ends are what costs (PLOT reads the
+; eight pixels back to change some), not its middle.
+; A polygon: how many corners, their numbers x 4, and the same numbers again, so
+; that neither way round ever has to wrap.
+; All through: R2 = y, R3 / R5 = the left edge's x and slope, R7 / R8 = the right
+; one's (8.8 from the canvas' side or, where one side cuts the polygon, from its own
+; left end; 10.6 for one wider than that). R9 = lines, R1 plot x. Four loops, because
+; there are a thousand lines a picture and a clamp costs each of them.
+.align 16
+fill:
+    cache
+    sms (v_mark), r15
+    iwt r0, #FS_DL
+    sms (v_dl), r0
+f_poly:
+    lms r1, (v_dl)
+@next:
+    ldw r0, (r1)
+    inc r1
+    inc r1
+    moves r0, r0
+    bpl f_some
+    nop                             ; slot
+    add r1, #8                      ; (its place was kept, nothing came)
+    bra @next
+    nop                             ; slot
+f_some:
+    bne f_any
+    nop                             ; slot
+    iwt r15, #pack
+    nop                             ; slot
+f_any:
+    color
+    hib r0
+    sms (v_in8), r0
+    ldw r9, (r1)
+    inc r1
+    inc r1
+    sms (v_pr), r9
+    ldw r0, (r1)
+    inc r1
+    inc r1
+    sms (v_pl), r0
+    ldw r11, (r1)
+    inc r1
+    inc r1
+    sms (v_cor), r11
+    ldw r0, (r1)
+    inc r1
+    inc r1
+    lob r4, r0
+    sms (v_last), r4                ; the line behind its last on the canvas
+    sub r0, r4
+    lms r4, (v_in8)
+    dec r4
+    bne @from                       ; loops 2 and 3 count from its left end: x 256, of
+    nop                             ; slot                                its low byte
+    sub r0, r0
+@from:
+    sms (v_min), r0
+    sms (v_dl), r1
+    ldb r0, (r9)
+    add r0, r11
+    ldw r1, (r0)                    ; its top corner
+    sms (v_xl), r1
+    sms (v_xr), r1
+    inc r0
+    inc r0
+    ldw r2, (r0)
+    sms (v_yr), r2                  ; no right edge yet
+    ; ---- the next edge down the left, and down the right --------------------------------------------
+f_left:
+    iwt r1, #v_pl
+    ibt r10, #-1
+    link #4
+    iwt r15, #f_edge
+    nop                             ; slot
+    move r3, r12
+    move r5, r0
+    lms r0, (v_yr)
+    cmp r0, r2
+    bne f_run
+    nop                             ; slot
+f_right:
+    iwt r1, #v_pr
+    ibt r10, #1
+    link #4
+    iwt r15, #f_edge
+    nop                             ; slot
+    move r7, r12
+    move r8, r0
+    ; ---- as far down as both edges go --------------------------------------------------------------------
+f_run:
+    lms r9, (v_yl)
+    lms r0, (v_yr)
+    cmp r9, r0
+    blt @a
+    nop                             ; slot
+    move r9, r0
+@a:
+    sub r9, r2
+    ; ---- lines above what is seen ------------------------------------------------------------------------------
+    lms r0, (v_top)
+    sub r0, r2
+    bmi @in
+    nop                             ; slot
+    move r6, r0
+    cmp r6, r9
+    blt @some
+    nop                             ; slot
+    move r6, r9
+@some:
+    add r2, r6
+    sub r9, r6
+    lmult r0, r5
+    add r3, r4
+    lmult r0, r8
+    add r7, r4
+@in:
+    lms r0, (v_bot)
+    sub r0, r2
+    cmp r0, r9
+    bge @fits
+    nop                             ; slot
+    move r9, r0
+@fits:
+    dec r9
+    bmi f_done
+    nop                             ; slot
+    iwt r11, #256
+    lms r0, (v_in8)
+    dec r0
+    bmi f_wide
+    dec r0                          ; slot
+    bmi f_in
+    nop                             ; slot
+    lms r0, (v_min)
+    hib r10, r0                     ; the left end, its low byte
+    sub r11, r10
+    lms r0, (v_in8)
+    lsr
+    bcs f_cutr
+    nop                             ; slot
+    iwt r15, #f_cutl
+    nop                             ; slot
+f_in:
+    iwt r13, #@px8
+@line8:
+    hib r1, r3                      ; small, and between the sides: no clamps
+    hib r12, r7
+    dec r12
+    sub r12, r1
+    bmi @skip8
+    inc r12                         ; slot
+@px8:
+    loop
+    plot                            ; slot: one pixel a pass
+@skip8:
+    add r3, r5
+    add r7, r8
+    inc r2
+    dec r9
+    bpl @line8
+    nop                             ; slot
+    bra f_done
+    nop                             ; slot
+f_wide:
+    iwt r6, #1024
+    iwt r13, #f_px
+f_line:
+    fmult r1, r3                    ; its integer part
+    moves r1, r1
+    bpl @l0
+    nop                             ; slot
+    sub r1, r1
+@l0:
+    fmult r12, r7
+    cmp r12, r11
+    blt @r0
+    nop                             ; slot
+    move r12, r11
+@r0:
+    sub r12, r1
+    dec r12
+    bmi f_skip
+    inc r12                         ; slot
+f_px:
+    loop
+    plot                            ; slot
+f_skip:
+    add r3, r5
+    add r7, r8
+    inc r2
+    dec r9
+    bpl f_line
+    nop                             ; slot
+f_done:
+    lms r0, (v_last)
+    cmp r2, r0
+    bge @over
+    nop                             ; slot
+    lms r0, (v_yl)
+    cmp r0, r2
+    beq @far37
+    nop                             ; slot
+    iwt r15, #f_right
+    nop                             ; slot
+@far37:
+    iwt r15, #f_left
+    nop                             ; slot
+@over:
+    iwt r15, #f_poly
+    nop                             ; slot
+
+f_cutr:
+    ; ---- the right side cuts it: x from its left end on, 8.8 ----------------------------------
+    iwt r13, #@pxr
+@liner:
+    hib r12, r7
+    cmp r12, r11
+    blt @r
+    nop                             ; slot
+    move r12, r11
+@r:
+    hib r1, r3
+    sub r12, r1
+    add r1, r10
+    dec r12
+    bmi @skipr
+    inc r12                         ; slot
+@pxr:
+    loop
+    plot                            ; slot
+@skipr:
+    add r3, r5
+    add r7, r8
+    inc r2
+    dec r9
+    bpl @liner
+    nop                             ; slot
+    bra f_done
+    nop                             ; slot
+    ; ---- the left side does -------------------------------------------------------------------------
+f_cutl:
+    iwt r13, #@pxl                  ; R11 = how much of it is outside
+@linel:
+    hib r1, r3
+    sub r1, r11
+    bpl @l
+    nop                             ; slot
+    sub r1, r1
+@l:
+    hib r12, r7
+    sub r12, r11
+    sub r12, r1
+    dec r12
+    bmi @skipl
+    inc r12                         ; slot
+@pxl:
+    loop
+    plot                            ; slot
+@skipl:
+    add r3, r5
+    add r7, r8
+    inc r2
+    dec r9
+    bpl @linel
+    nop                             ; slot
+    bra f_done
+    nop                             ; slot
+; R1 = a side's three words (the corner it is at, its end's x, y), R10 = the way round
+; -> R12 = x, R0 = the slope, the words moved on. Clobbers R4 R6 R9 R13.
+f_edge:
+    ldw r9, (r1)
+    add r9, r10
+    stw (r1), r9
+    lms r6, (v_cor)                 ; (R11 is the way back)
+    ldb r0, (r9)
+    add r0, r6
+    ldw r12, (r0)                   ; its end
+    inc r0
+    inc r0
+    ldw r9, (r0)
+    inc r1
+    inc r1
+    ldw r13, (r1)
+    stw (r1), r12
+    inc r1
+    inc r1
+    stw (r1), r9
+    dec r1
+    dec r1
+    dec r1
+    dec r1
+    sub r9, r2                      ; its lines
+    beq f_edge
+    nop                             ; slot
+    bmi f_edge
+    nop                             ; slot
+    ibt r6, #64
+    lmult r0, r13
+    sub r0, r12, r13
+    ibt r12, #32                    ; the pixel's middle
+    add r12, r4
+    add r9, r9
+    iwt r1, #inv
+    add r1, r9
+    ldw r6, (r1)                    ; 32768 / dy
+    lmult r0, r0
+    lms r1, (v_in8)
+    dec r1
+    bmi @wide
+    nop                             ; slot
+    add r4, r4                      ; 8.8: / 128, bits 7-22 of the product. (Two bits fewer, and a tall
+    rol r0                          ;   steep edge ended left of its own end: its last lines came round
+    lob r0                          ;   as 255 and were not drawn)
+    swap r0
+    hib r1, r4
+    or r0, r1
+    add r12, r12                    ; (whole turns of 256 px fall out)
+    add r12, r12
+    lms r1, (v_min)
+    sub r12, r1
+    ret                             ; (it brings its own slot)
+@wide:                              ; 10.6: / 512, bits 9-24
+    hib r1, r0
+    lsr r1                          ; bit 24 -> C
+    lob r0
+    swap r0
+    hib r1, r4
+    or r0, r1
+    ror r0
+    ret
+.assert * - fill <= 512, "the fill path outgrew the 512-byte cache"
+
+; =============================================================================
+; draw, phase 5 - the cells that hold something become sprite tiles
+; =============================================================================
+; A cell is four 8 x 8 quarters. More than FS_SMALL filled: one 16 x 16 sprite,
+; a unit of four tiles. Else an 8 x 8 sprite each, four of them to a unit.
+; Everything copied is cleared behind the copy.
+; All through: R5 = the cell's place as an OAM word, R6 = its first canvas byte,
+; R7 = the row's cells still to look at, R8 = its slivers, R10 = the OAM image.
+.align 16
+pack:
+    sms (v_mark), r15
+    rpix                            ; both pixel cache lines out to RAM
+    iwt r10, #FS_OAM
+    iwt r0, #FS_TILES
+    sms (v_next), r0
+    sub r0, r0
+    sms (v_small), r0
+    sms (v_lost), r0
+    iwt r1, #v_flat_
+    ibt r12, #16
+    iwt r13, #@z
+@z:
+    stw (r1), r0
+    inc r1
+    loop
+    inc r1                          ; slot
+    iwt r1, #v_mask
+    iwt r15, #p_window
+    nop                             ; slot
+.align 16
+p_window:
+    cache
+    iwt r15, #p_row
+    nop                             ; slot
+; 32 bytes of the canvas at R3 -> R4, zeros behind; both move on. Clobbers R0
+; R12 R13; R1 = 0.
+copy:
+    ibt r12, #16
+    iwt r13, #@c
+    ibt r1, #0
+@c:
+    ldw r0, (r3)
+    stw (r4), r0
+    stw (r3), r1
+    inc r3
+    inc r3
+    inc r4
+    loop
+    inc r4                          ; slot
+    ret
+
+; The unit at R4 is taken: the next free one -> v_next, R2 = this one.
+; Eight units a tile row, and a unit is two rows high.
+take:
+    move r2, r4
+    ibt r0, #64
+    add r0, r4
+    iwt r1, #512
+    and r1, r0, r1
+    add r0, r1
+    sms (v_next), r0
+    ret
+
+; An OAM entry for the tile at R2, the cell's place + R1; R9 = 2: a big one of
+; two slivers, 1: small, one. Clobbers R0 R1.
+emit:
+    add r0, r5, r1
+    stw (r10), r0
+    inc r10
+    inc r10
+    iwt r1, #FS_TILES
+    sub r0, r2, r1
+    lsr
+    lsr
+    lsr
+    lsr
+    lsr
+    iwt r1, #FS_CELL_ATTR
+    or r0, r1
+    stw (r10), r0
+    iwt r1, #FS_OAM + 2
+    sub r0, r10, r1
+    lsr
+    lsr
+    iwt r1, #FS_BIG
+    add r1, r0
+    inc r10
+    inc r10
+    ibt r0, #2
+    and r0, r9
+    stb (r1), r0
+    add r8, r9
+    ret
+
+p_cell:
+    lsr r7
+    bcs p_look
+    nop                             ; slot
+    bne p_step
+    nop                             ; slot
+    iwt r15, #p_next
+    nop                             ; slot
+p_step:
+    iwt r0, #1536
+    add r6, r0
+    ibt r0, #16
+    add r5, r0
+    bra p_cell
+    nop                             ; slot
+
+p_look:
+    ; ---- which quarters hold anything: bits 0-3 = TL BL TR BR, + 256 for each ----------
+    move r3, r6
+    ibt r2, #1
+    ibt r9, #0
+@quarter:
+    move r1, r3
+    ibt r12, #4
+    iwt r13, #@words
+@words:
+    ldw r4, (r1)
+    inc r1
+    inc r1
+    ldw r0, (r1)
+    inc r1
+    inc r1
+    or r4, r0, r4
+    ldw r0, (r1)
+    inc r1
+    inc r1
+    or r4, r0, r4
+    ldw r0, (r1)
+    inc r1
+    or r0, r4
+    bne @found
+    inc r1                          ; slot
+    loop
+    nop                             ; slot
+    bra @empty
+    nop                             ; slot
+@found:
+    iwt r0, #256
+    add r0, r2
+    add r9, r0
+@empty:
+    ibt r0, #32
+    add r3, r0
+    add r2, r2
+    ibt r0, #4
+    cmp r2, r0
+    bne @same
+    nop                             ; slot
+    iwt r0, #704                    ; BL -> TR
+    add r3, r0
+@same:
+    ibt r0, #16
+    cmp r2, r0
+    blt @quarter
+    nop                             ; slot
+    hib r0, r9
+    beq p_step
+    nop                             ; slot
+    ibt r1, #FS_SMALL
+    cmp r1, r0
+    blt @whole
+    nop                             ; slot
+    iwt r15, #p_small
+    nop                             ; slot
+@whole:
+    ; ---- a whole cell -------------------------------------------------------------------
+    iwt r0, #FS_OAM + 4 * FS_ENTRIES
+    cmp r0, r10
+    bne @far30
+    nop                             ; slot
+    iwt r15, #p_wipe
+    nop                             ; slot
+@far30:
+    ; ---- all of it one colour? Then one unit does for every such cell: dark walls cost no tiles ----
+    move r3, r6
+    ldw r1, (r3)
+    ibt r0, #16
+    add r0, r3
+    ldw r9, (r0)
+    ibt r2, #4
+@flat:
+    move r4, r1
+@planes:
+    ibt r12, #8
+    iwt r13, #@w
+@w:
+    ldw r0, (r3)
+    sub r0, r4
+    bne p_mixed
+    inc r3                          ; slot
+    loop
+    inc r3                          ; slot
+    move r4, r9
+    moves r2, r2
+    bmi @tiled
+    nop                             ; slot
+    iwt r0, #$8000                  ; (bit 15 of R2: this tile's second half)
+    or r2, r0, r2
+    bra @planes
+    nop                             ; slot
+@tiled:
+    lob r2, r2
+    dec r2
+    beq @one
+    nop                             ; slot
+    ibt r0, #2
+    cmp r2, r0
+    bne @flat
+    nop                             ; slot
+    iwt r0, #704
+    add r3, r0
+    bra @flat
+    nop                             ; slot
+@one:
+    iwt r15, #p_one
+    nop                             ; slot
+p_mixed:
+    ibt r9, #0
+p_new:
+    lms r4, (v_next)
+    iwt r0, #FS_SCRAP               ; (right behind the last unit)
+    cmp r0, r4
+    bne @far31
+    nop                             ; slot
+    iwt r15, #p_wipe
+    nop                             ; slot
+@far31:
+    link #4
+    iwt r15, #take
+    nop                             ; slot
+    moves r9, r9
+    beq p_fill
+    nop                             ; slot
+    stw (r9), r4
+p_fill:
+    move r3, r6
+    link #4
+    iwt r15, #copy                  ; top left (a unit of one colour is written once more: the canvas has to be cleared)
+    nop                             ; slot
+    iwt r9, #480
+    add r4, r9
+    link #4
+    iwt r15, #copy                  ; bottom left: the next 32 bytes
+    nop                             ; slot
+    iwt r0, #704
+    add r3, r0
+    iwt r0, #-512
+    add r4, r0
+    link #4
+    iwt r15, #copy                  ; top right
+    nop                             ; slot
+    add r4, r9
+    link #4
+    iwt r15, #copy
+    nop                             ; slot
+    ibt r9, #2
+    iwt r11, #p_step
+    iwt r15, #emit                  ; (R1 = 0)
+    nop                             ; slot
+    ; ---- a ragged one: its filled quarters one by one -----------------------------------
+p_small:
+    sms (v_full), r9
+    move r3, r6
+    sub r0, r0
+@go:
+    sms (v_off), r0
+    lms r0, (v_full)
+    lsr
+    sms (v_full), r0
+    bcs @have
+    nop                             ; slot
+    ibt r0, #32
+    add r3, r0
+@next:
+    lms r0, (v_off)                 ; $0000 $0800 $0008 $0808: y, x
+    iwt r1, #$0800
+    add r0, r1
+    add r1, r1
+    sub r1, r0, r1
+    bmi @go
+    nop                             ; slot
+    beq @far32
+    nop                             ; slot
+    iwt r15, #p_step
+    nop                             ; slot
+@far32:
+    iwt r0, #704
+    add r3, r0
+    ibt r0, #8
+    bra @go
+    nop                             ; slot
+@have:
+    iwt r0, #FS_OAM + 4 * FS_ENTRIES
+    cmp r0, r10
+    beq @wipe
+    nop                             ; slot
+    lms r4, (v_small)
+    moves r4, r4
+    bne @open
+    nop                             ; slot
+    lms r4, (v_next)
+    iwt r0, #FS_SCRAP
+    cmp r0, r4
+    beq @wipe
+    nop                             ; slot
+    link #4
+    iwt r15, #take
+    nop                             ; slot
+@open:
+    ; ---- the next tile of the same unit: + 32, + 480, + 32, none ----------------------------
+    move r2, r4
+    ibt r1, #32
+    and r0, r4, r1
+    bne @odd
+    nop                             ; slot
+    add r0, r4, r1
+    bra @set
+    nop                             ; slot
+@odd:
+    iwt r1, #512
+    and r1, r4, r1
+    bne @last
+    sub r0, r0                      ; slot
+    iwt r0, #480
+    add r0, r4
+@last:
+@set:
+    sms (v_small), r0
+    link #4
+    iwt r15, #copy
+    nop                             ; slot
+    lms r1, (v_off)
+    ibt r9, #1
+    iwt r11, #@next
+    iwt r15, #emit
+    nop                             ; slot
+@wipe:
+    lms r0, (v_lost)
+    inc r0
+    sms (v_lost), r0
+    iwt r4, #FS_SCRAP
+    iwt r11, #@next
+    iwt r15, #copy
+    nop                             ; slot
+.assert * - p_window <= 512, "the packing phase outgrew the 512-byte cache"
+
+; ---- the next row of cells (twelve times a picture: not in the cache)
+p_next:
+    ; ---- a row is done: its slivers; the next one -------------------------------------
+    lms r1, (v_row)
+    iwt r0, #v_band - v_mask
+    add r0, r1
+    stw (r0), r8
+    inc r1
+    inc r1
+    iwt r0, #v_mask + 2 * FS_CH
+    cmp r1, r0
+    bne p_row
+    nop                             ; slot
+    iwt r15, #glow
+    nop                             ; slot
+p_row:
+    sms (v_row), r1                 ; R1 = where its mask is
+    ldw r7, (r1)
+    ibt r8, #0
+    iwt r0, #v_mask
+    sub r0, r1, r0                  ; the row x 2
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    iwt r2, #FS_CANVAS
+    add r6, r0, r2                  ; 64 bytes a row
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    iwt r2, #(FS_TOP_BAR - 1) << 8
+    add r5, r0, r2                  ; 16 lines a row
+    iwt r15, #p_cell
+    nop                             ; slot
+
+; ---- a cell whose rows are all alike: which colour - a bit of each plane - and are its rows whole?
+p_one:
+    ibt r4, #1
+    hib r0, r9
+    and r0, r4
+    add r0, r0
+    and r2, r9, r4
+    or r0, r2
+    add r0, r0
+    hib r2, r1
+    and r2, r4
+    or r0, r2
+    add r0, r0
+    and r2, r1, r4
+    or r0, r2
+    add r2, r0, r0
+    iwt r0, #planes
+    add r0, r2
+    add r0, r2
+    ldw r4, (r0)
+    inc r0
+    inc r0
+    ldw r0, (r0)
+    cmp r0, r9
+    bne @no
+    nop                             ; slot
+    cmp r4, r1
+    bne @no
+    nop                             ; slot
+    iwt r0, #v_flat_
+    add r9, r0, r2                  ; where its unit is, or will be, noted
+    ldw r4, (r9)
+    move r2, r4
+    moves r4, r4
+    bne @have
+    nop                             ; slot
+    iwt r15, #p_new
+    nop                             ; slot
+@have:
+    iwt r15, #p_fill
+    nop                             ; slot
+@no:
+    iwt r15, #p_mixed
+    nop                             ; slot
+
+; ---- no room for a whole cell: it is only cleared
+p_wipe:
+    lms r0, (v_lost)
+    inc r0
+    sms (v_lost), r0
+    move r3, r6
+    ibt r2, #2
+@half:
+    ibt r12, #32
+    iwt r13, #@z
+    ibt r0, #0
+@z:
+    stw (r3), r0
+    inc r3
+    loop
+    inc r3                          ; slot
+    iwt r0, #704
+    add r3, r0
+    dec r2
+    bne @half
+    nop                             ; slot
+    iwt r15, #p_step
+    nop                             ; slot
+.assert (FS_TILES / 1024) * 1024 = FS_TILES, "take counts on tiles at a whole KB"
+
+; =============================================================================
+; draw, phase 6 - the sprites behind the cells, the rest of the list, its high
+; bits, the picture's numbers
+; =============================================================================
+.align 16
+; Which cells are light: FI_GLOW, not 0, then a word a cell row, bit c = column c. Their entries
+; take OBJ palette 4, which is added to what is behind it. R10 = the list's end so far, kept.
+glow:
+    lms r1, (v_in)
+    iwt r0, #FI_GLOW
+    add r1, r0
+    ldw r0, (r1)
+    moves r0, r0
+    bne @lit
+    nop                             ; slot
+    iwt r15, #tail
+    nop                             ; slot
+@lit:
+    cache
+    inc r1
+    inc r1
+    iwt r9, #FS_OAM
+    iwt r7, #$0800
+@entry:
+    cmp r9, r10
+    beq @done
+    nop                             ; slot
+    ldw r3, (r9)                    ; y | x
+    inc r9
+    inc r9
+    hib r0, r3
+    ibt r4, #FS_TOP_BAR - 1
+    sub r0, r4
+    lsr
+    lsr
+    lsr
+    ibt r4, #$1E
+    and r4, r0, r4                  ; its row x 2
+    add r4, r1
+    lob r0, r3
+    lsr
+    lsr
+    lsr
+    lsr
+    move r12, r0
+    inc r12
+    ldw r0, (r4)
+    iwt r13, #@bit
+@bit:
+    loop
+    lsr                             ; slot: C = its column at the end
+    bcc @plain
+    nop                             ; slot
+    ldw r0, (r9)
+    or r0, r7
+    stw (r9), r0
+@plain:
+    inc r9
+    bra @entry
+    inc r9                          ; slot
+@done:
+    iwt r15, #tail
+    nop                             ; slot
+
+.align 16
+tail:
+    cache
+    sms (v_mark), r15
+    iwt r1, #FS_OAM                 ; how many entries, how many units
+    sub r0, r10, r1
+    lsr
+    lsr
+    sms (v_ents), r0
+    lms r0, (v_next)
+    iwt r1, #FS_TILES
+    sub r0, r1
+    move r2, r0
+    hib r0
+    ibt r1, #$FC - 256
+    and r0, r1
+    add r0, r0                      ; eight for each whole KB
+    iwt r1, #448
+    and r1, r2, r1
+    add r1, r1
+    add r1, r1
+    hib r1                          ; and one for each 64 bytes
+    add r0, r1
+    sms (v_unit), r0
+    iwt r9, #FS_SPR
+    lms r5, (v_nspr)
+    moves r5, r5
+    bne @spr
+    nop                             ; slot
+    iwt r15, #t_rest
+    nop                             ; slot
+@spr:
+    lms r0, (v_ents)
+    iwt r1, #FS_ENTRIES
+    cmp r0, r1
+    bne @room
+    nop                             ; slot
+    iwt r15, #t_rest
+    nop                             ; slot
+@room:
+    ldw r7, (r9)                    ; x
+    inc r9
+    inc r9
+    ldw r8, (r9)                    ; y
+    inc r9
+    inc r9
+    ldw r2, (r9)                    ; the word; $4000: a small one, 8 x 8 in the middle of the 16
+    inc r9
+    inc r9
+    ibt r12, #2                     ; slivers
+    ibt r13, #15
+    iwt r3, #$4000
+    and r0, r2, r3
+    beq @big
+    nop                             ; slot
+    sub r2, r3
+    ibt r12, #1
+    ibt r13, #7
+    add r7, #4
+    add r8, #4
+@big:
+    ; ---- the one or two cell rows it touches: room for its slivers? -------------------------
+    move r3, r8
+    asr r3
+    asr r3
+    asr r3
+    asr r3
+    add r0, r13, r8
+    asr
+    asr
+    asr
+    asr
+    move r4, r0
+    move r0, r3
+    link #4
+    iwt r15, #t_room
+    nop                             ; slot
+    bcs @no
+    nop                             ; slot
+    cmp r3, r4
+    beq @one
+    nop                             ; slot
+    move r0, r4
+    link #4
+    iwt r15, #t_room
+    nop                             ; slot
+    bcs @no
+    nop                             ; slot
+    move r0, r4
+    link #4
+    iwt r15, #t_take
+    nop                             ; slot
+@one:
+    move r0, r3
+    link #4
+    iwt r15, #t_take
+    nop                             ; slot
+    ibt r0, #FS_TOP_BAR - 1
+    add r0, r8
+    lob r0
+    swap r1, r0
+    lob r0, r7
+    or r0, r1
+    stw (r10), r0
+    inc r10
+    inc r10
+    stw (r10), r2
+    inc r10
+    inc r10
+    lms r0, (v_ents)
+    iwt r1, #FS_BIG
+    add r1, r0
+    inc r0
+    sms (v_ents), r0
+    hib r0, r7
+    ibt r3, #1
+    and r0, r3
+    dec r12
+    add r0, r12
+    add r0, r12
+    stb (r1), r0
+@no:
+    dec r5
+    beq t_rest
+    nop                             ; slot
+    iwt r15, #@spr
+    nop                             ; slot
+t_rest:
+    ; ---- what is left of the list: below the picture -------------------------------------------
+    lms r3, (v_ents)
+    iwt r0, #FS_ENTRIES
+    sub r12, r0, r3
+    beq @bits
+    nop                             ; slot
+    iwt r1, #FS_BIG
+    add r1, r3
+    iwt r2, #FS_HIDE << 8
+    sub r0, r0
+    iwt r13, #@hide
+@hide:
+    stw (r10), r2
+    inc r10
+    inc r10
+    stw (r10), r0
+    inc r10
+    inc r10
+    stb (r1), r0
+    loop
+    inc r1                          ; slot
+@bits:
+    iwt r1, #FS_BIG
+    ibt r12, #FS_ENTRIES / 4
+    iwt r13, #@four
+@four:
+    ldb r2, (r1)
+    inc r1
+    ldb r0, (r1)
+    inc r1
+    add r0, r0
+    add r0, r0
+    or r2, r0, r2
+    ldb r0, (r1)
+    inc r1
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    or r2, r0, r2
+    ldb r0, (r1)
+    inc r1
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    add r0, r0
+    or r2, r0, r2
+    stb (r10), r2
+    loop
+    inc r10                         ; slot
+    iwt r1, #FS_HDR
+    lms r0, (v_unit)
+    stw (r1), r0
+    inc r1
+    inc r1
+    lms r0, (v_ents)
+    stw (r1), r0
+    inc r1
+    inc r1
+    lms r0, (v_nspr)
+    stw (r1), r0
+    inc r1
+    inc r1
+    lms r0, (v_lost)
+    stw (r1), r0
+    inc r1
+    inc r1
+    lms r0, (v_nobj)
+    stw (r1), r0
+    sms (v_mark), r15
+    iwt r15, #video
+    nop                             ; slot
+
+; R0 = a cell row -> C = 1: two more slivers do not fit there. Clobbers R0 R1 R6.
+t_room:
+    ibt r1, #FS_CH
+    cmp r0, r1
+    bcs @out                        ; (unsigned: above the canvas too)
+    nop                             ; slot
+    add r0, r0
+    iwt r1, #v_band
+    add r0, r1
+    ldw r0, (r0)
+    ibt r1, #FS_SLIVERS - 1
+    cmp r0, r1                      ; C = 1: 33 or more
+    ret
+@out:
+    sub r0, r0
+    ibt r1, #1
+    cmp r0, r1                      ; C = 0
+    ret
+t_take:
+    ibt r1, #FS_CH
+    cmp r0, r1
+    bcs @out
+    nop                             ; slot
+    add r0, r0
+    iwt r1, #v_band
+    add r1, r0
+    ldw r0, (r1)
+    add r0, r12
+    stw (r1), r0
+@out:
+    ret
+.assert * - tail <= 512, "the last phase outgrew the 512-byte cache"
+
+; =============================================================================
+; video - a recorded picture: bytes -> map words and new tiles (tools/alpenglow/valley.py
+; writes them and has this routine in Python, `decode`)
+; =============================================================================
+; FI_VID: 0 = none, else 1 + the first new tile's number. `unpack` first (lz.py): FS_TAPE -> the canvas. The bytes stand in the canvas'
+; left columns behind 128 bytes of colours, the map goes beside them, the tiles to the right
+; ones and on behind the plane's: the plane alone is drawn then, in the middle.
+; R9 = the bytes, R10 = the map, R8 = the tiles, R7 = the next one's number.
+FS_VMAP   = FS_CANVAS + 8 * 768
+FS_VTILES = FS_CANVAS + 22 * 768
+FS_VON    = FS_TILES + 1024
+FS_VBUF   = 6016                    ; (lz.py) a picture's bytes at most. Odd pictures' stand behind the tiles, so
+FS_VODD   = FS_VON + 54 * 32        ;   that each finds the one before it still there and copies from it
+.assert FS_VODD + FS_VBUF <= FS_SCRAP, "the odd pictures' bytes do not fit behind the tiles"
+.assert FS_TILES = FS_CANVAS + 32 * 768, "the tiles go on behind the canvas"
+.align 16
+video:
+    cache
+    lms r1, (v_in)
+    iwt r0, #FI_VID
+    add r1, r0
+    ldw r0, (r1)
+    moves r0, r0
+    bmi @none                       ; ($8000: no more of them - and minus one it would be positive)
+    nop                             ; slot
+    dec r0
+    bpl @go                         ; (0: no such picture)
+    nop                             ; slot
+@none:
+    stop
+    nop
+@go:
+    sms (v_x1), r0
+    iwt r15, #unpack
+    nop                             ; slot
+v_go:
+    cache
+    lms r7, (v_x1)
+    iwt r0, #128
+    add r9, r8, r0
+    iwt r10, #FS_VMAP
+    iwt r8, #FS_VTILES
+v_cell:
+    iwt r0, #FS_VMAP + 1024
+    cmp r10, r0
+    bne @more
+    nop                             ; slot
+    stop
+    nop
+@more:
+    ldb r1, (r9)
+    inc r9
+    ibt r0, #$30
+    and r2, r0, r1
+    swap r2
+    lsr r2
+    lsr r2
+    iwt r0, #FS_VATTR
+    add r2, r0                      ; the palette, as a map word has it
+    ibt r0, #64
+    cmp r1, r0
+    bge @tile
+    nop                             ; slot
+    ; ---- the last word again, R1 times
+    dec r10
+    dec r10
+    ldw r0, (r10)
+    inc r10
+    inc r10
+    move r12, r1
+    iwt r13, #@run
+@run:
+    stw (r10), r0
+    inc r10
+    loop
+    inc r10                         ; slot
+    bra v_cell
+    nop                             ; slot
+@tile:
+    add r0, r0                      ; $80
+    cmp r1, r0
+    blt v_two
+    nop                             ; slot
+    ibt r0, #$40
+    and r0, r0, r1
+    bne v_new
+    nop                             ; slot
+    ; ---- one colour: a tile that is always there
+    ibt r0, #15
+    and r0, r0, r1
+    bne @some
+    nop                             ; slot
+    sub r2, r2
+@some:
+    iwt r3, #FS_VSOLID
+    add r0, r3
+    or r0, r2
+v_word:
+    stw (r10), r0
+    inc r10
+    inc r10
+    bra v_cell
+    nop                             ; slot
+v_new:
+    ibt r0, #15
+    and r0, r0, r1
+    beq v_three
+    dec r0                          ; slot
+    beq v_raw
+    nop                             ; slot
+    ; ---- a word as it is
+    ldb r0, (r9)
+    inc r9
+    ldb r3, (r9)
+    inc r9
+    swap r3
+    or r0, r3
+    bra v_word
+    nop                             ; slot
+
+; the new tile's word: R2 -> the map; its number moves on
+v_place:
+    add r0, r7, r2
+    stw (r10), r0
+    inc r10
+    inc r10
+    inc r7
+    ret
+v_two:
+    link #4
+    iwt r15, #v_place
+    nop                             ; slot
+    ibt r0, #15
+    and r2, r0, r1
+    ldb r0, (r9)
+    inc r9
+    link #4
+    iwt r15, #v_both
+    nop                             ; slot
+v_done:
+    ; ---- where the next tile goes: 240 beside the canvas' middle, the rest behind
+    ibt r0, #32
+    add r8, r0
+    iwt r0, #FS_TILES
+    cmp r8, r0
+    beq @on
+    nop                             ; slot
+    iwt r15, #v_cell
+    nop                             ; slot
+@on:
+    iwt r8, #FS_VON
+    iwt r15, #v_cell
+    nop                             ; slot
+v_three:
+    link #4
+    iwt r15, #v_place
+    nop                             ; slot
+    ldb r1, (r9)                    ; a << 4 | b
+    inc r9
+    ldb r0, (r9)                    ; c
+    inc r9
+    sms (v_x0), r0
+    lsr r2, r1
+    lsr r2
+    lsr r2
+    lsr r2
+    ibt r0, #15
+    and r0, r0, r1
+    link #4
+    iwt r15, #v_both
+    nop                             ; slot
+    lms r0, (v_x0)
+    iwt r11, #v_done
+    iwt r15, #v_over
+    nop                             ; slot
+v_raw:
+    link #4
+    iwt r15, #v_place
+    nop                             ; slot
+    move r3, r8
+    ibt r12, #32
+    iwt r13, #@b
+@b:
+    ldb r0, (r9)
+    inc r9
+    stb (r3), r0
+    loop
+    inc r3                          ; slot
+    iwt r15, #v_done
+    nop                             ; slot
+; the tile at R8: colour R0 where the eight bytes at R9 have a bit, else colour R2. -> R5 / R6 = halves
+; of R2's. Nothing is read back: a picture has some 250 of these. Clobbers R0-R4 R12 R13
+v_both:
+    sms (v_x1), r11
+    iwt r3, #planes
+    add r0, r0
+    add r0, r0
+    add r3, r0
+    ldw r1, (r3)
+    inc r3
+    inc r3
+    ldw r4, (r3)
+    iwt r3, #planes
+    add r0, r2, r2
+    add r0, r0
+    add r3, r0
+    ldw r5, (r3)
+    inc r3
+    inc r3
+    ldw r6, (r3)
+    xor r1, r5
+    xor r2, r4, r6
+    move r3, r8
+    ibt r0, #16
+    add r4, r8, r0
+    ibt r12, #8
+    iwt r13, #@l
+@l:
+    ldb r11, (r9)
+    inc r9
+    swap r0, r11
+    or r11, r0, r11                 ; the row's bits in both bytes
+    and r0, r11, r1
+    xor r0, r5
+    stw (r3), r0
+    inc r3
+    inc r3
+    and r0, r11, r2
+    xor r0, r6
+    stw (r4), r0
+    inc r4
+    loop
+    inc r4                          ; slot
+    lms r11, (v_x1)
+    ret
+; and colour R0 where the next eight have one: R5 / R6 as v_both left them. Clobbers R0-R6 R12 R13
+v_over:
+    iwt r3, #planes
+    add r0, r0
+    add r0, r0
+    add r3, r0
+    ldw r1, (r3)
+    inc r3
+    inc r3
+    ldw r2, (r3)
+    xor r1, r5
+    xor r2, r6
+    move r3, r8
+    ibt r0, #16
+    add r5, r8, r0
+    ibt r12, #8
+    iwt r13, #@l
+@l:
+    ldb r4, (r9)
+    inc r9
+    swap r0, r4
+    or r4, r0, r4
+    and r6, r4, r1
+    ldw r0, (r3)
+    xor r0, r6
+    stw (r3), r0
+    inc r3
+    inc r3
+    and r6, r4, r2
+    ldw r0, (r5)
+    xor r0, r6
+    stw (r5), r0
+    inc r5
+    loop
+    inc r5                          ; slot
+    ret
+.assert * - video <= 512, "the recorded pictures' routine outgrew the 512-byte cache"
+
+; A picture's bytes as lz.py packs them: how many there will be; then a byte, literals << 4 | match - 4, the
+; literals, the match's distance. R1 = from, R2 = to, R9 = where that ends.
+.align 16
+unpack:
+    cache
+    sms (v_mark), r15
+    iwt r1, #FS_TAPE
+    ldw r9, (r1)
+    inc r1
+    inc r1
+    iwt r8, #FS_CANVAS              ; where this one goes; what leads from before it into the other's end
+    iwt r10, #FS_VODD - FS_CANVAS + FS_VBUF
+    lms r0, (v_x1)
+    moves r0, r0
+    beq @even
+    nop                             ; slot
+    iwt r8, #FS_VODD
+    iwt r10, #FS_CANVAS - FS_VODD + FS_VBUF
+@even:
+    move r2, r8
+    add r9, r2
+@run:
+    ldb r3, (r1)
+    inc r1
+    lsr r12, r3
+    lsr r12
+    lsr r12
+    lsr r12
+    link #4
+    iwt r15, #u_more
+    nop                             ; slot
+    moves r12, r12
+    beq @none
+    nop                             ; slot
+    iwt r13, #@lit
+@lit:
+    ldb r0, (r1)
+    inc r1
+    stb (r2), r0
+    loop
+    inc r2                          ; slot
+@none:
+    cmp r2, r9
+    bcs @done                       ; (unsigned)
+    nop                             ; slot
+    ldb r4, (r1)
+    inc r1
+    ldb r0, (r1)
+    inc r1
+    swap r0
+    or r0, r4
+    sub r5, r2, r0
+    cmp r5, r8
+    bcs @here                       ; (unsigned)
+    nop                             ; slot
+    add r5, r10                     ; the picture before
+@here:
+    ibt r0, #15
+    and r12, r0, r3
+    link #4
+    iwt r15, #u_more
+    nop                             ; slot
+    add r12, #4
+    iwt r13, #@old
+@old:
+    ldb r0, (r5)
+    inc r5
+    stb (r2), r0
+    loop
+    inc r2                          ; slot
+    bra @run
+    nop                             ; slot
+@done:
+    iwt r15, #v_go
+    nop                             ; slot
+; R12 = 15: the bytes at R1 have more of it, up to the first that is not 255. Clobbers R0 R6.
+u_more:
+    ibt r0, #15
+    cmp r12, r0
+    bne @out
+    nop                             ; slot
+    iwt r6, #255
+@e:
+    ldb r0, (r1)
+    inc r1
+    add r12, r0
+    cmp r0, r6
+    beq @e
+    nop                             ; slot
+@out:
+    ret
+.assert * - unpack <= 512, "the unpacking outgrew the 512-byte cache"
+
+; the canvas' columns that held a recorded picture are canvas again, all zeros
+wipe:
+    cache
+    sub r0, r0
+    iwt r1, #FS_CANVAS
+    iwt r12, #10 * 384
+    iwt r13, #@a
+@a:
+    stw (r1), r0
+    inc r1
+    loop
+    inc r1                          ; slot
+    iwt r1, #FS_VTILES
+    iwt r12, #10 * 384
+    iwt r13, #@b
+@b:
+    stw (r1), r0
+    inc r1
+    loop
+    inc r1                          ; slot
+    iwt r15, #draw_on
+    nop                             ; slot
+.include "scene_data.gsu"           ; generated: sines, scales, meshes, statics, lists
