@@ -276,7 +276,7 @@ class Ground:
         self.blend(here & (n1 > .62), "snow0")
         n2, uc = self.mid(self.noise(9, 7)), np.abs(self.mid(self.u))
         d = np.arange(self.W)[None] * 8. - x0
-        bowl = np.clip((uc - 190) / 160, 0, 1)                                  # the woods stand round it
+        bowl = np.clip((uc - 285) / 130, 0, 1)                                  # the woods stand round it
         self.woods(np.where((d > 60) & (self.mid(self.s) > self.b[5] + DOOR + 60), n2 * .75 - .35 + bowl * .8, 0), 9)
         self.strip(home - 24, home + 312, y0, 16)
         self.rect(x0 + 24, y0 - 4, home - 32 - x0 - 24, 8, "lane")              # the lane, right under us
@@ -299,10 +299,10 @@ class Ground:
                 self.rect(x + 4 + 7 * q, y + 19, 4, 4, ("win3", "win", "win2", "win", "win")[(k + 2 * q) % 5])
         solid = [(px_, py_) for px_, py_, *_ in self.houses]
         T0, T1 = x0 + 440, x0 + 1160                                            # the town's ends
-        for i, off in enumerate((-216, -168, -112, -64, 40, 88, 144, 192)):      # rows of houses
-            for q in range(0, (T1 if off > -100 else home + 330) - T0, 40):
+        for i, off in enumerate((-264, -216, -168, 144, 192, 240)):      # rows of houses: they leave the picture about as far away as the plane is, so that nobody sees how flat they are
+            for q in range(0, (T1 if off > 0 else home + 330) - T0, 40):
                 x, y = T0 + q, y0 + off
-                far = math.hypot(min(q - 360, 0 if off < -100 else 999) / 385, (off + 12) / (215 if off < 0 else 190))      # (on the left it goes on beside the strip)
+                far = math.hypot(min(q - 360, 0 if off < 0 else 999) / 385, (off + 12) / (285 if off < 0 else 262))      # (on the left it goes on beside the strip)
                 if far + r.uniform(-.07, .07) > 1 or q % 160 == 120 or r.random() < .06:
                     continue
                 if any(abs(x + 12 - a) < 34 and abs(y + 12 - b_) < 30 for a, b_ in solid):
@@ -314,7 +314,15 @@ class Ground:
             for q in range(56, long + 40, 80):
                 lamp(T0 + q, y0 + off)
         for q in range(120, home + 330 - T0, 160):
-            self.rect(T0 + q + 16, y0 - 216, 8, 376 if q < 620 else 90, "lane")
+            self.rect(T0 + q + 16, y0 - 272, 8, 520 if q < 620 else 148, "lane")
+        # nearer to the lane only snow, an orchard here and there, and the houses that stand
+        crown = crowns()
+        for off in (-104, -88, 80, 96):
+            for q in range(16, (640 if off > 0 else home + 300 - T0), 16):
+                x, y = T0 + q, y0 + off
+                if (q // 80 + (off > 0)) % 3 or any(abs(x + 4 - a) < 40 and abs(y + 4 - b_) < 36 for a, b_ in solid) or r.random() < .15:
+                    continue
+                self.tile(y // 8, x // 8, crown[5], ("tree", "tree2", "tree3"))
         for q in range(60, home - x0 - 40, 80):                                 # and the lamps' light on the first
             lamp(x0 + q, y0 + (12 if q // 80 & 1 else -20))
         for x, y, w in self.yards:                                              # what lies before the houses that stand there
