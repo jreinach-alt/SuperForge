@@ -274,6 +274,11 @@ same kernel from slow ROM with its direct page block.
   ran on a 1992 NTSC SNES with an FXPak Pro. The firmware was not recorded, nor
   were the HUD readings below, so the questions they answer are still open. All
   three were earlier builds than today's ([`chips.md`](chips.md)).
+- **What that run does not show.** That `sa1_demo` was reported as working, but
+  it had the source-bank fault of §5: by the cart core's own source, its second
+  bitmap was never sent, and the first was sent in its place. Nobody saw it, because the image turns
+  slowly. So it is no evidence that conversion works from every address. The
+  fixed build has not run on a console, and the self-check below was not read.
 - **Use firmware v1.12.0 or later.** Its release notes list fixes to
   character-conversion type 1 and the maths unit, both of which this demo
   uses.

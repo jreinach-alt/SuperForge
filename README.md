@@ -22,7 +22,7 @@ up in 16-bit graphics.
 
 **And this isn't just a proof of concept.** The repository includes 43
 games demonstrating everything from traditional 2D gameplay to Mode 7 flight,
-split-screen effects, and other advanced SNES techniques, and seven more demos
+split-screen effects, and other advanced SNES techniques, and ten more ROMs
 that drive the SuperFX, SA-1 and MSU-1 chips. Each builds into a
 real `.sfc` ROM, with automated tests that boot the game in an emulator and
 verify its output.
@@ -41,7 +41,7 @@ your game.
 *`mode7_flight` ("SKY RUNNER") — the d-pad turns, B throttles, L/R climb and
 dive, and altitude drives the perspective scale.*
 
-`game/` holds **43 games and 7 enhancement-chip demos** built this way. Each one
+`game/` holds **43 games and 10 enhancement-chip ROMs** built this way. Each one
 composes declared features, builds to a 524,288-byte ROM, and ships tests that boot that ROM on a
 cycle-accurate emulator and read the rendered output back.
 
@@ -294,20 +294,51 @@ composing the chip's feature; the allocator then derives the cartridge header,
 hands out the chip's memory, and refuses what the board cannot run. A game that
 does not opt in is an ordinary cart.
 
+### Three showcases, one per chip
+
+| | | |
+|---|---|---|
+| ![ALPENGLOW](docs/img/alpenglow.png) | ![NIGHTWHEEL](docs/img/nightwheel.png) | ![LAST LIGHT](docs/img/last_light.png) |
+| **ALPENGLOW**, SuperFX | **NIGHTWHEEL**, SA-1 | **LAST LIGHT**, MSU-1 |
+
+- **ALPENGLOW** (`make alpenglow`, [`docs/alpenglow.md`](docs/alpenglow.md)). A
+  film of 2:49: a small mail plane carries the evening post from a city to a
+  mountain village. The console and the chip draw it live, with one exception:
+  the rock walls and the ground inside the canyon, about 12 seconds, were drawn
+  in advance and are streamed from the ROM. The plane, the far peaks and the sky
+  are live there too.
+- **NIGHTWHEEL** (`make nightwheel`, [`docs/nightwheel.md`](docs/nightwheel.md)).
+  A machine that hauls up the moon. The great wheel, its pinion and the moon are
+  turned and scaled live by the SA-1, 30 pictures a second. It plays by itself;
+  touch the pad and you drive it.
+- **LAST LIGHT** (`make last_light`, [`docs/106`](docs/106_last_light.md)). A 70
+  second racing film, rendered in advance on a PC and played by the MSU-1 at 30
+  pictures a second with its own soundtrack. It needs two big files beside the
+  ROM, `last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB). They come with
+  the release and are not in git; `make last-light-content` renders them again.
+
+### The smaller demos
+
 | chip | demos | what they show |
 |---|---|---|
 | **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
 | **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
-| **MSU-1** | `msu1_demo`, `msu1_fmv_demo`, `last_light` | CD-quality music, a 40 s film in 256 colours at 30 fps, in sync with its soundtrack, and LAST LIGHT, a 70 s racing film made for it |
+| **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |
 
-These are technology demos, not finished games, and their speeds were measured
-in the emulator.
+None of these is a finished game, and their speeds were measured in the
+emulator.
 
-**On real hardware:** every demo here has run on a 1992 NTSC SNES with an
-FXPak Pro flash cart. `last_light` showed its picture but played no sound; a fix
-is in, and has not run on a console yet. SuperFX and MSU-1 each ran on firmware 1.11.2 and
-on sd2snes+ 3.0.1; the firmware for the SA-1 runs was not recorded. That is one
-console and one cart, and some of the builds were earlier than today's.
+**On real hardware** (one 1992 NTSC SNES with an FXPak Pro flash cart):
+
+- **LAST LIGHT** is the only showcase that has passed: picture and sound.
+- **NIGHTWHEEL** ran as an earlier build and drew its wheel, pinion and moon
+  broken up. The cause is found and fixed; the fixed build has not run there yet.
+- **ALPENGLOW** ran as an earlier build, when it was still a free flight. It
+  showed faults that were then fixed. The film itself has not run there yet.
+- The smaller demos have all run there, several of them as earlier builds.
+  `sa1_demo` ran with the same fault as NIGHTWHEEL, which nobody noticed at the
+  time; its fixed build has not run there.
+
 [`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to
 reach for.
 
@@ -436,9 +467,9 @@ and a proof does not.
 
 ```
 allocator/   the declarative allocator + the collision and no-literals gates
-engine/      the 65816 engine — features/ (208 dirs), toy/ (the smallest thing
+engine/      the 65816 engine — features/ (218 dirs), toy/ (the smallest thing
              the allocator can prove) and toy_bad/ (its infeasible twin)
-game/        43 games and 7 chip demos — a game.toml, its scenes, and the
+game/        43 games and 10 chip ROMs — a game.toml, its scenes, and the
              game's own state.toml
 tests/       pytest, driving ROMs on the cycle-accurate emulator
 tools/       setup, the linters, asset generators, the render/capture scripts

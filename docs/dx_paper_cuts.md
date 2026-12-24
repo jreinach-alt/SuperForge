@@ -3001,3 +3001,198 @@ channel 5").
 - **easy, LOW:** the board's rule went into a private emulator core in 14 lines, because
   the lockstep patches keep the source tree buildable. A twin inside the ROM had been
   tried first; once the ROM is right, such a twin only agrees with itself.
+
+## alpenglow: an evening flight, stage 1 (2026-12-22)
+
+(The free flight that came before the film. Its own tools named here, `mock.py`,
+`patch.py`, `tour.py`, and `gsu_opoly3` are not in this repository.)
+
+- **easy, HIGH:** composing the mock-up from the ROM's own data by the PPU's
+  rules (`tools/alpenglow/mock.py`, with `opoly3_ref.frame` for the solids). The
+  first correct ROM frame looked like the mock-up, and the art was judged before
+  any assembly existed.
+- **surprise, HIGH:** a contact sheet over the whole flight found two bugs that
+  60 fps, a byte-exact reference and clean frame checks did not: the sun drawn
+  over the ground after it set, and a plane that stood still flying east. Look
+  at the whole run, and print the position beside it.
+- **clunky, MEDIUM:** `gsu_opoly3` has the horizon as an immediate. A pitching
+  camera needs `G_TOP` as a parameter word; `tools/alpenglow/patch.py` rewrites
+  the byte meanwhile.
+- **clunky, MEDIUM:** an `obj = true` chr claim is only placed on 8 K-word steps,
+  but OBSEL's name gap reaches a second table in 4 K steps, and the tiles behind
+  the atlas in its own table fit no kind. All three sheets here are `raw`.
+- **clunky, MEDIUM:** a game's `.incbin` blocks must follow the allocator's order
+  inside a bank by hand; resizing one blob reorders them and the link asserts.
+  The allocator could emit the blocks.
+- **surprise, MEDIUM:** importing numpy before `machine` in a test crashes the
+  interpreter (the core's TLS slots) with no message that says so.
+- **surprise, LOW:** indexing an open `.npz` in a loop unpacks the array every
+  time; a Blender scene looked hung for five minutes. `dict(np.load(f))`.
+- **clunky, LOW:** `g3_stop_gsu` carries no contract, so another feature cannot
+  call it past the width gate.
+- **surprise, HIGH:** 3,010 pictures in 3,010 frames was not the whole flight. The
+  evening hurried eightfold passes each place at one hour only; the unattended
+  tour at its real pace dropped 72 pictures where low flight, dusk and the town
+  meet. Run the real thing once, end to end, and time the jobs at many points.
+- **surprise, HIGH:** the GSU reads a word at an odd address as that byte and the
+  one below it, and `tools/gsu/asm.py` says nothing about a `.word` that lands on
+  one. An edit to the code moved every table by one byte: the floor's scale was
+  6 % off, 60 fps, and looked fine. The byte-exact test caught it. `.word` at an
+  odd address should be a `--strict` error.
+
+## alpenglow: an evening flight, stage 2 (2026-12-22)
+
+- **easy, HIGH:** a paper flight (`tools/alpenglow/tour.py`): the 65816's steering
+  in Python, the integer reference for the picture, and a cost model fitted to 60
+  measured pictures. A thousand places of the tour in a minute, right to about
+  0.7 ms; the scenery was placed with it and the emulator only confirmed.
+- **surprise, HIGH:** GSU code entered BEHIND its `cache` instruction runs
+  uncached, correct and three times slower. It happened twice (a phase entered by
+  its second label; a loop laid out in front of its entry). Nothing warns. An
+  assembler lint could: a loop whose window has no `cache` on the way in.
+- **clunky, HIGH:** a make rule that runs two generators, the second of which
+  fails after the first has written the target: the next `make` calls the target
+  fresh and builds a ROM from a stale half. Put the generator that writes the
+  target last (done for alpenglow), or `.DELETE_ON_ERROR`.
+- **clunky, MEDIUM:** GSU branches reach 127 bytes and the assembler only says so;
+  turning one into a far jump is mechanical and could be a pseudo-op.
+- **clunky, MEDIUM:** Mesen's GSU write breakpoint fires before the write lands: a
+  phase marker read there is the previous phase's.
+- **clunky, LOW:** `no_literals` refused `TUNNEL_E = 676`, a world coordinate, because
+  a WRAM claim happens to cover $2A4. A stamp for "not an address" would do.
+- **my mistake, HIGH:** `pkill -f 'until grep -q'`, meant for my own two waiters,
+  also stopped five of another session on the same machine: every agent writes
+  the same wait loop. Record the PID (`echo $! > job.pid`) when a job is started
+  and stop only that; no `pkill`, `killall` or pattern on a shared machine.
+- **surprise, HIGH:** a VBlank margin measured at five hours of the evening said
+  15.67 lines; at the place with the most tiles it is 3.22. The test chose its
+  moments by palette, not by load. A margin test has to go where the budget is
+  spent; the console build's own figures showed the difference first.
+- **surprise, HIGH:** a test that watches where HDMA is re-armed says nothing about
+  where a VRAM copy ENDS. Another film on the console showed streaks its
+  own counters did not see. Latch H/V right after `$420B` and keep the worst.
+- **easy, MEDIUM:** a sky in flat bands with palettes as overlapping windows
+  (a b c d)(c d e f) has no tile steps at all, and needs no dither. Three
+  attempts at better dithering all looked worse than none.
+- **clunky, MEDIUM:** a generator that writes make's target before its last
+  assertion: the next `make` calls the rule done. Write the target last.
+- **my mistake, HIGHEST: only the tour was ever tested.** All set pieces lay within
+  15 degrees of due north, where a sign error in every object's rotation hardly
+  shows. A person flew by hand and saw it in a minute: the bridge came apart. The
+  byte-exact test could not see it, the reference had the same sign. Three things
+  that would have: a test against an INDEPENDENT projection of one shared world; a
+  contact sheet that circles every landmark; ten minutes of hand flight. All three
+  exist now (`test_every_corner_is_where_one_shared_world_has_it`).
+- **surprise, HIGH:** I had looked at the stepped decks in my own stills and called
+  them a look. If two pieces of one thing do not meet, measure.
+- **surprise, HIGH:** the console's SuperFX (chip version 4) needs about 22 % longer
+  than Mesen's for the same work. Budget with that, or count late pictures.
+- **my mistake, HIGH: "late 0" that could not have been anything else.** `US_CHIP`
+  stretches the measured line (`US_DONE`, which the governor reads), not the real
+  deadline, so `late` still counts by Mesen's faster chip. Under it, count pictures
+  with `US_DONE` at 201 or later. Done that way a hostile pilot gets 27 late in
+  6,100, all low under the train near (485, 495); the counter said 0. (Since then the game adds
+  such pictures to `late` itself, and the spot is clear.)
+- **my mistake, LOW:** I rebuilt the ROM while a film of it was being taken: each of
+  its flights loads the file anew, so the film was of two builds. Copy a ROM before
+  a long run, or do not build during one.
+- **surprise, MEDIUM:** two `tad-compiler`s on this machine and neither is the pinned
+  one: one's driver is too large for the vendored assert, the other lacks our patch.
+  Building it as `assets/audio/README.md` says takes two minutes; reproducing the
+  committed export byte for byte proves it is the right one.
+- **my mistake, MEDIUM:** a breakpoint probe that took ANY stop for the return address
+  reported the sound driver at 230 lines a frame. It is one. Compare the PC, always.
+- **surprise, LOW:** a card that ends with "press Start" hands the held Start to what
+  comes next as a fresh press. Seed the pad's last state with all ones.
+- **my mistake, MEDIUM:** I sent a cost table that credited a planned optimisation (one
+  byte for a cell inside one face) with every uniform cell of the finished picture. A
+  simulation of the method itself found 3 to 7 cells a picture on open ground, not 10
+  to 20: it pays only in the gorge. Simulate the method, not its hoped-for result.
+- **easy, HIGH:** mock-ups drawn by the ROM's own integer renderer, with the cost model
+  beside each: an idea for a scene is right or too dear within a minute.
+- **surprise, HIGH: the plane had no true size.** It sat at a fixed point of camera space, which is
+  scaled by 1 / height: so it was silently 7 px or 24 px of wing by how high it flew, and no
+  picture could show that. A viewer saw it as "scale". Give every thing a place and a size in
+  ONE world and project it once; the test now does that in floats for plane and shadow too.
+- **surprise, HIGH: a test for one thing found another.** The check of the panorama's columns in a
+  long turn stopped with "no picture in 12 frames": free flight over the interchange held one
+  picture for half a second. Only the tour had been measured there.
+- **my mistake, MEDIUM: scrambled tiles in a review picture, unexplained.** I saw them, meant to
+  look, and sent the picture without a word. It was the tool (a jump of the heading; the ring
+  loads a column a picture), but the reader could not know. Say what is odd in a picture you send.
+- **my mistake, MEDIUM: a profiler mean over pictures the governor was changing.** The scene was
+  frozen, the governor not: each patch I compared ran with fewer things in view. Pin everything
+  that adapts, or compare the one number that counts (the line the chip is done on).
+- **surprise, MEDIUM: a routine called from a cached loop but lying outside its 512 bytes** costs
+  six times as much and nothing says so. `ground` in the sprite phase: 10 to 16 lines a picture.
+- **surprise, MEDIUM:** a press is an edge of ONE frame; code that runs once a picture sees half of
+  them. "Press Start" was missed every other time.
+- **my mistake, LOW:** a script that keeps an old ROM but reads the build's symbol map is broken by
+  the next build. Copy both, or do not build.
+- **surprise, HIGH: steering was the budget.** Days of thought went into a faster fill; what took a
+  hostile pilot from 68 late pictures and 38 % bars to 1 and 6 % was turning the plane away from
+  rock 32 px earlier, and by its speed. Ask first which views need to be reachable at all.
+- **my mistake, HIGH: a flag that asked only for x.** "In front of the arch" also held at the ridge
+  opposite, half a world away, and let a player fly into it. The film found it, not the tests:
+  they have it now, for all four walls.
+- **easy, MEDIUM:** the end position of a replay, compared with the film's, showed at once that the
+  sound was of another flight. The lockstep machine can record sound itself when the core is
+  initialised with audio on.
+
+- **surprise / MEDIUM** — a `sep #$20` put behind a replaced register write in `fs_arm` (which was A16 there) made the
+  next `jsr fs_fixed` run in the wrong width: no assembler or lint finding, a black screen, WRAM as at power-on. The
+  return addresses on the stack gave it away. An assertion at the entry of `fs_fixed` would have named it at build time.
+- **clunky / MEDIUM** — after a failed link the old ROM stays in `build/`, beside the NEW symbol map. A measuring script
+  then reads nonsense from a picture that looks right. Run scripts only behind `both.sh &&`.
+- **clunky / LOW** — new ROM claims reorder older ones inside a bank, and `main.asm` includes them by hand: the assertion
+  names the first blob that moved, not the order wanted.
+
+### the film (2026-12-23)
+
+- **surprise / HIGH** — M7X / M7Y and M7HOFS / M7VOFS have 13 bits and a sign. With a world larger than 4,096 px the
+  centre turned negative 128 px before the scroll did, and the floor was torn for 74 pictures. Every table was as
+  planned and every test green: they compared tables. Seen only by looking at each second of the film. Both now stay
+  within the ring (mod 1,024), and `test_the_screen_is_the_rehearsed_picture` compares whole screens.
+- **surprise / HIGH** — the scene renderer counts BEHIND its first item: an object list of 0 and a mesh of 0 faces run
+  65,536 times. The first left stale matrix rows (the picture looked plausible, in the wrong direction), the second
+  stopped the film. `scene_gen.py` now refuses a mesh without faces; a list is never empty.
+- **surprise / MEDIUM** — a face of 8 corners, cut by three planes, has 11; the chip's tables end at 8. Refused in the
+  generator for whatever can be cut (5 corners at most).
+- **clunky / MEDIUM** — an object's 64 bytes have words that a later phase clears; "unused" by grep of the names was
+  wrong (offset 18). Dumping the chip's own memory showed it in one run; reading the source for it had not.
+- **surprise / MEDIUM** — PLOT tests transparency before it dithers, in Mesen and in the cart's core: a dither's 0 digit
+  is WRITTEN. The reference said it is left alone. A byte-exact comparison of tiles found it.
+- **clunky / MEDIUM** — a long test on a frozen ROM needs the tools, the timeline and the symbol map frozen with it, or
+  the moving tree breaks it halfway. A copy of all of it in its own directory works.
+- **surprise / HIGH** — a slope of 10.6 bits turned into 8.8 by shifting it twice is up to 3/256 px a line too steep. A tall,
+  nearly upright left edge ended a little left of its own end, x wrapped to 255 and the last lines of the polygon were not drawn:
+  a hole one line high for one picture. Found by comparing tiles of 123 pictures, in one of them. The reference did not wrap,
+  so "byte for byte the same arithmetic" was untrue there; it now has the same two modes as the chip.
+- **surprise / MEDIUM** — two routines of the film's scene shared a scratch word (`title` and the light's table index): while the title
+  stood, the city was lit from a wrong side. The test skipped exactly the pictures with the title. A test's exceptions are
+  where its bugs live.
+- **clunky / MEDIUM** — a VBlank test at "the dearest packets" misses the packet that is only second-dearest but meets the hour's palettes.
+  Both kinds are measured now, and the planner knows about the meeting.
+- **clunky / LOW** — a Python set in a generator made two builds of one source differ (string hashes are seeded per run).
+- **surprise / HIGH** — the GSU assembler's `ret` is `jmp r11` AND a nop. An instruction written "into its slot" was never
+  executed: polygons cut by the right edge lost their offset. It passed three spot checks; two pictures with a tower at the edge showed it.
+- **surprise / MEDIUM** — `link` puts the way back into R11. A routine called with a value in R11 returns with garbage, and the chip
+  hung on the first leaning picture.
+- **clunky / MEDIUM** — an emulator helper that waits for a picture waited for ever when the film had stopped, and held the lock
+  that all other runs needed. `go_to` now fails when the card is up, and the lock gives up after ten minutes.
+- **surprise / MEDIUM** — retiming a scene moves the timeline's keys, not the numbers in `cast.py` (train, balloon): the train had passed
+  before we came. Seen only in the film.
+- **surprise / HIGH** — tiles kept in a tilemap's unused rows ARE map words as soon as such a row comes into view, some of them
+  with the priority bit, in front of everything. 8 to 80 dots a picture: far under the screen test's limit for the ground, so the
+  test now takes no difference at all in the panorama. Seen as a thin bright line in the film.
+- **surprise / MEDIUM** — `$8000 - 1` is positive: the flag "no more recorded pictures" ran the unpacker once more on the GSU and left
+  its tiles in the canvas, one picture later. Seen only because two pictures side by side with a seam were compared; now every picture beside a seam is.
+- **surprise / MEDIUM** — a blank that is long enough on average is not long enough: the fullest recorded picture (309 tiles) let the NMI
+  end on line 1, HDMA never started for that frame, and the screenshot came back 512 px wide. The VBlank test found it only when told to stand on the fullest picture.
+- **easy / LOW** — a 32 KB plane comes back into VRAM without a pause if the last 24 pictures say which words they no longer use.
+- **surprise / MEDIUM** — an NMI let go on VBlank's first line was lost (Mesen; one picture stood three frames). The band now waits past that line.
+- **clunky / MEDIUM** — the renderer's tables overflow in silence (350 corners, the village had 383): the picture falls apart instead of the build.
+  `scene_gen.py` says the film's own maxima now; a check in `cast.py` would be better.
+- **surprise / LOW** — a data file one table longer than its claim shows up as "drifted" on the NEXT file in the bank.
+- **clunky / LOW** — a job stopped by a pattern is a rule broken; `setsid` and the recorded process group make "my own
+  jobs only" easy.

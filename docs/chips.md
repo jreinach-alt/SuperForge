@@ -22,6 +22,20 @@ SuperFX and SA-1 are two different boards, and a ROM is one board: composing
 both is refused at build time. MSU-1 exists on flash carts and in emulators;
 no cartridge from the console's own time carried it.
 
+## The showcases
+
+One for each chip. None is a game you can finish; NIGHTWHEEL can be played with.
+
+| rail | what it is | what is live and what is not | build |
+|---|---|---|---|
+| `alpenglow` | **ALPENGLOW**, SuperFX: a film of 2:49, a mail plane's last flight of the day ([`alpenglow.md`](alpenglow.md)) | Floor, solids, sprites and light are drawn live, at up to 30 pictures a second. **The canyon is the exception:** for about 12 s its walls and its ground were drawn in advance and are streamed from the ROM; plane, far peaks and sky stay live. What happens when is fixed: nobody steers | `make alpenglow` |
+| `nightwheel` | **NIGHTWHEEL**, SA-1: a 192-line wheel, its pinion and a moon in a tower the view climbs ([`nightwheel.md`](nightwheel.md)) | Wheel, pinion and moon are turned and scaled live from textures in the ROM. The tower, the keeper, steam and sparks are stored art | `make nightwheel` |
+| `last_light` | **LAST LIGHT**, MSU-1: a 70 s racing film, looping ([`106`](106_last_light.md)) | **Nothing is drawn live.** The film was rendered in advance on a PC; the console plays it from the cart | `make last_light` |
+
+`last_light` needs `last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB)
+beside the ROM. They come with the release and are not in git.
+`make last-light-content` renders them again, in hours.
+
 ## The demos
 
 | rail | what it shows | build |
@@ -30,11 +44,9 @@ no cartridge from the console's own time carried it.
 | `gsu_m7_demo` | up to 8 solids as sprites over a moving Mode 7 floor | `make gsu_m7_demo` |
 | `gsu_copytest` | not a game: a hardware test (below) | `make gsu_copytest` |
 | `sa1_demo` | a 128x128 rotozoom drawn by either CPU, so you can compare them | `make sa1_demo` |
-| `nightwheel` | a 192-line wheel, its pinion and a moon turned and scaled live inside a tower the view climbs ( [`nightwheel.md`](nightwheel.md)) | `make nightwheel` |
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
 | `msu1_fmv_demo` | a 40 s film, 224x144 in 256 colours at 30 fps, in sync with its music | `make msu1_fmv_demo msu1-fmv-content` |
-| `last_light` | LAST LIGHT, a 70 s racing film, looping ([`106`](106_last_light.md)) | `make last_light last-light-content` |
 
 These are technology demos. They prove the engine drives the chip; they are
 not finished games. The `-content` targets record the music and video from this
@@ -62,19 +74,20 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `gsu_copytest` | sd2snes+ 3.0.1 | ran, and stopped at Test 5 as described below |
 | `gsu_m7_demo` | sd2snes+ 3.0.1 | ran. Its scene also ran as Test 1 of `gsu_copytest`: 600 pictures, no fault recorded. An earlier build gave a black screen (below) |
 | `msu1_fmv_demo` | 1.11.2 | played to the end at 30 fps; the ROM's own fault counters all read zero (two builds were run; which one the counters came from was not recorded). Nobody reported on its sound, and those builds left the console muted |
-| `last_light` | not recorded | picture, and **no sound**: the console was left muted. The fixed build has not run on a console |
+| `last_light` | not recorded | **passed**: picture and sound, today's build. Its first build had a picture and no sound, because the console was left muted ([`104`](104_msu1.md) §9) |
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
-| `sa1_demo` | not recorded | "worked great"; no on-screen readings were written down |
-| `nightwheel` | - | not run yet ([`nightwheel.md`](nightwheel.md) §6 lists what is new to the console) |
+| `sa1_demo` | not recorded | ran, and was reported as "worked great". **That build had the addressing fault NIGHTWHEEL showed** ([`sa1.md`](sa1.md) §5): on this cart every second image would have been the one before it, which a slow turn hides. So that run does not show the conversion right. The fixed build has not run |
+| `nightwheel` | sd2snes+ 3.0.1 | an earlier build ran: music, tower, keeper and chain right; **wheel, pinion and moon broken up**. The cause is fixed ([`nightwheel.md`](nightwheel.md) §10); the fixed build has not run yet |
+| `alpenglow` | not recorded | **the film has not run.** An earlier build did, when it was a free flight in a 512 KB ROM; it showed faults that were then fixed, and its count of late pictures is what the film is budgeted with ([`alpenglow.md`](alpenglow.md) §1, §5) |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
 
 Two limits on that table:
 
-- **Which builds.** `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
-  build today to the bytes that ran. `msu1_fmv_demo` and `last_light` do not:
-  both have since gained `apu_unmute`. The SA-1 ROMs and
-  `msu1_demo` ran as earlier builds: the engine's per-frame HDMA code has
-  changed since, and the current builds were checked in the emulator only.
+- **Which builds.** `last_light`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
+  build today to the bytes that ran. The others ran as earlier builds.
+  `msu1_fmv_demo` has since gained `apu_unmute`; the SA-1 ROMs have the
+  addressing fix; they and `msu1_demo` have the engine's newer per-frame HDMA
+  code. Those builds were checked in the emulator only.
 - **One console, one cart, no PAL run.** It says nothing about other machines.
 
 ## The channel 5 fault, and how to test your console

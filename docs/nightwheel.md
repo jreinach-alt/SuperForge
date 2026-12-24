@@ -180,7 +180,10 @@ the red spoke from telling the truth); a shadowed side for the moon.
 
 ## 6. What has not run on a console
 
-- (this list was written before the console run of §10)
+This list was written before the console run of §10, which settled one item: a
+conversion whose source is not in the first 8 KiB went wrong. The others stay open
+until the fixed build has run.
+
 - character conversion inside the forced-blank bands, and three conversions a
   frame (`sa1_demo` ran one, in VBlank)
 - a conversion 32 tiles wide (`sa1_demo`: 16)
@@ -247,7 +250,7 @@ A picture is 13 KB and there are two, so what was sent was:
 (Icarus, `main.v` + `sa1.v`): bank 0 reads 3072 where 11264 was asked for; bank `$40`
 gives every tile right. The same rule put into the emulator
 (`vendor/mesen_patches/sa1_cart_rule.patch`) breaks the ROM that failed on the same 15
-pictures as the owner's 3-second clip, and its lower rows go wrong at the same picture.
+pictures as the 3-second clip of that console run, and its lower rows go wrong at the same picture.
 
 **What it is not.** The conversion keeps up. In the simulation a tile takes 640 clocks
 with the SA-1 idle and at most 841 with it drawing, of the 1,024 there are, and no

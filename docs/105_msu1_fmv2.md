@@ -392,8 +392,8 @@ starts an MSU-1 track on its per-frame audio-mix boundary. Moving the `$2007`
 write a whole VBlank earlier (a scratch build) moved no onset by a single
 sample. So in the emulator the offset is known only to within one frame
 (16.6 ms). On the cart, the design offset is ~1 line (0.06 ms) plus the
-cart's start latency, which this lane has not measured. No sound from this
-player has been heard on a console yet (§9).
+cart's start latency, which this lane has not measured. The offset has
+not been measured on a console (§9).
 
 **Drift on hardware.** The video clock is the console's crystal and the audio
 clock is the cart's. Both are ordinary crystal oscillators; at a typical
@@ -500,9 +500,9 @@ short transfer, no stale record, no late flip, no overrun. That answers risks
 two builds of the film were run; which one the counters were read from was not
 recorded ([`chips.md`](chips.md)). **Nobody reported on its sound.** Those
 builds left the console's sound output muted (docs/104 §9), so it was very
-likely silent. `apu_unmute` was added on 2026-12-22 and has not run on a
-console.
-
+likely silent. `apu_unmute` was added on 2026-12-22. This demo has not run
+since, but `last_light`, the same player with it, has: picture and sound
+([`106`](106_last_light.md)).
 
 1. **Sustained data rate and the cart's buffer.** 0.98 MB/s of video plus
    176 KB/s of audio from the SD card through the cart's MSU-1 port, ~3.2×

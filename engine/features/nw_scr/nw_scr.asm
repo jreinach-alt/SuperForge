@@ -32,7 +32,9 @@ NW_D_TICK  = 10               ; the line the main thread's work ends on, at most
 NW_D_STAMP = 12
 NW_D_PICS  = 14               ; pictures shown since the show last cleared this
 NW_D_SLOW  = 16               ; ... of them, those that took more than 2 frames
+                                ; TICK: ok — a place in the record, not a time
 NW_D_WORST = 18               ; ... the most frames one took
+                                ; TICK: ok — a place in the record, not a time
 NW_D_AGAIN = 20               ; ... half pictures sent again
 NW_D_USED  = 22               ; ... the most lines from asking for a picture to
                                 ;   having it; 2 frames are 524 (NTSC)
@@ -817,7 +819,7 @@ nw_w1:
     lda #(NW_BG2_BASE + NW_T_DOWN * 16)
     sta a:$2116
     lda z:ES_NW_CHAINP
-    and #$0F00                  ; 16 places, 8.8
+    and #(15 << 8)              ; 16 places, 8.8
     lsr a                       ; x 128 bytes
     clc
     adc #ES_R_NW_CHAIN_ADDR

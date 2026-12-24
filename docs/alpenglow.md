@@ -209,7 +209,11 @@ cannot grow longer than 5,120 pictures (39 more) without a bank for the camera a
 
 ## 5. Not proven on a console
 
-All of docs/gsu.md section 9.6 that applies to the GSU itself, and:
+**The film has not run on a console.** An earlier build of the same renderer has, as the free flight in a 512 KB ROM (a 1992
+NTSC SNES with an FXPak Pro). It showed faults that were then fixed, among them a viaduct whose pieces did not meet, and it
+counted the late pictures section 1 budgets with. Open for the film:
+
+- the V-timer's interrupt and the GSU's STOP on one IRQ line;
 
 - two GSU jobs a picture, the first polled by the 65816;
 - Game Pak RAM to WRAM (WMDATA) and WRAM to Game Pak RAM by DMA;

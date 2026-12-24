@@ -30,7 +30,8 @@ On a flash cart, copy all three to the card. In an emulator, open the `.sfc`.
 
 ## Getting the two big files
 
-They are generated and never committed.
+They come with the release, beside the ROM: `last_light.msu` (126 MB) and
+`last_light-1.pcm` (12 MB). They are never committed. To make them yourself:
 
     make last_light last-light-content
 
@@ -92,10 +93,10 @@ The tests (`tests/test_last_light.py`) prove the player on a 12 picture film,
 so they need none of the big files. They also play a PAL stream; the finished film's own has
 not been played.
 
-**On a console** the first build showed the picture and played **no sound**
-(2026-12-22). The emulator had played the sound, and could not have shown the
+**On a console** (one 1992 NTSC SNES with an FXPak Pro, 2026-12-22) this build
+passed: picture and sound. The build before it showed the picture and played
+**no sound**. The emulator had played the sound, and could not have shown the
 fault: the ROM never took the console's sound chip off mute, and that mute
 silences the cartridge too ([`104`](104_msu1.md) §9). `apu_unmute` now does it
-at boot. That is very likely the whole cause, but **the fixed build has not
-run on a console yet**. Until it has, the sound is proven in the emulator
-only. The `.msu` and `.pcm` did not change. No PAL console has run the film.
+at boot. A person watched and listened; no readings were written down. No PAL
+console has run the film.

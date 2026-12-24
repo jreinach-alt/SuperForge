@@ -185,7 +185,8 @@ The honest list. Each entry is a flat no, with the nearest thing that works.
 - **Polygonal 3D on a plain cart.** No polygon hardware exists, and 28–37k CPU
   cycles per frame is orders of magnitude short of rasterizing in software. A
   SuperFX cart can draw a few flat-shaded solids (`game/gsu_demo`,
-  `game/gsu_m7_demo`; [`chips.md`](chips.md)). Without the chip, nearest
+  `game/gsu_m7_demo`), or a planned scene of them at 30 pictures a second
+  (`game/alpenglow`; [`chips.md`](chips.md)). Without the chip, nearest
   proven: the Mode 7 plane for the ground (`game/mode7_flight`) and sprite
   size tiers for objects in depth (`game/railshooter`). It reads as a 3D flyover; it is a textured
   plane and a cast of sprites, and that is the whole trick.

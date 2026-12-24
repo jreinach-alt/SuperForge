@@ -220,7 +220,7 @@ writing your first test.
 - **Region speed** — the rate oracle, the frame-assumption lint (`make tick-check`), and a prototype timebase measured at 0.99919 parity → [`docs/96`](docs/96_region_timebase_tooling.md)
 - **Region support** — the region flag, the two header corrections, and the timebase promoted to a composable feature (R0 landed) → [`docs/97`](docs/97_region_r0_landing.md)
 - **Enhancement chips** — SuperFX, SA-1 and MSU-1: which one to reach for, the
-  seven demo rails, and what has run on a real console → [`docs/chips.md`](docs/chips.md).
+  three showcases and seven demos, and what has run on a real console → [`docs/chips.md`](docs/chips.md).
   **No GP-DMA on channel 5, in any game**: it hangs a real console and no
   emulator shows it → [`docs/01`](docs/01_substrate_reference.md), "Erratum"
 - **Region parity across the tree** — **36 of the 43** plain-cart rails compose `region` +

@@ -196,6 +196,7 @@ advance:
     jmp steam
 
 ; --- set_step: X = the step ----------------------------------------------------
+; TICK: ok — called when the script moves on, not once a frame
 set_step:
     .a16
     .i16
