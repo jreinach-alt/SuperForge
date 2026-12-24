@@ -165,7 +165,10 @@ its earlier builds showed the first one instead there; the image turns slowly, w
 hides it. `tests/test_sa1_source_bank.py` holds the byte in the built ROMs. Its other
 half runs the check ROM on an emulator that plays the board's rule; that needs an
 optional core, built by hand from `vendor/mesen_patches/sa1_cart_rule.patch`, and is
-**skipped** after a normal setup. The normal DMA
+**skipped** after a normal setup. Confirmed on a console on 2026-12-24
+(NTSC, FXPak Pro, results read back over USB): a source in bank 0 brought 1,280 of 3,328
+tiles wrong, the same source in bank `$40` none, with the SA-1 drawing or asleep, and with the
+cart's autosave off or on. The normal DMA
 (`sa1x_dma_rom_iram`) takes a whole 24-bit ROM address and is not affected.
 
 The SA-1 arms the unit once (`sa1x_cc1_arm`, DCNT = `$B0`). Each half is its
@@ -283,6 +286,11 @@ same kernel from slow ROM with its direct page block.
   repaired `sa1_demo` itself has not run on a console, and the self-check below was
   not read. Its fix is the shared `sa1_cc1_open`, which a NIGHTWHEEL check confirmed
   there: wrong with bank 0 as predicted, right with `$40`.
+- **Confirmed since, by `nightwheel`** (2026-12-24, results read back over USB): conversions
+  keep up with an SA-1 that draws; the ready flag rises with SIE bit 5 off, after 0 to 2
+  polls; a conversion can be opened and closed several times a frame. An SA-1 image with
+  chipset `$35` has its BW-RAM saved by the cart, all of it, on the way back to the menu;
+  one with `$34` has not.
 - **Use firmware v1.12.0 or later.** Its release notes list fixes to
   character-conversion type 1 and the maths unit, both of which this demo
   uses.
@@ -337,10 +345,6 @@ same kernel from slow ROM with its direct page block.
   That is why the bound is 24 polls — the first tile is due in 2-5, and at
   the earlier 256 the NMI ended past VBlank on NTSC (hook end wrapped to
   line 13 of the next frame, 134 tiles dropped).
-- Other risks, not measured on hardware: the per-half restart of the
-  conversion; whether SFR's conversion flag sets while its interrupt enable
-  (SIE bit 5) is off — `sa1_cc1_open` polls it, and a NO shows as `CCTO`
-  counting up with flag bit 2.
 - The SA-1's speed relative to the S-CPU on a console will differ from the
   emulator's figures in §7 by however the emulator's conflict model differs
   from the board.

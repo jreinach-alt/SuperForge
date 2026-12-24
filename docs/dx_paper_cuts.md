@@ -3001,6 +3001,13 @@ channel 5").
 - **easy, LOW:** the board's rule went into a private emulator core in 14 lines, because
   the lockstep patches keep the source tree buildable. A twin inside the ROM had been
   tried first; once the ROM is right, such a twin only agrees with itself.
+- **surprise, MEDIUM:** a 90-second round read back by a script found what every picture
+  test had missed: on PAL the show announces a dead chip (two clocks subtracted that run
+  at different speeds). The picture reference masks every letter, so it could not see it.
+- **surprise, MEDIUM:** "late, never stuck" was believed of the delivery because the strained
+  build is late now and then. Late *every* time, it never moves on, and the count of late
+  pictures stays 0. Sweeping one delay until it breaks showed in minutes what the
+  strained build could not: strain at random AND strain constantly.
 
 ## alpenglow: an evening flight, stage 1 (2026-12-22)
 

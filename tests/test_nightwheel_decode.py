@@ -60,9 +60,10 @@ def run(tmp_path, rom="nightwheel_check_usb", cart=False, before="", frames=900)
     return out, json.loads(line[5:])
 
 
-def test_the_cart_will_save_it():
+@pytest.mark.parametrize("rom", ["nightwheel_check_usb", "nightwheel_show_usb"])
+def test_the_cart_will_save_it(rom):
     """chipset $35 = SA-1, RAM, battery; $05 = 32 KiB. The show itself stays $34"""
-    head = (BUILD / "nightwheel_check_usb.sfc").read_bytes()[0x7FD5:0x7FD9]
+    head = (BUILD / f"{rom}.sfc").read_bytes()[0x7FD5:0x7FD9]
     assert head[:2] == b"\x23\x35" and head[3] == 5
     assert (BUILD / "nightwheel.sfc").read_bytes()[0x7FD6] == 0x34
 
@@ -153,3 +154,37 @@ def test_no_result_is_said_to_be_none(whole, tmp_path):
     f = tmp_path / "x.srm"
     f.write_bytes(bytes(busy))
     assert D.main([str(f)]) == 2
+
+
+def test_the_shows_round_reads_right_and_its_save_is_guarded(tmp_path):
+    """one hands-off round: every place's tiles in VRAM are the bitmap's, and the pixels
+    nightwheel_known.json has; then every byte of the block, damaged in both copies"""
+    out, seen = run(tmp_path, "nightwheel_show_usb", frames=5700)
+    save = out.read_bytes()
+    c, notes = D.read(save)
+    same = D.against_known(c, D.known_pictures(0))
+    assert same == ["SAME"] * D.SNAPS and not notes, D.show_report(c, notes, same)
+    assert D.show_verdict(c, same)[0] and c.late == 0 and c.pictures > 2000 and c.used < 420
+    assert {s.buffer & 1 for s in c.snaps} == {0, 1} and sum(s.gear_wrong == 0 for s in c.snaps) >= 3
+    assert any(s.drawn > 256 for s in c.snaps) and any(s.buffer >> 8 for s in c.snaps)
+    assert [s[1] for s in seen if s[1].startswith("NW")] == ["NWBUSY-2", "NWSHOW-1"]
+    assert seen[-1][0] <= 92 * 60, f"whole only by frame {seen[-1][0]}"
+    for i in range(D.SHOW_BLOCK):
+        hurt = bytearray(save)
+        for at in D.COPIES:
+            hurt[at + i] ^= 0x04
+        with pytest.raises(D.NoResult):
+            D.read(bytes(hurt))
+
+
+def test_the_old_address_reads_as_broken_on_the_consoles_board(tmp_path, monkeypatch):
+    """the fault the owner saw, planted again: sa1_cc1_open's $40 back to 0"""
+    rom = (BUILD / "nightwheel_show_usb.sfc").read_bytes()
+    assert rom.count(b"\xA9\x40\x8D\x34\x22") == 1
+    (tmp_path / "old.sfc").write_bytes(rom.replace(b"\xA9\x40\x8D\x34\x22", b"\xA9\x00\x8D\x34\x22"))
+    monkeypatch.setattr(sys.modules[__name__], "BUILD", tmp_path)
+    c, _ = D.read(run(tmp_path, "old", cart=True, frames=5700)[0].read_bytes())
+    ok, says = D.show_verdict(c, D.against_known(c, D.known_pictures(0)))
+    assert not ok and says.startswith("BROKEN PICTURES")
+    assert c.snaps[4].wrong and c.snaps[4].first == 256, "buffer 0: from tile 256 on"
+    assert c.snaps[4].gear_wrong not in (0, 0xFFFF)

@@ -155,6 +155,9 @@ tick:
     .i16
     inc z:US_FRAME
     jsr pump
+.ifdef NW_SNAP
+    jsr sn_tick
+.endif
     jsr advance
     lda z:ES_RGN_PAL            ; at 50 frames a second the show takes a sixth step
     beq :+                      ;   in every five, and keeps its time
@@ -170,7 +173,6 @@ tick:
     jsr fixed_sprites
     jsr words
     jsr stars
-    jsr sounds
     ; ---- all of OAM while words or stars are up, and 4 frames on: long enough
     ; for a frame that may send it to put them away --------------------------------
     ldx #4
@@ -193,7 +195,8 @@ advance:
     jsr keeper
     jsr lamps
     jsr sparks
-    jmp steam
+    jsr steam
+    jmp sounds                  ; (by the step, as the wheel turns: not by the frame)
 
 ; --- set_step: X = the step ----------------------------------------------------
 ; TICK: ok — called when the script moves on, not once a frame
@@ -239,6 +242,13 @@ set_step:
 run_script:
     .a16
     .i16
+.ifdef NW_SNAP
+    lda a:SN_WANT
+    cmp #2
+    bcc :+
+    rts                         ; it is all over: the page stays
+:
+.endif
     lda z:ES_INP_CUR
     and #JOY_ANY
     beq @free
@@ -730,6 +740,12 @@ pump:
     sta z:ES_NW_PH            ; the next W1 starts it
 @kick:
     .a16
+.ifdef NW_SNAP
+    lda a:SN_WANT               ; held for a look at what is on the screen
+    beq :+
+    rts
+:
+.endif
     lda z:ES_NW_CAMN            ; passing the wall: nothing live shows, and the
     cmp #NW_SWAP_LO             ;   SA-1 must be idle when the scenes change over
     bcc :+
@@ -2111,9 +2127,9 @@ words:
     lda z:US_BUSY
     beq @alive
     sec
-    lda z:US_FRAME
-    sbc z:ES_NW_ASKF
-    cmp #180                    ; three seconds without a picture
+    lda a:ES_SM_FRAME           ; the clock ASKF was read from: US_FRAME counts steps,
+    sbc z:ES_NW_ASKF            ;   six in five frames on PAL
+    cmp #180                    ; three seconds and more without a picture
     bcc @alive
     lda #3
     bra @set
@@ -2451,10 +2467,13 @@ set_line:
     rts
 @tens:
     .word 1000, 100, 10, 1
-.ifdef NW_DIAG
 .ifdef NW_SAVE
-.include "save.asm"             ; its results into the saved RAM
+.include "save.asm"             ; results into the saved RAM
 .endif
+.ifdef NW_SNAP
+.include "snap.asm"             ; the round nobody watches: looks at itself
+.endif
+.ifdef NW_DIAG
 .include "diag.asm"             ; the console check: another ROM from the same source
 .endif
 .endscope

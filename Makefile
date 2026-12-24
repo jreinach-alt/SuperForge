@@ -861,7 +861,7 @@ sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
 # three windows a frame. The art is vendor/art/nightwheel (converted renders).
 CO      := game/nightwheel
 CO_MAP  := $(BUILD)/nightwheel
-CO_ASM  := $(CO)/main.asm $(CO)/diag.asm $(CO)/save.asm $(wildcard $(CO)/scenes/*.asm) \
+CO_ASM  := $(CO)/main.asm $(CO)/diag.asm $(CO)/save.asm $(CO)/snap.asm $(wildcard $(CO)/scenes/*.asm) \
            $(wildcard engine/features/*/*.asm)
 CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
 		-I engine/features/scene_mgr -I engine/features/input \
@@ -918,13 +918,16 @@ $(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
 # The console check of the tile delivery (scenes/diag.asm), and its own two controls:
 # one loses a tile's place on purpose, one plays the console's board
 CO_DIAG := $(BUILD)/nightwheel_diag.sfc $(BUILD)/nightwheel_diag_slip.sfc $(BUILD)/nightwheel_diag_core.sfc \
-           $(BUILD)/nightwheel_check_usb.sfc $(BUILD)/nightwheel_check_usb_slip.sfc
+           $(BUILD)/nightwheel_check_usb.sfc $(BUILD)/nightwheel_check_usb_slip.sfc \
+           $(BUILD)/nightwheel_show_usb.sfc
 $(BUILD)/nightwheel_diag.sfc:      CO_D := -D NW_DIAG
 $(BUILD)/nightwheel_diag_slip.sfc: CO_D := -D NW_DIAG -D NW_DIAG_SLIP
 $(BUILD)/nightwheel_diag_core.sfc: CO_D := -D NW_DIAG -D NW_CORE
 # ...and the one that leaves its result in the save file (save.asm), with its control
 $(BUILD)/nightwheel_check_usb.sfc:      CO_D := -D NW_DIAG -D NW_SAVE
 $(BUILD)/nightwheel_check_usb_slip.sfc: CO_D := -D NW_DIAG -D NW_SAVE -D NW_DIAG_SLIP
+# the show itself, one round, looking at its own live tiles twelve times (snap.asm)
+$(BUILD)/nightwheel_show_usb.sfc:       CO_D := -D NW_SAVE -D NW_SNAP
 $(CO_DIAG): $(BUILD)/nightwheel.sfc
 	$(CA65) $(CO_D) $(CO_INC) --bin-include-dir $(BUILD)/assets \
 		-o $(@:.sfc=.o) $(CO)/main.asm

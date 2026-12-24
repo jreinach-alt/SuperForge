@@ -335,12 +335,14 @@ emulator.
 
 - **LAST LIGHT** was watched and heard by a person: picture and sound are right.
 - **ALPENGLOW** ran whole: 5,079 of 5,079 pictures, none late.
-- **NIGHTWHEEL** ran a whole round: 2,431 pictures, none late, and no wrong tile
-  at the 12 places looked at, wheel, pinion and moon included. An earlier build
+- **NIGHTWHEEL** ran a whole round: 2,431 pictures, none late, and at the 12
+  places looked at the emulator's own pixels, wheel, pinion and moon included. An earlier build
   had drawn those three broken up; the fault and its cure are both confirmed.
 - ALPENGLOW and NIGHTWHEEL were read back from battery RAM, by builds that differ
-  from the ROMs here only in counting and saving. **Nobody has watched either
+  from the ROMs here only in counting and saving; NIGHTWHEEL has since had two
+  repairs that only a PAL console would notice. **Nobody has watched either
   finished ROM on a television yet.**
+- No PAL console has run any of the three.
 - The smaller demos have all run there, several of them as earlier builds.
   `sa1_demo` ran with NIGHTWHEEL's fault, unnoticed. Its repaired build has not
   run there; the repair is in the routine it shares with NIGHTWHEEL.

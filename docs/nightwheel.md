@@ -1,11 +1,8 @@
 # Nightwheel — one enormous machine, turning live
 
-> Status: STAGE 2 (`game/nightwheel`, `make nightwheel`, `tests/test_nightwheel.py`).
-> The first build on a console (an FXPak Pro) played its music and drew the tower, the
-> keeper and the chain right, and broke up the pinion, the wheel and the moon (§10). The
-> cause is fixed, and both the fault and the cure are confirmed there: a build that counts and
-> saves ran one whole round, 2,431 pictures, none late, no wrong tile at 12 places. Nobody
-> has watched the repaired show on a television yet. Built on the SA-1 board
+> Status: STAGE 2, **confirmed on a console, but not yet watched there** (2026-12-24, an NTSC SNES with an FXPak
+> Pro, read back over the cart's USB link: §6, §10). `game/nightwheel`, `make nightwheel`,
+> `tests/test_nightwheel.py`, `tests/test_nightwheel_pal.py`. Built on the SA-1 board
 > ([`sa1.md`](sa1.md)).
 
 A great wheel comes forward out of the dark until it fills the screen, docks on
@@ -109,7 +106,8 @@ display frames, in three forced-blank windows a frame:
 DMA's byte counter at zero, VBlank not over). The top band moves on only if both
 others did and it started in time; otherwise the same half is sent again, into
 tiles nobody sees. A picture the SA-1 has not finished is not sent at all. So a
-slow chip or a late interrupt costs frames, not picture. `nightwheel_strain.sfc`
+slow chip or a late interrupt costs frames, not picture, as long as it is not late
+every time (§4). `nightwheel_strain.sfc`
 is a build with a chip up to twice too slow, late bands and missing VBlanks; the
 test holds every frame of it to one whole picture. One flaw is known and allowed there: a top
 band that comes late while the climb waits for a tower row holds the camera back
@@ -124,6 +122,15 @@ playing the show as it always does.
 a picture takes 365 of the 524 scanlines it may, from asking to having it: 30 % spare
 (it was 7 % in stage 1). Over a whole round, 5,222 frames, no picture came late. The
 VBlank window ends on line 259 of 261 at the latest, the top band's on line 11 of 12.
+
+**How close is 260 of 261?** (the console's figure). What varies is the wait for each
+conversion's first tile. Lengthened on purpose in the emulator: with 10 polls at every
+conversion all still fits; from 12 on the climb's fullest frames do not, and from 17 on no
+picture gets through. The console needed 2, and in the simulation of the core (§10) a tile
+never took longer than about two polls. So 260 is a safe figure there. **But it does not fail
+softly.** A half that did not fit is sent again under the same conditions; if the lateness
+is constant it never arrives, and the show stands still while its music plays. LATE does not
+count such a picture, because it counts when a picture appears; AGAIN does.
 
 The two tables below are stage 1's, from a build that drew without waiting
 (`NW_BENCH`), before the neighbour sheets, with nothing skipped behind the post and
@@ -180,27 +187,38 @@ Considered and not used: a Mode 7 body (too little art for a screen-filling
 machine); mirror symmetry (halves the drawing, not the delivery, and it would stop
 the red spoke from telling the truth); a shadowed side for the moon.
 
-## 6. What has not run on a console
+## 6. On a console
 
-This list was written before the console run of §10, which settled one item: a
-conversion whose source is not in the first 8 KiB went wrong. The others stay open
-until the fixed build has run.
+**Confirmed on 2026-12-24.** `nightwheel_show_usb.sfc` played one hands-off round on an
+NTSC SNES with an FXPak Pro, compared its own live tiles with their bitmap, and saved the
+result; the save was fetched over USB and read by `tools/nightwheel_decode.py`.
 
-- character conversion inside the forced-blank bands, and three conversions a
-  frame (`sa1_demo` ran one, in VBlank)
-- a conversion 32 tiles wide (`sa1_demo`: 16)
-- the SA-1 pushing pixels through the stack into its `$6000` BW-RAM window
-- code written into I-RAM and run there (`sa1_demo` ran a copied routine)
-- the SA-1 reading ROM through banks `$C0` up
-- the SA-1 at about two thirds of its time while the S-CPU reads BW-RAM by DMA. If the
-  board makes it wait longer than the emulator does, a picture may take three frames:
-  motion stutters, nothing tears
-- a scanline IRQ on line 0; the NMI held off during the bottom band's work
-- a 2 MB SA-1 image, and the audio driver on an SA-1 cart
-- the S-CPU watching the SA-1's message register from a loop in WRAM
+| | console | emulator | with the board's rule |
+|---|---|---|---|
+| pictures late | 0 of 2,431 | 0 of 2,428 | 0 of 2,428 |
+| wrong tiles, 12 places | 0; pinion 0 of 64 | 0 | 0 |
+| most lines a picture took, of 524 | 327 | 365 | 401 |
+| halves sent again | 0 | 0 | 0 |
+| most polls for a first tile | 2 | 0 | 0 |
+| last line of the VBlank and top windows | 260, 11 | 259, 11 | 259, 11 |
 
-The bands, their HDMA gate and their IRQs are `msu1_fmv2`'s, which ran on a
-console. General-purpose DMA uses channels 0-3 and 7, never 5.
+The pixels of all twelve pictures (wheel, pinion, moon, both buffers) have the sums of the
+same pictures drawn in the emulator. So these are no longer open:
+
+- character conversion in the forced-blank bands, 32 tiles wide, three a frame, while the
+  SA-1 draws, and its ready flag with SIE bit 5 off
+- the SA-1 pushing pixels through the stack into its `$6000` window, running code it wrote
+  into I-RAM, and reading ROM through the banks from `$C0` up
+- the scanline IRQ on line 0; the NMI held off during the bottom band's work; the S-CPU
+  watching the SA-1's message register from WRAM
+- a 2 MB SA-1 image; the audio driver on an SA-1 cart (the music was heard on 2026-12-22)
+
+**What ran.** The show as it was before its last change (md5 83753a35), plus the counting and saving.
+Today's ROM (b0244342) differs from it only on a PAL console: the clock of the check for a stopped chip,
+and the rate of three sounds. On NTSC the two draw the same pictures over 5,500 frames.
+
+**Still open.** A person watching the repaired show on a television. Any PAL console. Any other cartridge, and the original chip. The figures
+come from one round on one console. General-purpose DMA uses channels 0-3 and 7, never 5.
 
 ## 7. Sound and time
 
@@ -214,7 +232,11 @@ lift, steam, a bicycle bell. To export again, build the driver's compiler as
 `assets/audio/README.md` says and point it at `nightwheel.terrificaudio`.
 
 On a PAL console the show takes a sixth step in every five frames, so it keeps its
-time and stays with the music. That is tested up to the start of the climb.
+time and stays with the music: over a whole round every step comes within 0.2 s of NTSC's.
+Whatever is counted by the step (the script, the wheel's teeth) must not be compared with
+what is counted by the frame. Until 2026-12-24 the check for a stopped SA-1 did, and told a
+PAL player THE SECOND CHIP STOPPED from about 18 s on; the ticking ran a sixth slower than
+the wheel for the same reason.
 
 ## 8. The figures behind Select
 
@@ -233,7 +255,7 @@ If the SA-1 gives no picture for three seconds, the screen says so in words.
 
 A third live part (a connecting rod or governor).
 
-## 10. What the console showed, and why
+## 10. What the first console run showed, and why
 
 **The fault.** A conversion's source address has three bytes. `sa1_cc1_open` wrote the
 third as 0. The emulator takes the address as an offset into BW-RAM either way. The
@@ -266,7 +288,11 @@ fade differ, which the drawing does not have. The ROM that failed shows 108 wron
 
 **A cost stock emulators do not show.** The core stops the SA-1 while a conversion is
 open. With that played too, a picture takes 401 of its 524 lines at the
-most: 23 % spare, not the 30 % of §4, and none late.
+most: 23 % spare. The console itself needed 327, so it draws faster than either emulator.
+
+**Confirmed.** The check below ran on that console on 2026-12-24, twice, with the
+cart's autosave off and on: ways 1 to 3 1,280 wrong tiles from tile 256 on, ways 4 to 6
+none. That is the rule above, and the cure.
 
 **The check.** `make nightwheel_diag` builds `nightwheel_diag.sfc`
 (`game/nightwheel/diag.asm`): 416 known tiles sent in six ways, 8 times each, read back
@@ -280,3 +306,11 @@ as started, and when it is over, 12 s after boot, writes the result twice into t
 bytes of the two picture claims. The firmware writes all 32 KiB to the save file on the
 way back to its menu. `tools/nightwheel_decode.py FILE.srm` prints the table and the
 verdict. If the SA-1 hangs it says so, after 25 s at the most.
+
+**The show, without eyes.** `build/nightwheel_show_usb.sfc` (`-D NW_SAVE -D NW_SNAP`,
+`game/nightwheel/snap.asm`) plays one round, takes no buttons, and is done 91 s after boot.
+At twelve places it stops time and compares the live tiles in VRAM with the bitmap they came
+from: wheel, gear and moon, both picture buffers. The save then holds the figures of §8, the
+wrong tiles, and sums that the same script compares with `tools/nightwheel_known.json`,
+the emulator's. On the emulator with the board's rule the old address reads as broken at
+eight of the twelve.
