@@ -2972,3 +2972,7 @@ channel 5").
 - **surprise, MEDIUM:** a 90-second round read back by a script found what every picture
   test had missed: on PAL the show announces a dead chip (two clocks subtracted that run
   at different speeds). The picture reference masks every letter, so it could not see it.
+- **surprise, MEDIUM:** "late, never stuck" was believed of the delivery because the strained
+  build is late now and then. Late *every* time, it never moves on, and the count of late
+  pictures stays 0. Sweeping one delay until it breaks showed in minutes what the
+  strained build could not: strain at random AND strain constantly.

@@ -58,7 +58,7 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `msu1_fmv_demo` | 1.11.2 | played to the end at 30 fps; the ROM's own fault counters all read zero (two builds were run, today's among them; which one the counters came from was not recorded) |
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | "worked great"; no on-screen readings were written down |
-| `nightwheel` | - | not run yet ([`nightwheel.md`](nightwheel.md) §6 lists what is new to the console) |
+| `nightwheel` | not recorded | 2026-12-24, a whole round, nobody watching, read back over USB: 0 of 2,431 pictures late, no wrong tile, the emulator's pixels ([`nightwheel.md`](nightwheel.md) §6). Its first build, two days before, broke up there (§10) |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
 
 Two limits on that table:
