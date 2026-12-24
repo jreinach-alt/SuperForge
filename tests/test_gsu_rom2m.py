@@ -77,3 +77,73 @@ def test_a_wrong_word_is_noticed_by_all_five(tmp_path, bank, at):
     p.write_bytes(rom)
     bad, rows, _ = run(p)
     assert bad == [0x8000 + bank] * 5 and rows[-1] == "FAILED" and sum(r.endswith(f"WRONG AT ${bank:02X}") for r in rows) == 5, (bad, rows)
+
+
+# ---- the one nobody looks at: its result in the save RAM ------------------------------------------------
+USB = BUILD / "gsu_rom2m_usb.sfc"
+
+
+@pytest.fixture(scope="module")
+def usb():
+    r = run_make("gsu_rom2m_usb")
+    assert r.returncode == 0, r.stdout + r.stderr
+    return USB
+
+
+def saved(rom, frames=60, before=None):
+    """The cart RAM as the loader writes it to a .srm: 32 KB."""
+    from machine import Machine
+    m = Machine(str(rom))
+    try:
+        if before is not None:
+            m.write_bytes(28, 0, before)
+        m.advance(frames)
+        return bytes(m.read_bytes(28, 0, 32768))
+    finally:
+        Machine.close_current()
+
+
+def test_the_save_of_a_good_run(usb):
+    from tools.gsu.save_decode import decode
+    head = usb.read_bytes()[0x7FB0:0x7FE0]
+    assert head[0x26] == 0x15 and head[0x0D] == 0x05 and head[0x27] == 0x0B and head[0x28] == 0, "battery, 32 KB, 2 MB"
+    save = saved(usb)
+    text, code = decode(save)
+    assert code == 0 and text[-1] == "ALL PASS" and "run 1," in text[0] and sum(t.endswith("OK") for t in text) == 5, text
+    text, code = decode(saved(usb, before=save))                          # the same cart again
+    assert code == 0 and "run 2," in text[0], text
+
+
+def test_the_save_of_a_bad_image(usb, tmp_path):
+    from tools.gsu.save_decode import decode
+    rom = bytearray(usb.read_bytes())
+    rom[63 * 0x8000 + gen.AT[3]] ^= 1
+    (tmp_path / "bad.sfc").write_bytes(rom)
+    text, code = decode(saved(tmp_path / "bad.sfc"))
+    said = "\n".join(text)
+    got = gen.word(63, gen.AT[3]) ^ 1
+    assert code == 1 and text[-1] == "FAILED" and said.count(f"WRONG, first in bank $3F: it read ${got:04X}") == 5, text
+    assert said.count("251 of 252 words") == 2, text
+
+
+def test_a_save_that_is_no_result(usb):
+    from tools.gsu.save_decode import decode
+    save = bytearray(saved(usb))
+    save[0x2000 + 500] ^= 4                                               # one copy damaged: the other tells, and it is said
+    text, code = decode(save)
+    assert code == 1 and "ALL PASS" in text and "sum is wrong" in text[-1], text
+    save[0x4000 + 12] ^= 1
+    assert decode(save)[1] == 2
+    for at in (0x2000, 0x4000):
+        save[at:at + 8] = b"R2MSTART"
+    text, code = decode(save)
+    assert code == 2 and "did not finish" in text[1], text
+    assert decode(bytes(32768))[1] == 2 and decode(b"")[1] == 2
+
+
+def test_the_start_is_marked_before_anything_is_read(usb):
+    """Cut off at any moment there is a mark, or nothing of ours: never an old result."""
+    from tools.gsu.save_decode import decode
+    old = saved(usb)
+    seen = {decode(saved(usb, n, before=old))[1] for n in range(1, 24, 2)}
+    assert seen <= {0, 2} and 0 in seen

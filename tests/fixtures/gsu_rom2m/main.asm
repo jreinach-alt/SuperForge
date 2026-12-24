@@ -32,10 +32,16 @@ OUT      = ES_G_R2M_OUT_LONG
 
 .include "rom2m.inc"
 .include "read.inc"
+.ifdef R2M_USB
+.include "save.asm"
+.endif
 
 MAIN:
     .a16
     .i16
+.ifdef R2M_USB
+    jsr save_begin
+.endif
     lda #0
     ldx #(WAYS * 2 - 2)
 :   sta z:DP_BAD, x
@@ -53,6 +59,9 @@ MAIN:
     inx
     cpx #(WAYS * 2)
     bcc @way
+.ifdef R2M_USB
+    jsr save_block
+.endif
     jmp show
 
 ; every word of one way against r2m_want. Clobbers A X Y.
@@ -71,6 +80,12 @@ check:
     ldy z:DP_WANT
     cmp a:r2m_want, y
     beq @ok
+.ifdef R2M_USB
+    ldx z:DP_WAY
+    ldy z:DP_BAD, x
+    bne @ok
+    sta f:GOT, x
+.endif
     ldx z:DP_WAY
     lda z:DP_BAD, x
     bne @ok                         ; (the first one counts)

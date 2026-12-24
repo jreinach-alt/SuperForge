@@ -1,0 +1,7 @@
+# gsu_rom2m_usb - gsu_rom2m's own source (R2M_USB): its result also goes into the save RAM. Started over
+# the cart's USB link, nobody looks. tests/test_gsu_rom2m.py.
+globals = ["rom2m", "rom2m_save"]
+
+[[scene]]
+id = "proof"
+features = []

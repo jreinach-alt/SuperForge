@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 218 dirs under `engine/features/` accounted for.** 109 feature &middot; 56 blob &middot; 3 companion &middot; 31 consumer &middot; 19 game_logic.
+**All 219 dirs under `engine/features/` accounted for.** 109 feature &middot; 56 blob &middot; 3 companion &middot; 31 consumer &middot; 20 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -814,6 +814,7 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `region` | **feature** | global | `dp` | &mdash; |
 | `rgb_gradient` | **feature** | scene | `rom`, `hdma`&times;3, `reg` | &mdash; |
 | `rom2m` | **game_logic** | unused | `vram`&times;2, `cgram`, `dp`, `wram`&times;2, `rom`, `dma_init`, `reg`, `gsu_ram`&times;2 | &mdash; |
+| `rom2m_save` | **game_logic** | unused | `wram`, `gsu_ram`&times;2 | `rom2m` |
 | `room_bg` | **feature** | unused | `vram`&times;4, `cgram`&times;2, `dma_init`, `reg` | `room_rom` |
 | `room_hero` | **consumer** | unused | `vram`, `cgram`, `oam`&times;2, `dma_init`, `reg` | `oam_sprites`, `hero_rom` |
 | `room_logic` | **game_logic** | unused | `oam`, `dp`&times;2 | `room_hero`, `window_iris` |
@@ -955,6 +956,7 @@ machine-written.
 | `copytest` | **game_logic** — `gsu_copytest`'s state in every mode: its NMI's words (`ct_dp`, pinned at DP $C0) and THE RESULT (`ct_rec`, a `gsu_ram` data claim with `battery = true`, header $15), written before each part runs and read before anything else at boot, so a dead run is shown and never restarted |
 | `copytest_cards` | **game_logic** — `gsu_copytest`'s full-screen cards: the 4 KB copy target at the demo's own OBJ address with a guard behind it, a map and fonts where a runaway copy arrives last, the card's colour in CGRAM, and the three DMA channels under test (`ct_c1` / `ct_c4` / `ct_c5`) |
 | `rom2m` | a 2 MB SuperFX image's proof: 63 banks of words that say where they lie, the GSU's reading program and what it read (`tests/fixtures/gsu_rom2m`) |
+| `rom2m_save` | The 2 MB proof's result in the save RAM, twice (`tests/fixtures/gsu_rom2m/save.asm`): for a console started over the cart's USB link, where nobody looks at the screen. Its battery claim makes the header say $15, on which a cart loader writes the RAM to a .srm; `tools/gsu/save_decode.py` reads that. |
 | `copytest_hud` | **game_logic** — the big font inside `gsu_m7_demo`'s scene, so `gsu_copytest` can label the running demo in its HUD band |
 | `dialog` | **DIALOG (debut)** — the opaque BG3 message window: a nine-patch panel of OPAQUE 2bpp CHR drawn over a RUNNING scene, paged text flowing inside it, closing back to the scene it covered. The two things `bg_text` structurally cannot do — index 0 is transparent by hardware so a box of font glyphs is not a box, and every bg_text entry point but the 4-word `txt_q` writes VRAM under forced blank at scene ENTER. Claims NO PPU register (bg_text still owns BG3's layer set, the scene's BG feature still owns BGMODE/TM) and commits its whole row span through one vblank `hdma`+`dma` claim — the shape `text_dp`'s own toml prescribes for a tilemap block. Its page is a second `kind="chr"` claim reached at tile 512 from BG3's base, with the reach ASSERTED from emitted symbols because docs/09 §5.1's `reach =` field does not exist yet |
 | `dlg_rom` | `dialog`'s nine nine-patch tiles + its 4-colour panel sub-palette |

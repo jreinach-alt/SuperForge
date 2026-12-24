@@ -669,6 +669,25 @@ $(BUILD)/gsu_rom2m.sfc: $(R2M)/main.asm $(R2M)/read.gsu $(R2M)/gen.py $(R2M_MAP)
 .PHONY: gsu_rom2m
 gsu_rom2m: $(BUILD)/gsu_rom2m.sfc
 
+# The same proof, its result in the save RAM: for a console nobody looks at (tools/gsu/save_decode.py).
+R2U     := tests/fixtures/gsu_rom2m_usb
+R2U_MAP := $(BUILD)/rom2m_usb
+$(R2U_MAP)/engine_state_globals.inc $(R2U_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(R2U)/game.toml $(R2U)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(R2U) --features-dir engine/features --out $(R2U_MAP)
+
+$(BUILD)/gsu_rom2m_usb.sfc: $(BUILD)/gsu_rom2m.sfc $(R2M)/save.asm $(R2U_MAP)/engine_state_globals.inc
+	$(PY) tools/gsu/asm.py $(R2M)/read.gsu --strict -I $(R2M_MAP) --prefix RD_ --org-symbol ES_G_R2M_IMG \
+		--map $(R2U_MAP)/symbol_map.json -o $(R2U_MAP)/read.bin --inc $(R2U_MAP)/read.inc --list $(R2U_MAP)/read.lst
+	$(CA65) -D R2M_USB=1 -I $(R2U_MAP) -I $(R2M_MAP) -I $(VROM) -I $(R2M) --bin-include-dir $(R2U_MAP) --bin-include-dir $(R2M_MAP) \
+		-o $(BUILD)/gsu_rom2m_usb.o $(R2M)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_2m.cfg -o $@ $(BUILD)/gsu_rom2m_usb.o
+	$(PY) tools/fix_checksum.py $@
+
+.PHONY: gsu_rom2m_usb
+gsu_rom2m_usb: $(BUILD)/gsu_rom2m_usb.sfc
+
 # ---- sprite_game: the OBJ-only catch game -
 # The oam_sprites ISOLATION rail: no BG feature, no text — two 8x8 sprites
 # from ONE shared tile through TWO OBJ palettes, over the backdrop colour.

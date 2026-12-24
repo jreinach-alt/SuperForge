@@ -1,0 +1,24 @@
+# rom2m_save - the 2 MB proof's result for whoever cannot see the screen: two copies of one
+# block (tests/fixtures/gsu_rom2m/save.asm) in battery-backed cart RAM, which a cart loader
+# writes to a .srm file. tools/gsu/save_decode.py reads them there, so they are pinned.
+name = "rom2m_save"
+role = "game_logic"
+depends = ["rom2m"]
+
+[[claims.gsu_ram]]
+name = "r2m_save0"
+kind = "data"
+bytes = 2048
+at = 0x2000
+battery = true
+
+[[claims.gsu_ram]]
+name = "r2m_save1"
+kind = "data"
+bytes = 2048
+at = 0x4000
+battery = true
+
+[[claims.wram]]
+name = "r2m_got"
+bytes = 16               # the first wrong word of each way, as it was read; the run's number; a sum
