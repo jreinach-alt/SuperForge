@@ -2539,6 +2539,10 @@ class MesenRunner:
         resumes PAST a break that had already landed, and the caller then reads
         state off a *running* machine.
 
+        It returns with the machine PARKED: a stop that turns out to be running
+        after the settle is not reported (it used to be, and the break after it
+        was then lost: tests/test_run_to_break.py). Still:
+
         A True IS NOT A PROOF THAT A BREAKPOINT MATCHED — read this before
         asserting on a False. The break test above is "execution is stopped AND
         the master clock moved", and Mesen's `IsExecutionStopped()` is
@@ -2580,6 +2584,17 @@ class MesenRunner:
             if self._lib.IsExecutionStopped():
                 if clock0 is None or self._master_clock() != clock0:
                     self._settle_at_break()
+                    if not self._lib.IsExecutionStopped():
+                        # Told of a stop, and the machine runs on: the flag
+                        # was a pause of the thread (docstring above), and a
+                        # descheduled thread kept the clock still for the
+                        # settle's three reads. Returning here loses the NEXT
+                        # break: it lands while the caller reads state, and the
+                        # caller's next call takes it for the one it has had
+                        # and resumes past it (measured: every time the
+                        # caller is held up there; tests/test_run_to_break.py).
+                        clock0 = stalled_since = None
+                        continue
                     self._frame_stepping = True
                     return True
                 if stalled_since is None:

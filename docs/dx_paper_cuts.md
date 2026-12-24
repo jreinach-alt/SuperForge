@@ -3227,3 +3227,19 @@ channel 5").
   its pictures, and said nothing. Its list of cells comes from the generator's
   own outline of the view, which folds when points lie almost in one line. A
   total over the run hid it; the least of any one picture shows it at once.
+
+## The breakpoint that was told of while the machine ran (2026-12-24)
+
+- **surprise, HIGH:** `MesenRunner.run_to_break` could return with the machine still running: the core's "stopped" flag is
+  also up while one of its locks holds its thread, and on a loaded host the clock then stood still for the settle's
+  three reads. The next real break landed while the caller read its state; the caller's next call took it for the one it
+  had been told of, and resumed past it. A store lost that way reads "a frame was not armed", a frame wait "a tick ran
+  over". Found in another game's frame probe: the core's own execution counts had the stop, the probe had not, and with
+  the caller held up 30 ms at each such return the next break was lost every time. Fixed at the root, with a scripted
+  core as the test (`tests/test_run_to_break.py`). The stray stops at odd addresses that several scripts filter out
+  were the same fault: 34 to 45 in some 11,000 stops before, none in 9,000 after.
+- **easy, HIGH: ask the emulator for its own count.** `GetMemoryAccessCounts` on the instruction's ROM byte says how often it
+  ran. A probe by breakpoints should compare its tally with that before it reports a gap.
+- **easy, MEDIUM: the lockstep core stops at any picture line** (`RunFramesSync(frames, line)`), and `GetConsoleState` there
+  has the DMA registers and the program counter. A probe built on it gives the same records every time.
+  A step costs about 2 ms, so step where something is expected.
