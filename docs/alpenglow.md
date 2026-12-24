@@ -161,6 +161,8 @@ cart RAM each picture began with; the output is Mesen's, byte for byte. Its figu
 - not in it are the 6 to 7 lines in which the NMI between a picture's two frames takes the cart's RAM for the matrix rows;
 - the film, all 5,080 pictures: none is late at line 201. All but four are done before line 185 (a recorded one before 157: its band begins 28 lines
   earlier); the four are 1771 (194 of 201), 3458 (163 of 173, the first live one behind the canyon), and 3175 and 3232 of the recorded ones (158 and 157 of 173). The dearest of each scene: city 171, highway 59, harbour 194, farms 50, foothills 184, valley 163 of 173, arch 182, village 181, home 61;
+- the whole film, 65816 and chip together, on a Mesen core slowed to the same costs (reads, writes, refills, pixels beside the program): two
+  pictures come late, 1771 and 3458, the two the bench calls the tightest, 56 s apart. If the console says 2, it is these;
 - the film as it was before (md5 0217254e) would have been late at 32 of 508 pictures looked at: before the canyon (3000-3107,
   up to line 309), under the door (3630-3790), in the village (4170-4270), a few in the city and the harbour.
 

@@ -4,7 +4,8 @@ film, under ONE console region. A helper for tests/test_alpenglow.py, not a test
 
     SF_REGION=ntsc python3 tests/film_vblank_probe.py '{"pictures": [...], "frames": n}'
 
-Runs the film to each picture and breaks there on every write to $420B and $420C.
+Runs the film to each picture and breaks there on every write to $420B and $420C (or to "ports" alone: with
+[16908], $420C, {"pictures": [4], "frames": 10160} is the whole film, every VBlank's end).
 Prints one `SFVBL {json}` line: per picture every hit [line, hclock, pc, A]."""
 from __future__ import annotations
 
@@ -48,16 +49,17 @@ def main() -> int:
         for want in sorted(spec["pictures"]):
             while (left := want - 3 - u16("US_SHOWN")) > 0:
                 r.frame_step(min(2 * left, 60) if left > 3 else 1)
-            hits, f0 = [], None
-            with r.breakpoints([(MT.SnesMemory, 0x420C, "write"), (MT.SnesMemory, 0x420B, "write")]):
+            hits, f0, frames = [], None, set()
+            with r.breakpoints([(MT.SnesMemory, q, "write") for q in spec.get("ports", (0x420C, 0x420B))]):
                 while r.run_to_break(max_frames=200):
                     st = r.snes_state_snapshot()
                     fc, sl, hc = pos()
                     f0 = fc if f0 is None else f0
                     if fc - f0 >= spec["frames"]:
                         break
+                    frames.add(fc)
                     hits.append((sl, hc, st.cpu_pc, st.cpu_a & 0xFF))
-            out.append(dict(picture=want, now=u16("US_SHOWN"), hits=hits, late=u16("ES_FS_CTL", 26), behind=u16("ES_FG_CTL", 8), skips=u16("US_SKIPS")))
+            out.append(dict(picture=want, now=u16("US_SHOWN"), hits=hits, frames=len(frames), late=u16("ES_FS_CTL", 26), behind=u16("ES_FG_CTL", 8), skips=u16("US_SKIPS")))
     finally:
         r.stop()
     print("SFVBL " + json.dumps(out))

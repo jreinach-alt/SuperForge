@@ -190,7 +190,7 @@ def test_the_stream_fits_the_vblank(region, lines):
     r = subprocess.run([sys.executable, str(ROOT / "tests/film_vblank_probe.py"), pr], capture_output=True, text=True, timeout=1800, env=dict(os.environ, SF_REGION=region))
     line = next((x for x in r.stdout.splitlines() if x.startswith("SFVBL ")), None)
     assert line, f"probe failed:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}"
-    rom, worst = ROM.read_bytes(), (99.0, 0)
+    rom, worst, seen = ROM.read_bytes(), (99.0, 0), 0
     for d in json.loads(line[6:]):
         armed, core = 0, []
         for ln, hc, pc, ch in d["hits"]:
@@ -203,9 +203,11 @@ def test_the_stream_fits_the_vblank(region, lines):
             elif op == b"\x8d\x0b\x42":
                 assert not ch & 1 << 5, "a GP-DMA on channel 5"
                 assert not armed or 1 <= ln <= 60 or ln >= 225, f"picture {d['now']}: a GP-DMA starts on line {ln} beside HDMA"
-        assert len(core) >= 11 and min(core) >= 225 and d["late"] == d["behind"] == 0, d
+        seen += len(core)                                 # (a break lost would be a VBlank nobody has looked at)
+        whole = 12 - (d["hits"][0][0] < 225)              # (the PPU's frame begins with the VBlank: the first may lack its own)
+        assert d["frames"] == 12 and len(core) == whole and min(core) >= 225 and d["late"] == d["behind"] == 0, d
         worst = min(worst, (lines - max(core), d["picture"]))
-    print(f"\nALPENGLOW-VBLANK {region}: worst margin {worst[0]:.2f} lines, at picture {worst[1]}")
+    print(f"\nALPENGLOW-VBLANK {region}: worst margin {worst[0]:.2f} lines, at picture {worst[1]}; {seen} VBlanks looked at, 11 or 12 at each of {len(json.loads(line[6:]))} places")
     assert worst[0] >= 7
 
 
