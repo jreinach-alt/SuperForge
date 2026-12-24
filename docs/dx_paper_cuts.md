@@ -3085,8 +3085,9 @@ channel 5").
   exist now (`test_every_corner_is_where_one_shared_world_has_it`).
 - **surprise, HIGH:** I had looked at the stepped decks in my own stills and called
   them a look. If two pieces of one thing do not meet, measure.
-- **surprise, HIGH:** the console's SuperFX (chip version 4) needs about 22 % longer
-  than Mesen's for the same work. Budget with that, or count late pictures.
+- **surprise, HIGH:** the console's SuperFX (chip version 4) had 105 late pictures where Mesen had none.
+  We wrote "about 22 % slower" here: that was INFERRED from this one run (Mesen has as many with a
+  deadline 80 lines earlier), never timed. See 2026-12-24 below: 1.16 to 1.41, by what a picture does.
 - **my mistake, HIGH: "late 0" that could not have been anything else.** `US_CHIP`
   stretches the measured line (`US_DONE`, which the governor reads), not the real
   deadline, so `late` still counts by Mesen's faster chip. Under it, count pictures
@@ -3194,6 +3195,20 @@ channel 5").
 - **clunky / MEDIUM** — the renderer's tables overflow in silence (350 corners, the village had 383): the picture falls apart instead of the build.
   `scene_gen.py` says the film's own maxima now; a check in `cast.py` would be better.
 - **surprise / LOW** — a data file one table longer than its claim shows up as "drifted" on the NEXT file in the bank.
+- **my mistake / HIGH** — "the dearest picture is done by line 184 of 201 at the console's speed" was false for a day of planning.
+  The figure came from a fit made for an earlier renderer and other scenery, and nobody asked it a question whose answer was
+  known. In Mesen itself the line was 193. Check a model against one measured picture every time it is used for a new scene.
+- **surprise / HIGH** — Mesen charges nothing for a GSU read of cart RAM. A flat factor hides that; a simulation of our own runs the
+  real jobs on the cart core's published source in half a second a picture and gives the console's late pictures (94 for 105). It should have been
+  the first tool, not the last.
+- **surprise / HIGH** — what cost the most was invisible: houses beside us, wholly outside the picture, 42 lines each because the near
+  plane cut all their faces; black walls on black ground; flat cells copied once more only to clear them. The planner of hidden
+  things counted by mesh NAME, and there were four houses of one name. Ask of each object: does the picture change without it?
+- **surprise / HIGH** — a page only a rare user sees had never been looked at: "Multitap" (and "No answer") came up as garbage
+  since the canyon went in, and with a multitap the NMI even copied through a pointer nobody had set. The words stood right in the
+  tilemap. `tests/test_alpenglow_card.py` now reads all three pages from the screen, with the font.
+- **surprise / MEDIUM** — a test over all pictures compared nothing in 432 of them, and passed: the outline of the view was folded.
+  A comparison has to fail when it compared nothing.
 - **clunky / LOW** — a job stopped by a pattern is a rule broken; `setsid` and the recorded process group make "my own
   jobs only" easy.
 

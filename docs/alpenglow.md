@@ -60,12 +60,12 @@ bands of eight lines are water, so it crosses from panorama to floor without a s
 **The recorded valley.** `valley.py` flies the film's camera through walls the chip could not draw at that rate, over the
 same painted ground, and makes each picture 128 lines of tiles: at most 294 new ones, in 64 colours of its own (where a picture has
 more, the tiles that differ least are made alike: about 4 in 100 are touched). `lz.py` packs them to 3.7 KB at
-most, 951 KB in all: each may copy from itself and from the picture before it (alone they would be 1,146 KB). So none may be left out,
+most, 940 KB in all: each may copy from itself and from the picture before it (alone they would be a fifth more). So none may be left out,
 and in these 12 s the film's clock waits for a late picture. (A 50 Hz console shows 25 a second,
 and so is 2.3 s behind the song when the canyon ends; then its clock runs a tenth faster, for 22 s, and in the village they are together again.) In the ROM's last 31 banks they stand in no order; `ag_tape` knows where. On the console: ROM to WRAM, WRAM to the cart's RAM, the chip unpacks
 and makes map and tiles beside the plane it draws (`unpack`, `video`), and a longer blank, under the lower black bar, copies them into
-the VRAM where the floor was. Two halves take turns, so a picture is never seen half made. The chip has time to spare: with the deadline 80 lines
-earlier than it is, which is what the console's slower chip amounts to, none of the recorded ones is late (before `v_both` 43 of 337 were). BG1 shows them in Mode 1; the sky behind is
+the VRAM where the floor was. Two halves take turns, so a picture is never seen half made. On the cart core too the chip has time
+to spare (section 1): done by line 158 of 173 at the latest (before `v_both` 43 of 337 were late in the emulator already). BG1 shows them in Mode 1; the sky behind is
 the backdrop and a table of light. Beside the last 24 pictures the floor's own 32 KB return into the places those no longer use
 (`Tape.loads`), so the first live picture follows the last recorded one like any other. `film.toml` may not change the camera there
 without a new recording: the build stops and says so.
@@ -151,15 +151,34 @@ of 1/1024 turn, so that all pieces of a thing are rounded alike. A face with a c
 the inside; what lies between them is the floor's own paint. As a polygon it filled half a
 picture when one flew over it (10,000 px, 112 units of 72).
 
-**The console's chip is slower than Mesen's**: by about 22 %. The free flight, on a console, flew 1,845
-pictures with 105 late frames; Mesen has those numbers only with a deadline 80
-lines earlier. `cost.py` reckons with it (`CHIP`): the dearest staged picture is done by line 184 of 201 at that speed.
+**How long the console's chip needs, we do not take from the emulator.** Mesen charges nothing for a GSU read of cart RAM, and here
+everything lives there. A simulation that is not in this repository, called the bench here, runs our two jobs on the cart core's own published source (a simulation, not yet confirmed by a console), from the
+cart RAM each picture began with; the output is Mesen's, byte for byte. Its figures:
 
-**What a millisecond buys.** The draw job may take about 26.5 ms. Measured over
-60 pictures, roughly: 0.07 ms a filled 16 x 16 cell, 0.03 an empty one looked at,
-0.05 a small polygon, 0.01 a face that looks away. Few big things are cheaper
-than many small ones. `rehearse.py ART FROM TO EVERY` prints cells, units and that line for
-any stretch of the film: place scenery with it, not by trial on the emulator.
+- the jobs take 1.16 to 1.42 times as long as in Mesen, 1.31 on average: most where there are many small faces;
+- the first console run is reproduced: 1,845 pictures and 105 late on the console, 1,852 and 94 on the bench,
+  1,847 and 104 with a deadline 6 lines earlier. So we plan with line 185 and not with 201;
+- not in it are the 6 to 7 lines in which the NMI between a picture's two frames takes the cart's RAM for the matrix rows;
+- the film, all 5,080 pictures: none is late at line 201. All but four are done before line 185 (a recorded one before 157: its band begins 28 lines
+  earlier); the four are 1771 (194 of 201), 3458 (163 of 173, the first live one behind the canyon), and 3175 and 3232 of the recorded ones (158 and 157 of 173). The dearest of each scene: city 171, highway 59, harbour 194, farms 50, foothills 184, valley 163 of 173, arch 182, village 181, home 61;
+- the film as it was before (md5 0217254e) would have been late at 32 of 508 pictures looked at: before the canyon (3000-3107,
+  up to line 309), under the door (3630-3790), in the village (4170-4270), a few in the city and the harbour.
+
+Two figures that stood here were wrong: "about 22 % slower" was no timing but inferred from that console run, and a flat factor cannot be right;
+"the dearest picture is done by line 184 at that speed" came from a fit older than the renderer: in Mesen itself, at Mesen's speed, it
+was line 193. `cost.py` is a new fit, to the bench, within 8 lines (rms), 31 at worst: for placing scenery, no more. The bench judges. Mesen's
+own times, to set beside it:
+
+```bash
+python3 tests/film_chip_probe.py run build/alpenglow.sfc ROWS.npy
+python3 tests/film_chip_probe.py table ROWS.npy 201
+```
+
+**What the time goes into** (cart core, clocks of 21.48 MHz; a picture has 623,000 from its beginning to line 201): 2,700 a 16 x 16 cell that is copied to its
+tiles, 2,900 one of a colour that has its tile already (it is looked through and cleared), 1,100 an 8 x 8 one, 650 an edge, 1,100 a face, seen or not, 6,700 one that the near plane
+cuts. Few big things are cheaper than many small ones, and nothing is dearer than what nobody sees: a house beside us, all of it
+behind the picture's edge, cost 42 lines. `cast.py` leaves out whoever changes no dot of a picture (`plan_hidden`), the plane's shadow too.
+`rehearse.py ART FROM TO EVERY` prints the line for any stretch of the film.
 
 **Never a hole.** If a picture is short of a tile after all, `fs_irq` does not show it: the last one stays for two frames
 more, and `FS_HELD` counts it. In the film none is.
@@ -192,8 +211,7 @@ Dashes of light lie on the water from the camera's own point toward the sun, as 
 
 `tests/test_alpenglow.py` runs the film from the first picture to the last one at the console's frame rate and compares every one with
 the plan it was made from: all cells of the ground in view, the matrix, the hour's colours, tiles and sprite list of every 9th
-picture byte for byte, every 40th whole screen, every 7th recorded picture as a whole, and all pictures beside its two seams. None may be late, held back or left out. (A gap: in 432 pictures up to 1,833 the outline of the ground in view
-comes out folded, `way.corners`, and none of its cells are compared.) `AG_UPTO=3740` stops before the door.
+picture byte for byte, every 40th whole screen, every 7th recorded picture as a whole, and all pictures beside its two seams. None may be late, held back or left out. `AG_UPTO=3740` stops before the door.
 
 ## 4. A 2 MB image
 
@@ -213,10 +231,17 @@ cannot grow longer than 5,120 pictures (39 more) without a bank for the camera a
 
 **The film has not run on a console.** An earlier build of the same renderer has, as the free flight in a 512 KB ROM (a 1992
 NTSC SNES with an FXPak Pro). It showed faults that were then fixed, among them a viaduct whose pieces did not meet, and it
-counted the late pictures section 1 budgets with. Open for the film:
+counted the late pictures section 1 compares its bench with.
+
+**To ask it: `make alpenglow-console`.** The same film (`AG_CONSOLE`, `game/alpenglow/check.asm`; the shipping ROM has not a byte of
+it), counted while it runs. Behind GOOD NIGHT it says IT RAN SMOOTHLY or how many pictures came late; SELECT shows one page of figures,
+START plays again. *Came late* is what an eye could see: the picture before it stood longer than two frames. *Chip not done* and *Copy
+began too late* are two reasons for that; with both at 0 it was the 65816. *Chip done* is the latest line of a picture's second frame, as
+the idle 65816 saw it. *VBlank done* is taken at the end of the film's own VBlank work; the HDMA re-arm behind it is not in it.
+
+Open for the film:
 
 - the V-timer's interrupt and the GSU's STOP on one IRQ line;
-
 - two GSU jobs a picture, the first polled by the 65816;
 - Game Pak RAM to WRAM (WMDATA) and WRAM to Game Pak RAM by DMA;
 - a VRAM copy continued in lines 1-14 under forced blank, and forced blank from
@@ -229,5 +254,5 @@ counted the late pictures section 1 budgets with. Open for the film:
 - the sound chip's own clock against the picture's over a whole film.
 - a window by HDMA on channel 0 (WH0, WH1), and all copies on channel 1;
 - the recorded pictures: a blank from line 174 on with up to six DMAs in it, forced blank to line 36 under the upper bar, the GSU
-  unpacking, 951 KB of the ROM's second half read by DMA;
+  unpacking, 940 KB of the ROM's second half read by DMA;
 - Mode 1 and Mode 7 in turn: BG1's map and tiles change place in one VBlank, twice in the film.
