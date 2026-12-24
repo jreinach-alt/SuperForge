@@ -59,6 +59,7 @@ CC BY 3.0, credited in its readme) are **not** present in this repository.
 | `vendor/tad/tad-audio.s` | **verbatim** — sha256 `3ee69484…4a1c822`, byte-identical to `audio-driver/ca65-api/tad-audio.s` fetched live from upstream at `822164b`. SPDX headers intact |
 | `vendor/tad/tad-audio.inc` | **verbatim** — sha256 `63782062…befff088`, same check, same result |
 | `assets/audio/export/tad_audio_data.bin` | **generated**, and embeds two TAD binaries: `Tad_Loader_Bin` (116 B at offset 0) and `Tad_AudioDriver_Bin` (3,218 B at offset 116) — SPC700 code, zlib, same upstream. The remaining 5,116 B is this repo's own song, sound effects and samples |
+| `game/alpenglow/audio/export/tad_audio_data.bin`, `assets/audio/nightwheel/export/tad_audio_data.bin` | **generated**, and embed the same loader and driver binaries as the row above; the rest is this repo's own songs, sound effects and samples. The `.asm` beside each is generated too, SPDX header intact |
 | `assets/audio/export/tad_audio_data.asm` | **generated** by `tad-compiler ca65-export`; the generated wrapper carries `SPDX-License-Identifier: Unlicense`, header intact |
 
 This repository does **not** ship the TAD example project's demo songs, sound
