@@ -74,7 +74,7 @@ def film(tmp_path_factory):
     """Once from the beginning to the end; what every picture had to say."""
     a = Probe()
     e = Expect(a)
-    r = dict(seen=0, blind=0, wrong=[], own=0, views=[], order=[], colours=[], n=a.f.n)
+    r = dict(seen=0, cells=[], wrong=[], own=0, views=[], order=[], colours=[], n=a.f.n)
     r.update(solids=[], compared=0, marks=[(0, (0, 0, 0))])
     st = H.Stage(ROOT / "art/alpenglow", True)
     r["screens"], shot = [], tmp_path_factory.mktemp("film") / "p.png"
@@ -100,7 +100,7 @@ def film(tmp_path_factory):
         if not taped:
             c, bad = e.check(p, a.m.read_bytes(V, 0, 32768))
             r["seen"] += len(c)
-            r["blind"] += not len(c)
+            r["cells"].append((p, len(c)))
             r["own"] += int(e.is_own[c].sum())
             if bad.any():
                 r["wrong"].append((p, int(bad.sum())))
@@ -139,12 +139,10 @@ def test_the_film_runs_to_its_last_picture_and_leaves_none_out(film):
 
 def test_every_cell_in_view_shows_the_painted_world(film):
     print(f"\nALPENGLOW: {film['seen']} cells in {len(film['order'])} pictures, {100 * film['own'] / film['seen']:.2f} % their own tile, the others a likeness")
-    # KNOWN GAP: way.corners gives a folded outline in 432 pictures up to 1,833 (points almost in one line), and then
-    # way.seen finds no cell to compare. The whole-screen test below still looks at every 40th picture there.
-    print(f"ALPENGLOW: no cell compared in {film['blind']} pictures")
+    assert len(film["cells"]) == len(film["order"]) - film["taped"]
+    assert not (few := [q for q in film["cells"] if q[1] < 1200]), ("next to nothing compared in", len(few), "pictures", few[:10])
     if film["stop"] == film["n"] - 1:                                      # (fewer the lower the eye is: a short run is all title and start)
         assert film["seen"] > 2500 * (len(film["order"]) - film["taped"])
-    assert film["seen"] and film["blind"] <= 432
     assert not film["wrong"], film["wrong"][:10]
 
 

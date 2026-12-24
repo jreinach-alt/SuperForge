@@ -37,32 +37,42 @@ EYE_D = S.EYE_BACK                      # the eye is so far behind the camera's 
 
 def corners(f, p):
     """The world points round what picture p shows of the floor, in order: along its leaning edge, then its last line."""
-    a, k, lean, nose = np.radians(f.heading[p]), f.alt[p] / 256, np.tan(np.radians(f.lean[p])), round(f.nose[p])
+    lean, nose = np.tan(np.radians(f.lean[p])), round(f.nose[p])
     out = []
     for x, y in [(x, FIRST - 1 - x * lean) for x in np.linspace(-130, 130, 9)] + [(130, LAST + 1 - nose), (-130, LAST + 1 - nose)]:
-        y = max(y, S.EYE_LINE + 2 * abs(lean) * 130 if x * lean > 0 else 0)     # (nearer the horizon than that a line comes back)
-        d = S.CAM_H * S.FOCAL / (y - S.EYE_LINE)                                # from the eye, camera px
-        r, w = x * d / S.FOCAL * k, (d * (1 - x * lean / (y - S.EYE_LINE)) - EYE_D) * k
-        out.append((f.x[p] + w * np.sin(a) + r * np.cos(a), f.y[p] - w * np.cos(a) + r * np.sin(a)))
-    q = np.array(out)
-    # the hull of them, going round
-    c = q.mean(0)
-    q = q[np.argsort(np.arctan2(*(q - c).T[::-1]))]
-    turn = lambda a, b, c: (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])      # noqa: E731
-    keep = []
-    for v in np.concatenate([q, q[:2]]):
-        while len(keep) >= 2 and turn(keep[-2], keep[-1], v) <= 0:
-            keep.pop()
-        keep.append(v)
-    lo = int(np.lexsort((np.array(keep)[:, 1], np.array(keep)[:, 0]))[0])
-    hull = keep[lo:] + keep[:lo]
-    seen_, out = set(), []
-    for v in hull:
-        t = (round(v[0], 6), round(v[1], 6))
-        if t not in seen_:
-            seen_.add(t)
-            out.append(v)
-    return np.array(out)
+        out.append(on_floor(f, p, x, max(y, S.EYE_LINE + 2 * abs(lean) * 130 if x * lean > 0 else 0)))     # (nearer the horizon than that a line comes back)
+    return hull(out)
+
+
+def on_floor(f, p, x, y):
+    """The world point that picture p shows x px to the right of its middle, on line y (the nose taken off)."""
+    a, k, lean = np.radians(f.heading[p]), f.alt[p] / 256, np.tan(np.radians(f.lean[p]))
+    d = S.CAM_H * S.FOCAL / (y - S.EYE_LINE)                                    # from the eye, camera px
+    r, w = x * d / S.FOCAL * k, (d * (1 - x * lean / (y - S.EYE_LINE)) - EYE_D) * k
+    return f.x[p] + w * np.sin(a) + r * np.cos(a), f.y[p] - w * np.cos(a) + r * np.sin(a)
+
+
+def hull(points):
+    """The convex outline of points, going round. A corner within 1/200 px of the line between its neighbours is left
+    out: `seen` asks each edge for a side, and an edge between two points in almost one place has none. (But only of
+    the finished outline: on the way there, a point that seems to lie on a line may be its far end.)"""
+    q = sorted({(round(float(x), 3), round(float(y), 3)) for x, y in points})
+    turn = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])      # noqa: E731
+
+    def side(q):
+        keep = []
+        for v in q:
+            while len(keep) > 1 and turn(keep[-2], keep[-1], v) <= 0:
+                keep.pop()
+            keep.append(v)
+        return keep[:-1]
+    q = side(q) + side(q[::-1])
+    while len(q) > 3:
+        off = [turn(q[i - 1], v, w) / np.hypot(w[0] - q[i - 1][0], w[1] - q[i - 1][1]) for i, (v, w) in enumerate(zip(q, q[1:] + q[:1]))]
+        if min(off) > .005:
+            break
+        del q[int(np.argmin(off))]
+    return np.array(q)
 
 
 def seen(q, W, H, margin=6.0):
