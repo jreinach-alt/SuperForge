@@ -173,7 +173,6 @@ tick:
     jsr fixed_sprites
     jsr words
     jsr stars
-    jsr sounds
     ; ---- all of OAM while words or stars are up, and 4 frames on: long enough
     ; for a frame that may send it to put them away --------------------------------
     ldx #4
@@ -196,7 +195,8 @@ advance:
     jsr keeper
     jsr lamps
     jsr sparks
-    jmp steam
+    jsr steam
+    jmp sounds                  ; (by the step, as the wheel turns: not by the frame)
 
 ; --- set_step: X = the step ----------------------------------------------------
 set_step:
@@ -2126,9 +2126,9 @@ words:
     lda z:US_BUSY
     beq @alive
     sec
-    lda z:US_FRAME
-    sbc z:ES_NW_ASKF
-    cmp #180                    ; three seconds without a picture
+    lda a:ES_SM_FRAME           ; the clock ASKF was read from: US_FRAME counts steps,
+    sbc z:ES_NW_ASKF            ;   six in five frames on PAL
+    cmp #180                    ; three seconds and more without a picture
     bcc @alive
     lda #3
     bra @set
