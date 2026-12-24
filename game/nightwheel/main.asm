@@ -306,6 +306,9 @@ MAIN:
     lda #nw_job_boot
     jsr sa1_call
     jsr sa1_wait
+.ifdef NW_SNAP
+    jsr show::sn_boot
+.endif
     ldx #(SCENE_SHOW * 2)
     jsr (sm_enter_tab, x)
     ; ---- irq.asm's arm sequence: timer, enable, unmask -----------------------

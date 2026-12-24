@@ -155,6 +155,9 @@ tick:
     .i16
     inc z:US_FRAME
     jsr pump
+.ifdef NW_SNAP
+    jsr sn_tick
+.endif
     jsr advance
     lda z:ES_RGN_PAL            ; at 50 frames a second the show takes a sixth step
     beq :+                      ;   in every five, and keeps its time
@@ -238,6 +241,13 @@ set_step:
 run_script:
     .a16
     .i16
+.ifdef NW_SNAP
+    lda a:SN_WANT
+    cmp #2
+    bcc :+
+    rts                         ; it is all over: the page stays
+:
+.endif
     lda z:ES_INP_CUR
     and #JOY_ANY
     beq @free
@@ -729,6 +739,12 @@ pump:
     sta z:ES_NW_PH            ; the next W1 starts it
 @kick:
     .a16
+.ifdef NW_SNAP
+    lda a:SN_WANT               ; held for a look at what is on the screen
+    beq :+
+    rts
+:
+.endif
     lda z:ES_NW_CAMN            ; passing the wall: nothing live shows, and the
     cmp #NW_SWAP_LO             ;   SA-1 must be idle when the scenes change over
     bcc :+
@@ -2450,10 +2466,13 @@ set_line:
     rts
 @tens:
     .word 1000, 100, 10, 1
-.ifdef NW_DIAG
 .ifdef NW_SAVE
-.include "save.asm"             ; its results into the saved RAM
+.include "save.asm"             ; results into the saved RAM
 .endif
+.ifdef NW_SNAP
+.include "snap.asm"             ; the round nobody watches: looks at itself
+.endif
+.ifdef NW_DIAG
 .include "diag.asm"             ; the console check: another ROM from the same source
 .endif
 .endscope

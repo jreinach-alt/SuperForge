@@ -72,6 +72,7 @@ K_BK  = 120       ; the neighbour sheet's bank
 K_PAIR = 122      ; 1 = the part has neighbour sheets
 K_CNT = 124       ; bytes of the line written
 K_MOON = 126
+NW_DRAWN = ES_I_NW_K + 188      ; (NW_SNAP builds only)
 K_ADR = 128       ; 25 words: where the code left of each tile column starts
 .assert K_ADR + 50 <= ES_I_NW_K_SIZE, error, "nw_kern: the direct page outgrew its claim"
 
@@ -249,6 +250,10 @@ nw_job_draw:
     inc z:K_PAIR
 :
     jsr ck_part
+.ifdef NW_SNAP
+    lda z:K_TIL                 ; for the run nobody watches: how many tiles are its own
+    sta a:NW_DRAWN
+.endif
     lda a:ES_I_NW_JOB + JB_MAP
     beq :+
     jsr ck_map

@@ -51,8 +51,13 @@ NW_T_BLANK   = 191              ;   set 1's last 6 tiles, which no picture reach
 .assert ES_V_NW_CHR_WORDS = (2 * NW_SET + NW_SLOTS * 32) * 16, error, "nw_scr: the CHR claim is the sets and the slots"
 NW_NONE      = $FFFF
 
-; --- nw_vline: A = the scanline now -----------------------------------------
-; in A8 I16, out A16 I16. Clobbers A
+; --- nw_vline: the scanline now ----------------------------------------------
+; CONTRACT nw_vline
+;   entry:    A8 I16 DB=0
+;   exit:     A16 I16
+;   out:      A = the V counter
+;   clobbers: A, N, Z
+;   tail:     rts
 nw_vline:
     .a8
     .i16

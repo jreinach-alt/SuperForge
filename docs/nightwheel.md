@@ -275,3 +275,15 @@ as started, and when it is over, 12 s after boot, writes the result twice into t
 bytes of the two picture claims. The firmware writes all 32 KiB to the save file on the
 way back to its menu. `tools/nightwheel_decode.py FILE.srm` prints the table and the
 verdict. If the SA-1 hangs it says so, after 25 s at the most.
+
+**The show, without eyes.** `build/nightwheel_show_usb.sfc` (`-D NW_SAVE -D NW_SNAP`,
+`game/nightwheel/snap.asm`) plays one round, takes no buttons, and is done 91 s after boot.
+At twelve places it stops time and compares the live tiles in VRAM with the bitmap they came
+from: wheel, gear and moon, both picture buffers. The save then holds the figures of §8, the
+wrong tiles, and sums that the same script compares with `tools/nightwheel_known.json`,
+the emulator's. On the emulator with the board's rule the old address reads as broken at
+eight of the twelve.
+
+**Known fault, PAL only.** The show compares the age of a picture in real frames with a
+counter that runs six steps in five frames there. From about 15 s on it can write THE
+SECOND CHIP STOPPED over a sound picture. Not mended yet.

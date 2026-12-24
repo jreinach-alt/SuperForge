@@ -22,14 +22,19 @@
 ;          that word's place (16 a tile)
 ;   84 12  the sa1 feature's record (docs/sa1.md section 9)
 ;   96  2  the sum of the bytes before it   98  2  the sum of those running sums
-; The magic goes in last: a file with it holds a whole result.
+; The magic goes in last: a file with it holds a whole result. The show's own block
+; (snap.asm) shares bytes 0-19, the sums, and these routines.
 SV_OFS    = NW_MAP_OFS + NW_WBANDS * 64
 SV_A      = ES_B_NW_PIC0_LONG + SV_OFS
 SV_B      = ES_B_NW_PIC1_LONG + SV_OFS
+.ifdef NW_DIAG
 SV_WAYS   = 24
 SV_SA1    = 84
 SV_SUM    = 96
-SV_BYTES  = 100
+.else
+SV_SUM    = SN_SNAPS + SN_COUNT * SN_REC
+.endif
+SV_BYTES  = SV_SUM + 4
 SV_HDR_SUM = (1 << 16) - 34     ; 34 bytes before the end of bank 0
 SV_RUN    = 10
 SV_DONE   = 16                  ; passes
@@ -93,8 +98,13 @@ sv_begin:
     dex
     bpl :-
     rts
+.ifdef NW_DIAG
 sv_magic: .byte "NWCHECK1"
 sv_busy:  .byte "NWBUSY-1"
+.else
+sv_magic: .byte "NWSHOW-1"
+sv_busy:  .byte "NWBUSY-2"
+.endif
 
 ; --- sv_finish: A = SVE_*. Everything, the sums, and last of all the magic -------------
 sv_finish:
@@ -110,9 +120,11 @@ sv_finish:
     lda a:SV_HDR_SUM            ; the header's checksum: which build this is
     ldx #14
     SV_PUT
+.ifdef NW_DIAG
     lda #DG_TILES
     ldx #20
     SV_PUT
+.endif
     sep #$20
     .a8
     lda z:ES_RGN_PAL
@@ -126,6 +138,7 @@ sv_finish:
     SV_PUT
     rep #$20
     .a16
+.ifdef NW_DIAG
     ; ---- the six ways ------------------------------------------------------------
     stz z:DG_WAY
     ldx #SV_WAYS
@@ -174,6 +187,9 @@ sv_finish:
     iny
     cpy #12
     bcc :-
+.else
+    jsr sn_figures
+.endif
     ; ---- the magic belongs to the sum, but goes in last ------------------------------
     stz z:US_TMP                ; the sum
     stz z:US_TMP2               ; the sum of the sums
@@ -209,6 +225,7 @@ sv_finish:
     bpl :-
     rts
 
+.ifdef NW_DIAG
 ; --- sv_note: a wrong word in A, of tile Y; the first of a way is kept. Keeps X, Y ------
 sv_note:
     .a16
@@ -262,3 +279,4 @@ sv_row:
     ora z:US_NOTE
     sta f:DG_ROWS, x
     rts
+.endif

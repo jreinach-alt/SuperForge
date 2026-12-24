@@ -2969,3 +2969,6 @@ channel 5").
 - **easy, LOW:** the board's rule went into a private emulator core in 14 lines, because
   the lockstep patches keep the source tree buildable. A twin inside the ROM had been
   tried first; once the ROM is right, such a twin only agrees with itself.
+- **surprise, MEDIUM:** a 90-second round read back by a script found what every picture
+  test had missed: on PAL the show announces a dead chip (two clocks subtracted that run
+  at different speeds). The picture reference masks every letter, so it could not see it.
