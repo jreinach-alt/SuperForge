@@ -145,6 +145,10 @@ silent:
     inc a
     sta f:check_lost
 .endif
+.ifdef AG_USB
+    lda #2
+    jsr save_block
+.endif
     jsr new_line
     SAY s_noanswer
     ldx #R_BIG
@@ -166,6 +170,10 @@ silent:
 multitap:
     .a16
     .i16
+.ifdef AG_USB
+    lda #4
+    jsr save_block
+.endif
     jsr new_line
     SAY s_multi
     ldx #R_BIG

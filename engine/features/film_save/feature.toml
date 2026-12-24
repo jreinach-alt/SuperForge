@@ -1,0 +1,18 @@
+# film_save - what alpenglow counted, for whoever cannot see the screen (game/alpenglow/save.asm; the build
+# flag AG_USB): a mark in battery-backed cart RAM, where no job of the chip writes, and in WRAM the line the chip
+# was done on, for each picture. The result itself goes into the canvas when the film is over and no job will come.
+# Everything is pinned: the map of the shipping film stays as it is.
+name = "film_save"
+role = "game_logic"
+
+[[claims.gsu_ram]]
+name = "film_mark"
+kind = "data"
+bytes = 8
+at = 0xFFF8
+battery = true           # the header says $15: a cart loader writes all 64 KB to a .srm
+
+[[claims.wram]]
+name = "film_lines"
+bytes = 10240            # a word a picture
+at = 0x10000

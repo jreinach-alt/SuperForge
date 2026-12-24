@@ -66,5 +66,9 @@ CATCH      = 32                     ; more, while the picture is behind the song
 AG_TURN    = 1 << 10                ; panorama columns, px, in a full turn
 TOP_BAR    = 16                     ; the canvas starts on this line
 ; TICK: ok - how long the title waits for somebody, in frames, then the film begins by itself
+.ifdef AG_USB
+TITLE_FOR  = 90                     ; nobody is there
+.else
 TITLE_FOR  = 1800
+.endif
 FILM_REACH = 700 * 4                ; quarter px

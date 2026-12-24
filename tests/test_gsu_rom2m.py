@@ -90,13 +90,12 @@ def usb():
     return USB
 
 
-def saved(rom, frames=60, before=None):
+def saved(rom, frames=60, before=bytes(32768)):                          # (the emulator keeps a battery, too)
     """The cart RAM as the loader writes it to a .srm: 32 KB."""
     from machine import Machine
     m = Machine(str(rom))
     try:
-        if before is not None:
-            m.write_bytes(28, 0, before)
+        m.write_bytes(28, 0, before)
         m.advance(frames)
         return bytes(m.read_bytes(28, 0, 32768))
     finally:

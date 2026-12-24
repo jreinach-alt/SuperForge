@@ -51,6 +51,9 @@ JOY_SEL   = 1 << 13
 boot:
     .a16
     .i16
+.ifdef AG_USB
+    jsr arm                         ; (zeros, should there never be a film)
+.endif
     lda #0
     sta f:LOST
     sta f:ON
@@ -95,6 +98,9 @@ arm:
     ldx #312
 :   txa
     sta f:LINES
+.ifdef AG_USB
+    jsr save_arm
+.endif
     rts
 
 ; CONTRACT blank
@@ -176,7 +182,22 @@ done:
     bcs @told
     lda z:US_T1                    ; VBlanks since the last picture: 1 its first frame, 2 its second, more: late
     cmp #2
+.ifdef AG_USB
+    bcs :+
+    rep #$20
+    .a16
+    txa
+    sbc f:LINES                     ; (C = 0: one more is taken)
+    inc a
+    sta z:US_T0
+    jsr save_line
+    sep #$20
+    .a8
+    bra @told
+:
+.else
     bcc @told
+.endif
     rep #$20
     .a16
     txa
@@ -198,6 +219,9 @@ done:
     sta z:US_T0
 @one:
     .a16
+.ifdef AG_USB
+    jsr save_line
+.endif
     lda z:US_T0
     bmi @back
     ldx #(READY_C - READY)
@@ -257,6 +281,9 @@ picture:
     beq @first
     cpx #3
     bcc @first
+.ifdef AG_USB
+    jsr save_late
+.endif
     lda f:LATE
     inc a
     sta f:LATE
@@ -285,6 +312,13 @@ picture:
     sta f:SCENES, x
 @first:
     .a16
+.ifdef AG_USB
+    lda f:WHEN
+    bne :+
+    lda f:NOW
+    sta f:save_from
+:
+.endif
     lda f:NOW
     sta f:WHEN
 @out:
@@ -296,7 +330,7 @@ ends:   .word FILM_S1, FILM_S2, FILM_S3, FILM_S4, FILM_S5, FILM_S6, FILM_S7, FIL
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
 ;   out:      C = 1: the last picture is up: draw nothing more
-;   clobbers: A, X, N, Z, C
+;   clobbers: A, X, N, Z, C (AG_USB: Y)
 ;   tail:     rts
 ended:
     .a16
@@ -313,6 +347,10 @@ ended:
     jsr picture                     ; the last one counts as well
     lda #2
     sta f:ON
+.ifdef AG_USB
+    lda #0
+    jsr save_block
+.endif
 :   sec
     rts
 @no:

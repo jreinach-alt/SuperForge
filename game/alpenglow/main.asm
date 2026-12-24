@@ -143,6 +143,9 @@ ag_tape:
 .include "card.asm"
 .ifdef AG_CONSOLE
 .include "check.asm"
+.ifdef AG_USB
+.include "save.asm"
+.endif
 .endif
 .include "scenes/film.asm"
 
@@ -240,6 +243,9 @@ FROM_THE_TOP:
 MAIN:
     .a16
     .i16
+.ifdef AG_USB
+    jsr save_begin
+.endif
     sep #$20
     .a8
     jsl Tad_Init                    ; once a power-on, interrupts off

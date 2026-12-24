@@ -647,6 +647,28 @@ $(BUILD)/alpenglow_console.sfc: $(BUILD)/alpenglow.sfc
 .PHONY: alpenglow-console
 alpenglow-console: $(BUILD)/alpenglow_console.sfc
 
+# The console build for the cart's USB link: it starts by itself and leaves its figures in the save RAM (save.asm;
+# tools/gsu/save_decode.py). Its map is the film's with film_save's claims added, or it is not built.
+AGU_MAP := $(BUILD)/agu
+$(AGU_MAP)/symbol_map.json: $(AG_MAP)/symbol_map.json engine/features/film_save/feature.toml $(AG)/game.toml $(AG)/state.toml
+	mkdir -p $(AGU_MAP)/game
+	sed 's/^globals = \[/globals = ["film_save", /' $(AG)/game.toml > $(AGU_MAP)/game/game.toml
+	cp $(AG)/state.toml $(AGU_MAP)/game/
+	$(PY) allocator/allocate.py --game $(AGU_MAP)/game --features-dir engine/features --out $(AGU_MAP)
+	$(PY) $(AG_TOOLS)/same_map.py $(AG_MAP)/symbol_map.json $@ film_save || { rm -f $@; exit 1; }
+
+$(BUILD)/alpenglow_usb.sfc: $(BUILD)/alpenglow.sfc $(AG)/save.asm $(AGU_MAP)/symbol_map.json
+	$(PY) allocator/no_literals.py --map $(AGU_MAP)/symbol_map.json $(AG_ASM) $(AG)/save.asm
+	$(CA65) -D AG_CONSOLE=1 -D AG_USB=1 -I $(AGU_MAP) -I $(VROM) -I $(AG) -I $(AG_GEN) -I vendor/tad -I $(AG_TAD) \
+		$(foreach f,$(AG_FEATS),-I engine/features/$(f)) --bin-include-dir $(AG_GEN) \
+		-o $(BUILD)/alpenglow_usb.o $(AG)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_2m.cfg -o $@ $(BUILD)/alpenglow_usb.o \
+		$(BUILD)/ag_tad_wrapper.o $(BUILD)/ag_tad_data.o
+	$(PY) tools/fix_checksum.py $@
+
+.PHONY: alpenglow-usb
+alpenglow-usb: $(BUILD)/alpenglow_usb.sfc
+
 # Is every byte of a 2 MB SuperFX image there, for both chips? A probe for the console, not
 # a rail (tests/fixtures/gsu_rom2m, tests/test_gsu_rom2m.py).
 R2M     := tests/fixtures/gsu_rom2m

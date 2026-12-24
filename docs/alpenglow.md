@@ -227,7 +227,7 @@ through both windows; a flipped bit is found by all five. The cartridge's core (
 says the same: `address.v` and `gsu.v` (ST_PRF_MEMORY) both take {bank, 15 bits} & ROM_MASK,
 and the mask is the header's size - 1 (`memory.c`). Two things it wants: a header that tells
 the truth, and ROMBR written BEFORE R14, which starts the fetch. The probe has no buttons,
-only a green or a red screen, for a console. **The owner's console says yes** (2026-12-24, 1992 NTSC SNES, FXPak Pro, chip version 4):
+only a green or a red screen, for a console. **A console says yes** (2026-12-24, 1992 NTSC SNES, FXPak Pro, chip version 4):
 `gsu_rom2m_usb`, the same probe with its result in the save RAM, started over the cart's USB link and read with
 `tools/gsu/save_decode.py`: all five ways, 252 of 252 words in both of the GSU's windows.
 
@@ -245,6 +245,12 @@ it), counted while it runs. Behind GOOD NIGHT it says IT RAN SMOOTHLY or how man
 START plays again. *Came late* is what an eye could see: the picture before it stood longer than two frames. *Chip not done* and *Copy
 began too late* are two reasons for that; with both at 0 it was the 65816. *Chip done* is the latest line of a picture's second frame, as
 the idle 65816 saw it. *VBlank done* is taken at the end of the film's own VBlank work; the HDMA re-arm behind it is not in it.
+
+**With nobody there: `make alpenglow-usb`** (AG_USB, `save.asm`). The console build again; it begins by itself, and when the film is over it
+writes all of that, the line of every single picture and sums of VRAM, CGRAM and OAM into the save RAM, twice. `tools/gsu/save_decode.py
+FILE.srm` puts them beside the bench's lines. Its header declares a battery, which the shipping film's does not, and the film changes cart RAM all the
+time: with the cart's autosave on it would be read and saved again and again. So `EnableAutoSave: false` for this ROM, which is the shipping
+film's condition anyway.
 
 Open for the film:
 

@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 219 dirs under `engine/features/` accounted for.** 109 feature &middot; 56 blob &middot; 3 companion &middot; 31 consumer &middot; 20 game_logic.
+**All 220 dirs under `engine/features/` accounted for.** 109 feature &middot; 56 blob &middot; 3 companion &middot; 31 consumer &middot; 21 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -713,6 +713,7 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `enter_scr` | **companion** | global | `dp`, `dma_init`&times;2 | &mdash; |
 | `fade` | **feature** | global | `dp` | &mdash; |
 | `film_rom` | **blob** | unused | `rom`&times;53 | &mdash; |
+| `film_save` | **game_logic** | unused | `wram`, `gsu_ram` | &mdash; |
 | `fly_ground` | **consumer** | unused | `dp`, `dma_init` | `fly_world`, `film_rom` |
 | `fly_rom` | **blob** | unused | `rom`&times;13 | &mdash; |
 | `fly_scene` | **feature** | unused | `vram`, `cgram`, `oam`, `dp`, `wram`&times;4, `hdma`&times;7, `dma_init`, `reg`&times;2, `gsu_ram`&times;6, `dma` | `fly_rom` |
@@ -962,6 +963,7 @@ machine-written.
 | `dlg_rom` | `dialog`'s nine nine-patch tiles + its 4-colour panel sub-palette |
 | `enter_scr` | **global companion** — enter-time scratch + `mode7_floor`'s two upload shapes |
 | `fade` | fades (§1.2) |
+| `film_save` | alpenglow's figures for whoever cannot see the screen (`game/alpenglow/save.asm`, build flag AG_USB): a mark in the 8 bytes of cart RAM no job of the chip uses, and in WRAM a word a picture. Its battery claim makes the header say $15; the shipping film does not have it. |
 | `fly_rom` | `fly_scene`, `fly_world` — alpenglow's floor, panorama, 128 evening palettes, haze and light tables, sprite sheets and the renderer's image, written by `tools/alpenglow/build.py` from `art/alpenglow` |
 | `film_rom` | `fly_ground` — alpenglow's camera and stage, picture by picture, the ground of its whole way as a stream, and the recorded valley (`tools/alpenglow/build.py`, `way.py`, `tape.py`) |
 | `fly_ground` | alpenglow — keeps the Mode 7 ring filled from that stream, a packet a picture, in `fly_world`'s VBlank |
