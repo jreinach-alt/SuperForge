@@ -152,8 +152,11 @@ the inside; what lies between them is the floor's own paint. As a polygon it fil
 picture when one flew over it (10,000 px, 112 units of 72).
 
 **How long the console's chip needs, we do not take from the emulator.** Mesen charges nothing for a GSU read of cart RAM, and here
-everything lives there. A simulation that is not in this repository, called the bench here, runs our two jobs on the cart core's own published source (a simulation, not yet confirmed by a console), from the
-cart RAM each picture began with; the output is Mesen's, byte for byte. Its figures:
+everything lives there. A simulation that is not in this repository, called the bench here, runs our two jobs on the cart core's own published source (a simulation, not the console), from the
+cart RAM each picture began with; the output is Mesen's, byte for byte. On 2026-12-24 the console ran a probe of 50 small loops (not in
+this repository), each one kind of work: every row agrees with what the same source had predicted, within 0.3 in 100
+(arithmetic 100 %, cart RAM writes 117 %, reads 228 %, edge set-up 178 %, spans with PLOT 46 %). So the bench's costs are the console's;
+the console and the chip wanting the cart's RAM at one moment is still not in either. Its figures:
 
 - the jobs take 1.16 to 1.42 times as long as in Mesen, 1.31 on average: most where there are many small faces;
 - the first console run is reproduced: 1,845 pictures and 105 late on the console, 1,852 and 94 on the bench,
@@ -224,7 +227,9 @@ through both windows; a flipped bit is found by all five. The cartridge's core (
 says the same: `address.v` and `gsu.v` (ST_PRF_MEMORY) both take {bank, 15 bits} & ROM_MASK,
 and the mask is the header's size - 1 (`memory.c`). Two things it wants: a header that tells
 the truth, and ROMBR written BEFORE R14, which starts the fetch. The probe has no buttons,
-only a green or a red screen, for a console.
+only a green or a red screen, for a console. **The owner's console says yes** (2026-12-24, 1992 NTSC SNES, FXPak Pro, chip version 4):
+`gsu_rom2m_usb`, the same probe with its result in the save RAM, started over the cart's USB link and read with
+`tools/gsu/save_decode.py`: all five ways, 252 of 252 words in both of the GSU's windows.
 
 **What is left of it.** Two whole banks (10 and 63), 8 KB behind the stage's events, 17 KB behind the camera's second table, 11 KB in bank 9. The film
 cannot grow longer than 5,120 pictures (39 more) without a bank for the camera and one for the light.
@@ -249,7 +254,6 @@ Open for the film:
 - a VRAM copy continued in lines 1-14 under forced blank, and forced blank from
   line 201 of every second frame;
 - all eight channels in use; none of the GP-DMA is on channel 5.
-- any image over 512 KB (`gsu_rom2m.sfc` is there to ask); the film needs one;
 - Mode 2's offset per column, changed every picture, and BG1's scroll by HDMA (channel 2);
 - light added to the sub screen, with TM and TS from HDMA;
 - the ground's packets, up to nine DMAs in one VBlank; pieces of meshes copied between two pictures;
