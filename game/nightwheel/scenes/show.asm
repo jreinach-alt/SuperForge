@@ -2452,6 +2452,9 @@ set_line:
 @tens:
     .word 1000, 100, 10, 1
 .ifdef NW_DIAG
+.ifdef NW_SAVE
+.include "save.asm"             ; its results into the saved RAM
+.endif
 .include "diag.asm"             ; the console check: another ROM from the same source
 .endif
 .endscope

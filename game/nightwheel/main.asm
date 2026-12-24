@@ -12,6 +12,9 @@ SF_HDR_TITLE_SET = 1
 .assert SF_CART_SA1 = 1, error, "nightwheel must resolve to an SA-1 cart"
 .include "nightwheel.inc"
 SF_IRQ_VECTOR = nightwheel_irq
+.ifdef NW_SAVE
+SF_HDR_BATTERY = 1                  ; $34 -> $35: the cart saves the BW-RAM
+.endif
 .include "header.inc"
 .include "init.inc"                 ; RESET: native, A16/I16, forced blank, SEI
 .include "sf_asm.inc"

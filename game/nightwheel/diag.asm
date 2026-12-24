@@ -22,6 +22,9 @@ DG_MAP   = (1 << 13) + (3 << 11)
 DG_BAD   = US_SL_LONG           ; 6 words: wrong tiles; 6 more: the first one's number
 DG_1ST   = US_SL_LONG + 12
 DG_BANK  = US_SL_LONG + 24
+DG_ROWS  = US_LINE_LONG         ; a saving build's own three: 6 words each
+DG_GOT   = US_LINE_LONG + 12
+DG_WHERE = US_LINE_LONG + 24
 DG_WAY   = US_CRANK
 DG_LEFT  = US_CF
 DG_SEG   = US_CV
@@ -41,6 +44,9 @@ DG_ANG   = US_ANG
 diag:
     .a16
     .i16
+.ifdef NW_SAVE
+    jsr sv_begin                ; first of all: "started, not finished"
+.endif
     sep #$20
     .a8
     lda #$80
@@ -96,7 +102,15 @@ diag:
     bne :-
     stz z:DG_ANG
     jsr dg_fill
-@again:
+.ifdef NW_SAVE
+    ldx #34
+    lda #0
+:   sta f:DG_ROWS, x
+    dex
+    dex
+    bpl :-
+.endif
+dg_again:
     .a16
     ldx #22
     lda #0
@@ -104,6 +118,14 @@ diag:
     dex
     dex
     bpl :-
+.ifdef NW_SAVE
+    lda a:ES_SA1_DIAG
+    lsr a                       ; bit 0: the SA-1 never signed in
+    bcc :+
+    lda #SVE_BOOT
+    bra dg_end
+:
+.endif
     jsr dg_clear
     ldx #.loword(dg_t_run)
     jsr dg_page
@@ -111,10 +133,10 @@ diag:
     jsr dg_show
     lda #DG_PASS
     sta z:DG_LEFT
-@pass:
+dg_pass:
     .a16
     stz z:DG_WAY
-@way:
+dg_way1:
     .a16
     jsr dg_poison
     jsr dg_send
@@ -122,13 +144,40 @@ diag:
     inc z:DG_WAY
     lda z:DG_WAY
     cmp #6
-    bcc @way
+    bcc dg_way1
+.ifdef NW_SAVE
+    lda f:SV_A + SV_DONE        ; one more pass: in the save too, should this be cut off
+    inc a
+    ldx #SV_DONE
+    SV_PUT
+    lda a:ES_SA1_DIAG
+    and #SA1_DF_WAIT            ; no more of this: every wait would run out
+    beq :+
+    lda #SVE_LOST
+    bra dg_end
+:
+.endif
     dec z:DG_LEFT
-    bne @pass
+.ifdef NW_SAVE
+    beq :+
+    jmp dg_pass
+:   lda #SVE_WHOLE
+dg_end:
+    .a16
+    jsr sv_finish
+    jsr dg_result
+dg_stay:
+    .a16
+    ldx #60                     ; the page stays; nothing touches BW-RAM any more
+    jsr dg_show
+    bra dg_stay
+.else
+    bne dg_pass
     jsr dg_result
     ldx #(15 * 60)                  ; 15 seconds to read it, then again
     jsr dg_show
-    bra @again
+    bra dg_again
+.endif
 
 ; --- dg_show: X frames of picture. A16 I16 ------------------------------------------
 dg_show:
@@ -510,6 +559,9 @@ dg_check:
     lda a:$2139
     cmp z:US_RNG
     beq :+
+.ifdef NW_SAVE
+    jsr sv_note
+.endif
     inc z:US_SPK
 :   lda z:US_RNG
     DG_NEXT
@@ -520,6 +572,9 @@ dg_check:
     lda a:$2139
     cmp f:ES_B_NW_PIC0_LONG, x
     beq :+
+.ifdef NW_SAVE
+    jsr sv_note
+.endif
     inc z:US_SPK
 :   inx
     inx
@@ -540,6 +595,9 @@ dg_check:
     lda #0
 :   inc a
     sta f:DG_BAD, x
+.ifdef NW_SAVE
+    jsr sv_row
+.endif
     plx
 @good:
     .a16

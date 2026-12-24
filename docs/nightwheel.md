@@ -270,3 +270,11 @@ most: 23 % spare, not the 30 % of §4, and none late.
 (`game/nightwheel/diag.asm`): 416 known tiles sent in six ways, 8 times each, read back
 from VRAM and counted. Two controls show that it can fail: one loses a tile's place on
 purpose, one plays the board's rule.
+
+**The same check without eyes.** `build/nightwheel_check_usb.sfc` (`-D NW_SAVE`,
+`game/nightwheel/save.asm`) is for a console driven over the cart's USB link. It declares
+a battery (chipset `$35`; the show is `$34`, which the cart does not save), marks the run
+as started, and when it is over, 12 s after boot, writes the result twice into the last
+bytes of the two picture claims. The firmware writes all 32 KiB to the save file on the
+way back to its menu. `tools/nightwheel_decode.py FILE.srm` prints the table and the
+verdict. If the SA-1 hangs it says so, after 25 s at the most.
