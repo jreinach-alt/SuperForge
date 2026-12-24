@@ -78,7 +78,7 @@ case, and this audit keeps the two apart.
 | `vendor/probes/` (19) | **first-party, EXCEPT `probe_cpu_ref.asm`** | the four small probes are authored here; `probe_cpu_ref.asm` is regenerated from the reference scene and carries its CC BY content — §4 |
 | `vendor/rom/` (6) | **first-party** | authored here — LoROM/HiROM headers and linker fragments |
 | `vendor/machine.py`, `vendor/mesen_runner.py` (2) | **first-party** | both are ctypes FFI **clients** of Mesen2 — no Mesen2 code is present in either. Their `MemoryType` enum is a transcription of an upstream enum's numeric values, a fact table |
-| `vendor/mesen_patches/` (5) | **first-party source, GPLv3 combination** | §5.4 |
+| `vendor/mesen_patches/` (6) | **first-party source, GPLv3 combination** | §5.4 |
 | `tools/mesen_state_offsets.cpp` (1) | **first-party** | a `printf` program; includes Mesen2 headers at build time, is not built by the Makefile, is not linked, contains no Mesen2 code |
 | `tests/fixtures/` | **first-party** | our own lint/gate fixtures. `ref_dusk_grad.bin` is 675 B of COLDATA read off a running reference ROM — data computed by that ROM's own engine from six of its own constants |
 | `.claude/` | **first-party** | authored here |

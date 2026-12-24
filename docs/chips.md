@@ -78,7 +78,7 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | ran, and was reported as "worked great". **That build had the addressing fault NIGHTWHEEL showed** ([`sa1.md`](sa1.md) §5): on this cart every second image would have been the one before it, which a slow turn hides. So that run does not show the conversion right. The fixed build has not run |
 | `nightwheel` | sd2snes+ 3.0.1 | an earlier build ran: music, tower, keeper and chain right; **wheel, pinion and moon broken up**. The cause is fixed ([`nightwheel.md`](nightwheel.md) §10); the fixed build has not run yet |
-| `alpenglow` | not recorded | **the film has not run.** An earlier build did, when it was a free flight in a 512 KB ROM; it showed faults that were then fixed, and its count of late pictures is what the film is budgeted with ([`alpenglow.md`](alpenglow.md) §1, §5) |
+| `alpenglow` | not recorded | **the film has not run.** An earlier build did, when it was a free flight in a 512 KB ROM; it showed faults that were then fixed, and its count of late pictures is what a simulation of the cart's chip is compared with. By that simulation no picture of the film is late ([`alpenglow.md`](alpenglow.md) §1, §5); `make alpenglow-console` builds the ROM that will ask the console |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
 
 Two limits on that table:
