@@ -1,0 +1,31 @@
+# apu_unmute - open the console's sound output for a game that never starts a
+# sound driver (global). For MSU-1 games without `audio`.
+#
+# WHY IT EXISTS. The S-DSP resets with FLG ($6C) = $E0, and bit 6 of that is
+# MUTE. fullsnes ("6Ch - FLG", and the S-DSP pin notes): the bit also pulls
+# /MUTE low at the amplifier, "and, the /MUTE signal also mutes external
+# sound inputs". The cartridge's sound is such an input. So a game that never
+# talks to the sound CPU plays its MSU-1 track into a muted amplifier: a
+# picture and NO SOUND on a console. Emulators mix the MSU-1 in regardless
+# and cannot show it. Seen on a console 2026-12-22 (last_light); docs/104 §9.
+#
+# WHAT IT DOES. Once, at boot: four volume registers to 0 (they hold garbage
+# after power-on, and nothing should be heard but the cartridge), then
+# FLG = $A0 - voices held in reset, echo writes off, MUTE OFF. No program is
+# loaded: the sound CPU's own boot loader stores the bytes. It is left in
+# that loader, ready again.
+#
+# NEVER BESIDE `audio`. Both hold claims.spc, so the allocator refuses the
+# pair; a driver clears the mute itself. And the allocator refuses an MSU-1
+# game that composes neither.
+name = "apu_unmute"
+role = "feature"
+
+# The sound CPU, for the whole program: whoever holds it decides FLG.
+[[claims.spc]]
+name = "apu"
+
+# The CPU<->APU mailbox, $2140-$2143.
+[[claims.reg]]
+name = "apu_mailbox"
+registers = ["APUIO"]

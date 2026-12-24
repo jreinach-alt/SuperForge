@@ -669,12 +669,13 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 208 dirs under `engine/features/` accounted for.** 107 feature &middot; 53 blob &middot; 3 companion &middot; 29 consumer &middot; 16 game_logic.
+**All 209 dirs under `engine/features/` accounted for.** 108 feature &middot; 53 blob &middot; 3 companion &middot; 29 consumer &middot; 16 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
 | dir | role | scope | claims | depends |
 |---|---|---|---|---|
+| `apu_unmute` | **feature** | unused | `reg`, `spc` | &mdash; |
 | `audio` | **feature** | global | `dp`, `wram`&times;2, `reg`, `spc` | `tad_rom` |
 | `aur_bg` | **feature** | unused | `vram`&times;4, `cgram`, `dma_init`, `reg`, `screen`&times;2 | `aur_rom` |
 | `aur_hue` | **feature** | unused | `dp`&times;8, `hdma`, `dma` | `aur_rom`, `aur_bg` |
@@ -909,6 +910,7 @@ machine-written.
 
 | dir | supplies / serves |
 |---|---|
+| `apu_unmute` | **Opens the console's sound output for an MSU-1 game with no sound driver** (docs/104 §9). The S-DSP resets muted, and that mute also silences the cartridge's sound; no emulator shows it. Once at boot, through the sound CPU's own boot loader: four volumes to 0, then FLG = $A0. Holds `claims.spc`, so it cannot be composed beside `audio`; the allocator refuses an MSU-1 game with neither. Used by `last_light` and `msu1_fmv_demo`. |
 | `audio` | AUD — the TAD occupant: `spc` exclusivity + the `APUIO` mailbox + the driver's pinned lowram/DP state; game code asks it for music/SFX, it never claims per scene (program-wide by the driver's own contract) |
 | `aur_bg` | **THE TWO LAYERS OF THE TREE'S FIRST MODE-3 SCENE**, and the depths are the whole reason the mode is what it is. `MODE_BPP[3]` is bg1 8bpp + bg2 4bpp, so the CHR claims are 64 and 32 bytes a tile and O9 joins each to the mode. **BG1 CLAIMS NO PALETTE AT ALL** — under `aur_mode`'s `direct_color` a direct-colour layer consults no CGRAM word (SnesPpu.cpp:1071), so the only `cgram` claim here is BG2's sixteen, and those sixteen are exactly used: transparent, far ridge, near ridge, cliff, rim, two star levels, and a nine-step anti-aliased ink ramp. It also owns the four scroll ports and writes them once, to zero — claimed **because the rail deliberately does not scroll**, not because it does: the ordered dither that makes an 8bpp gradient readable is destroyed by sliding neighbouring scanlines across it, so the ports are owned so that nothing else can move them |
 | `aur_mode` | **MODE 3 AND `direct_color`, AND THE MODE IS FORCED RATHER THAN CHOSEN.** Direct colour acts on an 8bpp layer and nothing else (`GetRgbColor`'s arm is guarded by `bpp == 8 && directColorMode` alone, :1071), so the layer that wants it must be the 8bpp one — and the question becomes which mode pairs one with a companion able to hold everything that must NOT be direct. `MODE_BPP` answers it: mode 7 has no second layer, mode 4's bg2 is 2bpp (four colours for two ridges, a cliff, two star levels and a nine-step ink ramp, which it cannot), and mode 3 is bg1 8bpp + bg2 4bpp. `mil_mode_dc` set the same bit in mode 4; what this adds is the first composition where the SECOND layer had a job the mode had to be picked for |

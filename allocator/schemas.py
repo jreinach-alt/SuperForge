@@ -1331,8 +1331,14 @@ class MsuClaim:
     claims.hdma `source = "msu1_data"` transfer is refused in a game without
     an occupant. The data file's interior (its layout, its size) is the
     occupant's own format, the TAD precedent: not modelled here.
+
+    `sound = true` says the occupant plays tracks. The console mutes
+    cartridge sound until something clears the S-DSP's MUTE bit, so
+    check_msu1_sound_path refuses it in a game where nobody holds the sound
+    CPU ([[claims.spc]]).
     """
     name: str
+    sound: bool = False
 
 
 @dataclass(frozen=True)
@@ -2238,8 +2244,9 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         w = f"{where} [[claims.msu1]] #{i}"
         # Presence-only, the spc shape (docs/104): the data file and the
         # tracks are the occupant's own format and are not modelled here.
-        _table(t, w, {}, {"name": str})
-        msu1.append(MsuClaim(name=t.get("name", f"{name}_msu1{i if i else ''}")))
+        _table(t, w, {}, {"name": str, "sound": bool})
+        msu1.append(MsuClaim(name=t.get("name", f"{name}_msu1{i if i else ''}"),
+                             sound=t.get("sound", False)))
     if len(msu1) > 1:
         raise SchemaError(
             f"{where}: {len(msu1)} [[claims.msu1]] entries — a feature "

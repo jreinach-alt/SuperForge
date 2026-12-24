@@ -16,7 +16,7 @@ ROM does not change.
 |---|---|---|---|
 | **SuperFX** (GSU-2) | a second processor that plots pixels into cart RAM | you want solid 3D shapes | [`gsu.md`](gsu.md) |
 | **SA-1** | a second, faster 65816, cart RAM, and a bitmap-to-tile converter | your update code does not fit the frame, or you draw into a bitmap | [`sa1.md`](sa1.md), [`sa1_boost.md`](sa1_boost.md) |
-| **MSU-1** | CD-quality music and a 4 GB data file, streamed from the SD card | you want recorded music or full-motion video | [`104`](104_msu1.md), [`105`](105_msu1_fmv2.md) |
+| **MSU-1** | CD-quality music and a 4 GB data file, streamed from the SD card | you want recorded music or full-motion video | [`104`](104_msu1.md), [`105`](105_msu1_fmv2.md), [`106`](106_last_light.md) |
 
 SuperFX and SA-1 are two different boards, and a ROM is one board: composing
 both is refused at build time. MSU-1 exists on flash carts and in emulators;
@@ -33,6 +33,7 @@ no cartridge from the console's own time carried it.
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
 | `msu1_fmv_demo` | a 40 s film, 224x144 in 256 colours at 30 fps, in sync with its music | `make msu1_fmv_demo msu1-fmv-content` |
+| `last_light` | LAST LIGHT, a 70 s racing film, looping ([`106`](106_last_light.md)) | `make last_light last-light-content` |
 
 These are technology demos. They prove the engine drives the chip; they are
 not finished games. The `-content` targets record the music and video from this
@@ -44,6 +45,11 @@ Every frame rate, speed-up and timing margin in the chip guides was measured
 in the Mesen2 emulator. No frame-rate or timing table has been taken on a
 console.
 
+MSU-1 sound has a trap there: a game that never starts the sound driver leaves
+the console muted, cartridge sound included, and every emulator plays it
+anyway. `apu_unmute` fixes that and the build now insists on it
+([`104`](104_msu1.md) §9).
+
 ## What has run on a real console
 
 One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
@@ -54,15 +60,17 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `gsu_demo` | 1.11.2 | ran |
 | `gsu_copytest` | sd2snes+ 3.0.1 | ran, and stopped at Test 5 as described below |
 | `gsu_m7_demo` | sd2snes+ 3.0.1 | ran. Its scene also ran as Test 1 of `gsu_copytest`: 600 pictures, no fault recorded. An earlier build gave a black screen (below) |
-| `msu1_fmv_demo` | 1.11.2 | played to the end at 30 fps; the ROM's own fault counters all read zero (two builds were run, today's among them; which one the counters came from was not recorded) |
+| `msu1_fmv_demo` | 1.11.2 | played to the end at 30 fps; the ROM's own fault counters all read zero (two builds were run; which one the counters came from was not recorded). Nobody reported on its sound, and those builds left the console muted |
+| `last_light` | not recorded | picture, and **no sound**: the console was left muted. The fixed build has not run on a console |
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | "worked great"; no on-screen readings were written down |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
 
 Two limits on that table:
 
-- **Which builds.** `gsu_demo`, `gsu_m7_demo`, `gsu_copytest` and
-  `msu1_fmv_demo` build today to the bytes that ran. The SA-1 ROMs and
+- **Which builds.** `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
+  build today to the bytes that ran. `msu1_fmv_demo` and `last_light` do not:
+  both have since gained `apu_unmute`. The SA-1 ROMs and
   `msu1_demo` ran as earlier builds: the engine's per-frame HDMA code has
   changed since, and the current builds were checked in the emulator only.
 - **One console, one cart, no PAL run.** It says nothing about other machines.

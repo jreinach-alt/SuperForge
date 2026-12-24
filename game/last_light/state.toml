@@ -1,0 +1,20 @@
+# last_light user game state.
+
+[global]
+why = "u16@dp"           # what stopped the film at boot: LL_WHY_* (0 = nothing)
+starts = "u16@dp"        # times the film has started since power-on
+rpt = "u16[6]"           # the player's checks, totals since power-on: LL_R_*
+txt = "u16[18]"          # the notes scene's line buffer: 32 B of ASCII, then
+                         # ln_dec's number and its "a digit is out" flag
+
+[scene.film]
+hold = "u16@dp"          # frames the last picture has been held
+                         # TICK: ok -- counts LL_HOLD's frames: a cosmetic hold
+again = "u16@dp"         # non-zero = START asked for the film again
+live = "u16@dp"          # 0..LL_SETTLE: ticks before the first start;
+                         # LL_LIVE: started and armed
+                         # TICK: ok -- counts NMIs for the boot's auto-joypad
+                         # read to settle: a hardware frame by definition
+
+[scene.notes]
+cur = "u16@dp"           # the line builder's cursor

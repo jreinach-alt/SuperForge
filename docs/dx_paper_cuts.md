@@ -2908,3 +2908,35 @@ channel 5").
 - **clunky, LOW:** capping the debugger's stray stops made a test red on a busy
   machine and proved nothing. Require what must be there (one real store in
   every frame), not how much noise there may be.
+
+## LAST LIGHT, the film ROM (2026-12-22)
+
+- **surprise, HIGH:** the film played on a console with NO SOUND, after a sync
+  proof to a tenth of a millisecond in the emulator. The S-DSP resets muted,
+  its mute line also silences the cartridge's sound, and a game without the
+  sound driver never clears it. No emulator models that, so a recording could
+  not fail. `msu1_fmv_demo` had the same hole and its console report never
+  mentioned sound: when a person reports "it played fine", ask about each
+  thing it was meant to do. `apu_unmute` fixes it, the allocator refuses the
+  composition without it, and the tests read the DSP.
+- **easy, LOW:** `msu1_fmv2` needed no change to loop. `mfv2_play` from DONE
+  keeps the last picture up until the first one replaces it, so the seam has
+  no black frame, and the rail is two short scenes.
+- **easy, LOW:** the allocator's register gate caught a hardware divide in a
+  text routine that no feature claimed. The message named the port, the scene
+  and both ways out.
+- **gap, LOW:** there is no shared "print a number" routine. `msu1_fmv_demo`
+  has a hex one and `last_light` now has a decimal one, each private to its
+  scene.
+- **surprise, MEDIUM:** importing numpy or Pillow before `machine` /
+  `mesen_runner` crashes Python when the core loads. Nothing says so outside
+  the order the tests happen to use. Import the runner first.
+- **surprise, MEDIUM:** `Machine.take_screenshot` spends a display frame. It is
+  documented, but a loop of `advance(1)` plus a capture runs at three frames
+  for every two, and looks like a ROM that skips pictures.
+- **surprise, LOW:** `np.correlate` on a second of audio ran for minutes on a
+  busy machine: its threads fight for the CPU. An FFT, or
+  `OPENBLAS_NUM_THREADS=1`, takes a second.
+- **clunky, LOW:** nothing records an emulator's picture and sound together.
+  It takes two passes (lockstep for the pictures, the stock core for the
+  sound) and a join worked out by hand.

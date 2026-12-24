@@ -32,6 +32,10 @@ role = "feature"
 # checks for every write, every $2000/$2001 read and every $2001 DMA source.
 [[claims.msu1]]
 name = "msu1_chip"
+# It plays tracks, and the console mutes cartridge sound until something
+# clears the S-DSP's MUTE bit: the allocator refuses this claim in a game with
+# no holder of the sound CPU (`audio` or `apu_unmute`; docs/104 §9).
+sound = true
 
 # THE PORTS, declared to the reg-ownership pass: every write to the block
 # lives in this feature (seek, track, volume, control).

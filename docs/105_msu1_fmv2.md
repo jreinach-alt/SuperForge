@@ -392,7 +392,8 @@ starts an MSU-1 track on its per-frame audio-mix boundary. Moving the `$2007`
 write a whole VBlank earlier (a scratch build) moved no onset by a single
 sample. So in the emulator the offset is known only to within one frame
 (16.6 ms). On the cart, the design offset is ~1 line (0.06 ms) plus the
-cart's start latency, which this lane has not measured.
+cart's start latency, which this lane has not measured. No sound from this
+player has been heard on a console yet (§9).
 
 **Drift on hardware.** The video clock is the console's crystal and the audio
 clock is the cart's. Both are ordinary crystal oscillators; at a typical
@@ -497,7 +498,10 @@ with an FXPak Pro on firmware 1.11.2. The status screen then read `CPU REV 2`,
 short transfer, no stale record, no late flip, no overrun. That answers risks
 1, 2 and 5 below for that console and that SD card. It is one machine, and
 two builds of the film were run; which one the counters were read from was not
-recorded ([`chips.md`](chips.md)).
+recorded ([`chips.md`](chips.md)). **Nobody reported on its sound.** Those
+builds left the console's sound output muted (docs/104 §9), so it was very
+likely silent. `apu_unmute` was added on 2026-12-22 and has not run on a
+console.
 
 
 1. **Sustained data rate and the cart's buffer.** 0.98 MB/s of video plus

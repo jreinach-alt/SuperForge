@@ -23,7 +23,7 @@
 # display: the film's 8bpp picture needs all of CGRAM and most of VRAM, so
 # the status text cannot share its scene.
 globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr",
-           "msu1"]
+           "msu1", "apu_unmute"]
 
 [[scene]]
 id = "film"
