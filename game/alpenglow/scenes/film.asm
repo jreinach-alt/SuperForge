@@ -70,6 +70,10 @@ enter:
     beq :+
     ldx #FILM_PAL
 :   stx z:US_RATE
+    txa
+    sta f:US_PACE
+    lda #0
+    sta f:US_LAG
     stz z:FW_STEP
     ldx #ES_R_WAY_00_ADDR
     lda #ES_R_WAY_00_BANK
@@ -153,7 +157,16 @@ tick:
     dec a
     cmp z:US_DRAWN
     bcc @next
-    lda z:US_DRAWN                  ; behind (a 50 Hz console has no time for 30 a second): the film's clock waits
+    lda z:US_CLOCK + 1              ; behind (a 50 Hz console has no time for 30 a second): the film's clock waits,
+    sec                             ;   and what it is behind is made good after the recording (`catch`)
+    sbc z:US_DRAWN
+    sbc z:US_DRAWN
+    asl a                           ; quarters of a frame
+    asl a
+    clc
+    adc f:US_LAG
+    sta f:US_LAG
+    lda z:US_DRAWN
     asl a
     sta z:US_CLOCK + 1
     lsr a
@@ -170,12 +183,39 @@ tick:
     sta z:US_SKIPS
 :   pla
     sta z:US_PIC
+    jsr catch
     jsr tape_fetch
     jsr state
     lda #1
     sta z:US_FRESH
 @out:
     .a16
+    rts
+
+; Behind the song? Then the film's clock runs a tenth faster until it is not; on a 60 Hz console it never is.
+; Clobbers A.
+catch:
+    .a16
+    .i16
+    lda z:US_PIC
+    cmp #(TAPE_FROM + TAPE_N)
+    bcc @out                        ; in the recording it cannot go faster
+    lda f:US_LAG
+    beq @out
+    dec a                           ; two VBlanks a picture, CATCH / 256 more in each: a quarter of a frame
+    sta f:US_LAG
+    beq @even
+    lda f:US_PACE
+    clc
+    adc #CATCH
+    sta z:US_RATE
+@out:
+    .a16
+    rts
+@even:
+    .a16
+    lda f:US_PACE
+    sta z:US_RATE
     rts
 
 ; What the GSU has to know of picture US_PIC. Clobbers A, X, Y, US_T0, T1.

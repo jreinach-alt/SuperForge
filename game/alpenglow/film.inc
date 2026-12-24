@@ -61,6 +61,8 @@ SHADE_FIRST = 2000                  ; the shadow is painted before everything
 ; TICK: ok - 1/256 frame a frame of 60 Hz; a 50 Hz console's frames are longer
 FILM_NTSC  = 256
 FILM_PAL   = 308
+CATCH      = 32                     ; more, while the picture is behind the song
+.assert CATCH * 2 * 4 = 256, error, "film: a picture does not make good a quarter of a frame"
 AG_TURN    = 1 << 10                ; panorama columns, px, in a full turn
 TOP_BAR    = 16                     ; the canvas starts on this line
 ; TICK: ok - how long the title waits for somebody, in frames, then the film begins by itself

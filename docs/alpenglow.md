@@ -61,7 +61,7 @@ same painted ground, and makes each picture 128 lines of tiles: at most 294 new 
 more, the tiles that differ least are made alike: about 4 in 100 are touched). `lz.py` packs them to 3.7 KB at
 most, 951 KB in all: each may copy from itself and from the picture before it (alone they would be 1,146 KB). So none may be left out,
 and in these 12 s the film's clock waits for a late picture. (A 50 Hz console shows 25 a second,
-and so is 2.3 s behind the song from there on.) In the ROM's last 31 banks they stand in no order; `ag_tape` knows where. On the console: ROM to WRAM, WRAM to the cart's RAM, the chip unpacks
+and so is 2.3 s behind the song when the canyon ends; then its clock runs a tenth faster, for 22 s, and in the village they are together again.) In the ROM's last 31 banks they stand in no order; `ag_tape` knows where. On the console: ROM to WRAM, WRAM to the cart's RAM, the chip unpacks
 and makes map and tiles beside the plane it draws (`unpack`, `video`), and a longer blank, under the lower black bar, copies them into
 the VRAM where the floor was. Two halves take turns, so a picture is never seen half made. The chip has time to spare: with the deadline 80 lines
 earlier than it is, which is what the console's slower chip amounts to, none of the recorded ones is late (before `v_both` 43 of 337 were). BG1 shows them in Mode 1; the sky behind is

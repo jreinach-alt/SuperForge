@@ -25,6 +25,10 @@ mask = "u16"             # the song's channels to be heard, + $100: the driver h
 hold = "u16"             # not 0: the clock stands (tools and tests)
 piece = "u16[8]"         # where in ROM the pieces for the chip's pool wait: address, bank
 pieces = "u16"           # x 4: how many
+# TICK: ok -- what makes 50 and 60 Hz agree (see rate).
+lag = "u16"              # quarters of a frame the picture is behind the song
+# TICK: ok -- the console's own rate, kept.
+pace = "u16"             # what a frame adds when it is not
 taping = "u16"           # 1: the last picture stated was a recorded one, 2: the floor's last pieces are due
 load = "u16"             # the next piece of the floor, in ag_tape
 lane = "u16[12]"         # u32 a lane: how far its cars are, 1/256 px
