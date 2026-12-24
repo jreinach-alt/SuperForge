@@ -166,7 +166,7 @@ class Cast:
         for q, u, m in ((140, -176, e), (196, 204, d), (268, -128, d), (300, 232, e), (392, 250, d)):
             strip(q, u, m)
         strip(112, 40, hangar, 173)
-        for q, u, m in ((self.gate - 190, -112, d), (self.gate, -72, b), (self.gate + 62, 92, a), (self.gate + 200, -132, c), (self.gate + 262, 140, d), (self.gate + 318, -122, e)):
+        for q, u, m in ((self.gate - 190, -112, d), (self.gate, -76, b), (self.gate + 62, 92, a), (self.gate + 200, -132, c), (self.gate + 262, 140, d), (self.gate + 318, -122, e)):
             town(q, u, m)
         # the engine catches: three puffs that drift back over the wing and thin out
         r5 = math.sqrt(5)
