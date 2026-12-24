@@ -3196,3 +3196,22 @@ channel 5").
 - **surprise / LOW** — a data file one table longer than its claim shows up as "drifted" on the NEXT file in the bank.
 - **clunky / LOW** — a job stopped by a pattern is a rule broken; `setsid` and the recorded process group make "my own
   jobs only" easy.
+
+## Bringing the three showcases together (2026-12-24)
+
+- **surprise, HIGH:** `no_literals` reads every feature's source against each
+  game's own map, so a constant in one feature can stop another game's build.
+  NIGHTWHEEL's `and #$0F00` was fine in its own ROM and refused `mode7_flight`,
+  whose clock happens to lie at `$0F00`. The lane's gates and tests were green,
+  because the lane had not built the other games. After adding a feature, build
+  every rail. (The mask is now written `15 << 8`, the same byte.)
+- **clunky, MEDIUM:** `make tick-check` is not part of `make gates`, so a lane
+  that ran the gates left 21 findings. The lane had stamped its state file with
+  one `TICK: ok throughout`, which binds one line.
+- **easy, LOW:** a film lane that had touched no shared file could be moved to a
+  reworked base by copying its own folders and its lines in the lists. The ROM
+  came out byte for byte the same on the first build. What made that possible is
+  worth repeating: new files, no edits to the engine.
+- **surprise, LOW:** a console report that says "worked great" can hide a fault.
+  `sa1_demo` was sending the wrong half of its pictures on the cart and nobody
+  could see it. Write down what a run was able to show.
