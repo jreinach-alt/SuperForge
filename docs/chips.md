@@ -30,6 +30,7 @@ no cartridge from the console's own time carried it.
 | `gsu_m7_demo` | up to 8 solids as sprites over a moving Mode 7 floor | `make gsu_m7_demo` |
 | `gsu_copytest` | not a game: a hardware test (below) | `make gsu_copytest` |
 | `sa1_demo` | a 128x128 rotozoom drawn by either CPU, so you can compare them | `make sa1_demo` |
+| `nightwheel` | a 192-line wheel, its pinion and a moon turned and scaled live inside a tower the view climbs ( [`nightwheel.md`](nightwheel.md)) | `make nightwheel` |
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
 | `msu1_fmv_demo` | a 40 s film, 224x144 in 256 colours at 30 fps, in sync with its music | `make msu1_fmv_demo msu1-fmv-content` |
@@ -64,6 +65,7 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `last_light` | not recorded | picture, and **no sound**: the console was left muted. The fixed build has not run on a console |
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | "worked great"; no on-screen readings were written down |
+| `nightwheel` | - | not run yet ([`nightwheel.md`](nightwheel.md) §6 lists what is new to the console) |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
 
 Two limits on that table:

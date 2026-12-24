@@ -1,0 +1,233 @@
+# nw_rom — nightwheel's ROM blobs, from tools/gen_nightwheel_assets.py (which
+# only packs art/nightwheel/, the converted Blender renders). Global: ROM is one
+# window set for the whole composition.
+#
+# THE TEXTURES are read by the SA-1 through its linear ROM view ($C0 + n), where
+# two LoROM windows are one 64 KiB bank: hence the window pins, in pairs that
+# start on an even window . Each sheet exists twice, its texels in the
+# low nibble and in the high one, so that two pixels merge with one `ora`.
+name = "nw_rom"
+role = "blob"
+
+[[claims.rom]]
+name = "nw_wlo0"
+bytes = 32768
+window = 8
+
+[[claims.rom]]
+name = "nw_wlo1"
+bytes = 32768
+window = 9
+
+[[claims.rom]]
+name = "nw_whi0"
+bytes = 32768
+window = 10
+
+[[claims.rom]]
+name = "nw_whi1"
+bytes = 32768
+window = 11
+
+[[claims.rom]]
+name = "nw_slo0"
+bytes = 32768
+window = 12
+
+[[claims.rom]]
+name = "nw_shi0"
+bytes = 32768
+window = 14
+
+[[claims.rom]]
+name = "nw_ochr"
+bytes = 6144              # OBJ names 128-319: steam, the keeper, the bicycle, sparks
+dma_source = true
+
+[[claims.rom]]
+name = "nw_cold"
+bytes = 2560              # 16 depths x a 160-B HDMA table: the light on the wheel
+
+[[claims.rom]]
+name = "nw_sin"
+bytes = 2560              # 1,280 x s1.15 sine, 1,024 to a turn
+
+[[claims.rom]]
+name = "nw_hw"
+bytes = 3600              # half widths in tiles, 20 bands x 97 radii, the pinion's, padding; the moon's, 20 x 81
+
+[[claims.rom]]
+name = "nw_light"
+bytes = 2560             # tilemap words: the palette the light gives each cell, 20 x 32, for the wheel and the moon
+
+[[claims.rom]]
+name = "nw_zoom"
+bytes = 4608              # 256 distances x 8 B: steps, radius, texture; the moon's 256 sizes; its 256 heights
+
+[[claims.rom]]
+name = "nw_glyph"
+bytes = 64               # OBJ name - 256 for characters 32-95, 0 = blank
+
+[[claims.rom]]
+name = "nw_hid"
+bytes = 40               # 20 bands x the columns the bearing post hides
+
+# The wheel's sheet again, eight times: each texel with one of its 8 neighbours in
+# the high nibble. At full size 93 % of a turned line's pixel pairs are such
+# neighbours, and one read then fetches both (docs/nightwheel.md §3).
+
+[[claims.rom]]
+name = "nw_p00"
+bytes = 32768
+window = 16
+
+[[claims.rom]]
+name = "nw_p01"
+bytes = 32768
+window = 17
+
+[[claims.rom]]
+name = "nw_p10"
+bytes = 32768
+window = 18
+
+[[claims.rom]]
+name = "nw_p11"
+bytes = 32768
+window = 19
+
+[[claims.rom]]
+name = "nw_p20"
+bytes = 32768
+window = 20
+
+[[claims.rom]]
+name = "nw_p21"
+bytes = 32768
+window = 21
+
+[[claims.rom]]
+name = "nw_p30"
+bytes = 32768
+window = 22
+
+[[claims.rom]]
+name = "nw_p31"
+bytes = 32768
+window = 23
+
+[[claims.rom]]
+name = "nw_p40"
+bytes = 32768
+window = 24
+
+[[claims.rom]]
+name = "nw_p41"
+bytes = 32768
+window = 25
+
+[[claims.rom]]
+name = "nw_p50"
+bytes = 32768
+window = 26
+
+[[claims.rom]]
+name = "nw_p51"
+bytes = 32768
+window = 27
+
+[[claims.rom]]
+name = "nw_p60"
+bytes = 32768
+window = 28
+
+[[claims.rom]]
+name = "nw_p61"
+bytes = 32768
+window = 29
+
+[[claims.rom]]
+name = "nw_p70"
+bytes = 32768
+window = 30
+
+[[claims.rom]]
+name = "nw_p71"
+bytes = 32768
+window = 31
+
+[[claims.rom]]
+name = "nw_cells"
+bytes = 5312              # the tower: 83 rows x 32 cells (tower() in the generator)
+
+[[claims.rom]]
+name = "nw_hall"
+bytes = 8192              # 16 brightness steps of all 256 colours, asleep .. lit
+dma_source = true
+
+[[claims.rom]]
+name = "nw_roof"
+bytes = 8192              # ... under the open roof
+dma_source = true
+
+[[claims.rom]]
+name = "nw_chain"
+bytes = 2048              # 16 places of the chain x 4 tiles
+dma_source = true
+
+[[claims.rom]]
+name = "nw_keep"
+bytes = 10240             # 14 pictures of the keeper, 4 of steam, 2 of the title's letters, x 16 tiles
+dma_source = true
+
+[[claims.rom]]
+name = "nw_slo1"
+bytes = 32768
+window = 13
+
+[[claims.rom]]
+name = "nw_shi1"
+bytes = 32768
+window = 15
+
+[[claims.rom]]
+name = "nw_mlo0"
+bytes = 32768
+window = 4
+
+[[claims.rom]]
+name = "nw_mlo1"
+bytes = 32768
+window = 5
+
+[[claims.rom]]
+name = "nw_mhi0"
+bytes = 32768
+window = 6
+
+[[claims.rom]]
+name = "nw_mhi1"
+bytes = 32768
+window = 7
+
+[[claims.rom]]
+name = "nw_rows0"
+bytes = 32768
+window = 32
+dma_source = true
+
+[[claims.rom]]
+name = "nw_rows1"
+bytes = 32768
+window = 33
+dma_source = true
+
+[[claims.rom]]
+name = "nw_rows2"
+bytes = 32768
+window = 34
+dma_source = true
+
+[[claims.rom]]
+name = "nw_sky"
+bytes = 6528              # 16 nights x a 408-B HDMA table: the sky, line by line

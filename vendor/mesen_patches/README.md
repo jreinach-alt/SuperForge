@@ -89,3 +89,21 @@ SourMesen/Mesen2; the tree this box carries is the one every measured number
 in /45/51 was taken against). `lockstep_core_edits.patch` asserts its
 context — a future tree where the hunks no longer apply is a loud failure at
 apply time, not a silent drift.
+
+## The SA-1 cart rule (optional, a build of its own)
+
+`sa1_cart_rule.patch` (one file, `Core/SNES/Coprocessors/SA1/Sa1.cpp`) makes the SA-1
+behave as the FXPak core does (sd2snes+ 3.0.1, `sa1.v`) where stock Mesen is kinder. It
+is off unless `SF_SA1_CART` is set: 1 = a conversion whose source address does not name
+bank `$40` keeps only 13 bits of it; 2 = the SA-1 stands still from a conversion's first
+read to its close; 3 = both. The address rule was confirmed by simulating the core's
+own source, and it reproduces a console video picture by picture
+(docs/nightwheel.md section 10).
+
+In a private copy of the lockstep tree:
+
+    patch -p1 < sa1_cart_rule.patch && make core
+    cp InteropDLL/obj.linux-x64/MesenCore.so <repo>/tools/Mesen/MesenCore-sa1cart.so
+
+`tests/test_sa1_source_bank.py` uses it when it is there. To run any ROM on it:
+`SF_MESEN_CORE=<that file> SF_SA1_CART=3`.

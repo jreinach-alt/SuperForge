@@ -1,0 +1,66 @@
+; nightwheel's sounds: weight first. Every struck sound opens at full (attack 15);
+; see assets/audio/sound-effects.txt for why.
+
+=== dock === uninterruptible
+    set_volume 255
+    set_instrument_and_gain boom F127
+    play_note c2 14
+    set_instrument_and_adsr anvil 15 4 1 20
+    play_note g2 10
+
+=== clunk ===
+    set_volume 210
+    set_instrument_and_gain boom F120
+    play_note g2 8
+    set_instrument_and_adsr link 15 6 0 28
+    play_note c3 5
+
+=== tooth ===
+    set_volume 74
+    set_instrument_and_gain tick F110
+    play_note d3 3
+
+=== iron ===
+    set_volume 110
+    set_instrument_and_adsr anvil 15 6 0 28
+    play_note a3 7
+
+=== link ===
+    set_volume 84
+    set_instrument_and_gain link F110
+    play_note d3 5
+
+=== steam ===
+    set_volume 120
+    set_instrument_and_gain pad F70
+    play_noise 21 sn 6
+    set_temp_gain_and_rest E17 30
+
+=== valve === both
+    set_volume 190
+    set_instrument_and_gain pad F110
+    play_noise 27 sn 5
+    play_noise 24 sn 10
+    set_temp_gain_and_rest E18 36
+
+=== brake ===
+    set_volume 100
+    set_instrument_and_gain anvil F90
+    play_noise 29 sn 2
+    set_temp_gain_and_rest E20 12
+
+=== lamp ===
+    set_volume 120
+    set_instrument_and_gain tick F120
+    play_note c3 2
+    set_instrument_and_gain celesta F40
+    play_note d4 6
+
+=== bicycle ===
+    set_volume 170
+    set_instrument_and_gain celesta F120
+    play_note b5 3
+    play_note b5 3
+    rest 5
+    play_note b5 3
+    play_note b5 8

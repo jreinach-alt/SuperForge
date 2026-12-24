@@ -44,7 +44,7 @@ LD65    := ld65
 	m7x-assets mode7_explore pfs-assets platformer_stream scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
-	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo \
+	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo nightwheel \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	last_light last-light-content \
@@ -700,6 +700,81 @@ $(BUILD)/sa1_demo.lbl: $(BUILD)/sa1_demo.sfc
 	cmp $(BUILD)/sa1_demo_dbg.sfc $(BUILD)/sa1_demo.sfc
 
 sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
+
+# ---- nightwheel: a machine whose great parts turn and scale live (docs/nightwheel.md)
+# The SA-1 draws a 192-pixel wheel and a 64-pixel pinion from ROM textures at
+# any angle and size, 30 pictures a second; the S-CPU delivers them through
+# three windows a frame. The art is vendor/art/nightwheel (converted renders).
+CO      := game/nightwheel
+CO_MAP  := $(BUILD)/nightwheel
+CO_ASM  := $(CO)/main.asm $(CO)/diag.asm $(wildcard $(CO)/scenes/*.asm) \
+           $(wildcard engine/features/*/*.asm)
+CO_INC  := -I $(CO_MAP) -I $(VROM) -I $(CO) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/irq \
+		-I engine/features/blank_bands -I engine/features/sa1 \
+		-I engine/features/nw_kern -I engine/features/nw_scr \
+		-I engine/features/region \
+		-I vendor/tad -I assets/audio/nightwheel/export
+CO_BLOBS := $(addprefix $(BUILD)/assets/nw_, wlo0.bin wlo1.bin whi0.bin whi1.bin \
+		slo0.bin slo1.bin shi0.bin shi1.bin mlo0.bin mlo1.bin mhi0.bin mhi1.bin \
+		rows0.bin rows1.bin rows2.bin cells.bin hall.bin roof.bin chain.bin keep.bin \
+		ochr.bin cold.bin sky.bin sin.bin hw.bin light.bin zoom.bin hid.bin glyph.bin \
+		$(foreach k,0 1 2 3 4 5 6 7,p$(k)0.bin p$(k)1.bin))
+
+$(CO_MAP)/engine_state_globals.inc $(CO_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(CO)/game.toml \
+		$(CO)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(CO) --features-dir engine/features \
+		--out $(CO_MAP)
+
+$(CO_BLOBS) &: tools/gen_nightwheel_assets.py vendor/fonts/unscii-8.hex $(wildcard vendor/art/nightwheel/*.png) | $(BUILD)
+	$(PY) tools/gen_nightwheel_assets.py $(BUILD)/assets
+
+# --- its own audio: the project, song and sounds are assets/audio/nightwheel
+$(BUILD)/nw_tad_wrapper.o: engine/features/audio/tad_wrapper.asm \
+		vendor/tad/tad-audio.s vendor/tad/tad-audio.inc \
+		$(CO_MAP)/engine_state_globals.inc | $(BUILD)
+	$(CA65) -I $(CO_MAP) -I vendor/tad -o $@ $<
+
+$(BUILD)/nw_tad_data.o: assets/audio/nightwheel/export/tad_audio_data.asm \
+		assets/audio/nightwheel/export/tad_audio_data.bin | $(BUILD)
+	$(CA65) --bin-include-dir assets/audio/nightwheel/export -o $@ $<
+CO_TAD  := $(BUILD)/nw_tad_wrapper.o $(BUILD)/nw_tad_data.o
+
+$(BUILD)/nightwheel.sfc: $(CO_TAD) $(CO_ASM) $(CO)/nightwheel.inc \
+		$(CO_MAP)/engine_state_globals.inc $(CO_BLOBS) \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sa1_2m.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(CO_MAP)/symbol_map.json $(CO_ASM)
+	$(CA65) $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/nightwheel.o $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel.o $(CO_TAD)
+	$(PY) tools/fix_checksum.py $@
+
+# The strained twin: a chip that is often too slow and windows that open late or
+# not at all. Nothing wrong may show; pictures only come later
+$(BUILD)/nightwheel_strain.sfc: $(BUILD)/nightwheel.sfc
+	$(CA65) -D NW_STRAIN $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(BUILD)/nightwheel_strain.o $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(BUILD)/nightwheel_strain.o $(CO_TAD)
+	$(PY) tools/fix_checksum.py $@
+
+# The console check of the tile delivery (scenes/diag.asm), and its own two controls:
+# one loses a tile's place on purpose, one plays the console's board
+CO_DIAG := $(BUILD)/nightwheel_diag.sfc $(BUILD)/nightwheel_diag_slip.sfc $(BUILD)/nightwheel_diag_core.sfc
+$(BUILD)/nightwheel_diag.sfc:      CO_D := -D NW_DIAG
+$(BUILD)/nightwheel_diag_slip.sfc: CO_D := -D NW_DIAG -D NW_DIAG_SLIP
+$(BUILD)/nightwheel_diag_core.sfc: CO_D := -D NW_DIAG -D NW_CORE
+$(CO_DIAG): $(BUILD)/nightwheel.sfc
+	$(CA65) $(CO_D) $(CO_INC) --bin-include-dir $(BUILD)/assets \
+		-o $(@:.sfc=.o) $(CO)/main.asm
+	$(LD65) -C $(VROM)/sa1_2m.cfg -o $@ $(@:.sfc=.o) $(CO_TAD)
+	$(PY) tools/fix_checksum.py $@
+nightwheel_diag: $(CO_DIAG)
+
+nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc $(CO_DIAG)
 
 # ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
 # ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:
@@ -3965,7 +4040,7 @@ gates: | $(BUILD)
 	run camera_follow; run maze; run jumper; run patrol; \
 	run sprite_game; \
 	run four_pads; \
-	run sa1_demo; run sa1_boost_demo; \
+	run sa1_demo; run sa1_boost_demo; run nightwheel; \
 	run msu1_demo; \
 	run msu1_fmv_demo; run last_light; \
 	run gsu_demo; run gsu_m7_demo; run gsu_copytest; \
@@ -3990,7 +4065,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo last_light \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1_fmv_demo last_light \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4166,7 +4241,7 @@ PYTEST_DIST := $(if $(strip $(XDIST)),-n $(strip $(XDIST)) --dist loadfile,)
 test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
-	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
+	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo msu1-busysim \
 	msu1_fmv_demo msu1-fmv-busysim last_light \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
@@ -4420,7 +4495,7 @@ MODULE  ?= tests/test_split_h_2p_sprites.py
 FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
-	camera_follow maze jumper patrol sprite_game four_pads gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
+	camera_follow maze jumper patrol sprite_game four_pads nightwheel gsu_demo gsu_m7_demo gsu_copytest msu1_demo stomper \
 	msu1_fmv_demo last_light \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

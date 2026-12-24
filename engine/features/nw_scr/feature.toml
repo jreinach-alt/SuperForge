@@ -1,0 +1,270 @@
+# nw_scr — nightwheel's screen: the machine's body, the live wheel and pinion
+# delivered to VRAM without a torn frame, the light, the small sprites.
+#
+# THE PICTURE (mode 1, 200 lines between two 12-line forced-blank bands):
+#   BG1  the wheel: 346 live tiles, two sets, each with its own tilemap
+#   BG2  the tower, 664 lines tall, of which the camera shows 200; rows come in as
+#        it moves. High-priority tiles stand before the live part
+#   OBJ  the live pinion (two sets of 64 tiles), sparks, steam, the keeper
+#   colour math: a per-line amount subtracted from BG1 alone, so the light on
+#        the turning wheel stays where the lamp is
+#
+# THE DELIVERY. A picture is 11 rows of 32 wheel tiles (1,024 B a row) and 2
+# rows of pinion: 13,312 B in two display frames, through three windows a
+# frame, all by character conversion (docs/sa1.md §5):
+#   W1  bottom band, IRQ at line 213   1 row (wheel, then pinion), OAM (224 B; 544
+#                                      with letters or stars), the chain (128 B),
+#                                      a tower row's cells (64 B)
+#   W2  VBlank, the NMI hook           5 rows
+#   W3  top band, IRQ at line 0        the pinion's other row; or, while the wheel
+#                                      changes size, half its tilemap and a
+#                                      palette step (640 + 512 B)
+# and the flip (BG1SC, the pinion's sprite names) in the second W3, before the
+# first drawn line. The windows are msu1_fmv2's (docs/105), which ran on a
+# console; character conversion inside them has not.
+name = "nw_scr"
+cart = "sa1"              # it watches the SA-1's message port ($2300)
+role = "game_logic"
+depends = ["nw_kern", "blank_bands", "irq", "region"]
+
+[[claims.hdma]]
+name = "nw_bq"                 # tiles, tilemap rows: the bands
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "blank"
+
+[[claims.hdma]]
+name = "nw_bc"                 # the palette: top band
+registers = ["CGDATA"]
+mode = 0
+phase = "blank"
+
+[[claims.hdma]]
+name = "nw_bo"                 # OAM: bottom band
+registers = ["OAMDATA"]
+mode = 0
+phase = "blank"
+
+[[claims.hdma]]
+name = "nw_vq"                 # tiles: VBlank
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "vblank"
+own_channel = true
+
+[[claims.hdma]]
+name = "nw_light"              # the light: two bytes a transfer, (R+G) then B
+registers = ["COLDATA"]
+mode = 2
+phase = "active"
+
+[claims.dma]
+vblank_bytes_per_frame = 5120
+vblank_transfers_per_frame = 1
+vblank_cpu_mc = 2168
+blank_bytes_per_frame = 2912     # W1 1,024 + 544 + 128 + 64, W3 640 + 512 at most
+blank_lines_per_frame = 22       # 213..223 and 0..11
+
+[[claims.dma_init]]
+name = "nw_up"
+channel = 0
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+
+# ONE CHR SPACE for BG1 and BG2, so that both can use every tile of it: two live
+# sets of 352 (BG1 numbers from its start), then 26 blocks of 32 for the tower's
+# rows (BG2 numbers from 8K words in, so its tile 192 is block 0). A tower row
+# keeps its block, r mod 26, while it can be seen; the camera never shows more
+# than 26 rows, so the row coming in always takes the block of one gone out.
+[[claims.vram]]
+name = "nw_chr"
+kind = "chr"
+tiles = 1536
+tile_bytes = 32
+at = 0x0000
+
+[[claims.vram]]
+name = "nw_ochr"
+kind = "chr"
+obj = true
+words = 0x1400                   # 320 names: pinion A, pinion B, steam, keeper; bicycle, sparks
+at = 0x6000
+
+[[claims.vram]]
+name = "nw_wmap0"
+kind = "tilemap"
+words = 0x400
+at = 0x7400
+
+[[claims.vram]]
+name = "nw_wmap1"
+kind = "tilemap"
+words = 0x400
+at = 0x7800
+
+[[claims.vram]]
+name = "nw_bmap"
+kind = "tilemap"
+words = 0x400
+at = 0x7C00
+
+[[claims.cgram]]
+name = "nw_pal"
+words = 256
+at = 0
+
+[[claims.oam]]
+name = "nw_spr"
+sprites = 128
+at = 0
+
+[[claims.reg]]
+name = "nw_layers"
+registers = ["BGMODE", "TM", "BG1SC", "BG2SC", "BG12NBA", "BG1HOFS", "BG1VOFS", "BG2HOFS", "BG2VOFS", "OBSEL", "CGWSEL", "CGADSUB"]
+
+[[claims.reg]]
+name = "nw_latch"              # $2137 latches only while WRIO bit 7 is 1
+registers = ["WRIO"]
+
+# the delivery's state (S-CPU)
+[[claims.dp]]
+name = "nw_ph"
+bytes = 2                # 0 idle, 1 / 2 = the picture's first / second frame
+
+[[claims.dp]]
+name = "nw_buf"
+bytes = 2                # the picture being delivered: 0/1
+
+[[claims.dp]]
+name = "nw_mode"
+bytes = 2                # NW_M_*: the picture brings its tilemap, a pinion, neither
+
+[[claims.dp]]
+name = "nw_live"
+bytes = 2                # W3 has run this frame: the tick may start
+
+[[claims.dp]]
+name = "nw_palk"
+bytes = 2                # the palette step to show
+
+[[claims.dp]]
+name = "nw_paln"
+bytes = 2                # ... and the one CGRAM holds
+
+[[claims.dp]]
+name = "nw_shake"
+bytes = 2                # lines the picture is thrown, signed
+
+[[claims.dp]]
+name = "nw_pinset"
+bytes = 2                # the pinion set on screen: OBJ name 0 or 64
+
+[[claims.dp]]
+name = "nw_cam"
+bytes = 2                # the camera: the tower line at the picture's top, as shown
+
+[[claims.dp]]
+name = "nw_camn"
+bytes = 2                # ... as it will be, once the row it needs is in
+
+[[claims.dp]]
+name = "nw_row"
+bytes = 2                # the tower row to bring in, $FFFF = none
+
+[[claims.dp]]
+name = "nw_rowm"
+bytes = 2                # its cells are in the map
+
+[[claims.dp]]
+name = "nw_frame"
+bytes = 2                # a picture of the keeper to bring in, $FFFF = none
+
+[[claims.dp]]
+name = "nw_framet"
+bytes = 2                # ... and the OBJ name it goes to
+
+[[claims.dp]]
+name = "nw_fresh"
+bytes = 2                # 1 = the next picture is a scene's first
+
+[[claims.dp]]
+name = "nw_lines"
+bytes = 2                # scanlines a frame: 262, or 312 on a PAL console
+
+[[claims.dp]]
+name = "nw_place"
+bytes = 2                # whose palette: 0 the hall's, 1 the roof's
+
+[[claims.dp]]
+name = "nw_b1v"
+bytes = 2                # BG1's offset from the camera, and across
+
+[[claims.dp]]
+name = "nw_b1h"
+bytes = 2                # ...
+
+[[claims.dp]]
+name = "nw_math"
+bytes = 2                # CGADSUB: which layer the light's table takes from
+
+[[claims.dp]]
+name = "nw_chainp"
+bytes = 2                # how far the chain has run, 8.8 lines
+
+[[claims.dp]]
+name = "nw_oamall"
+bytes = 2                # 1 = letters or stars are up: send all of OAM
+
+[[claims.dp]]
+name = "nw_ok"
+bytes = 2                # NW_OK_*: which windows carried their share this frame
+
+[[claims.dp]]
+name = "nw_entry"
+bytes = 2                # the line W3 was entered on
+
+[[claims.dp]]
+name = "nw_watch"
+bytes = 2                # the SA-1 message nibble that says "done", 0 = none asked
+
+[[claims.dp]]
+name = "nw_ask"
+bytes = 2                # the line on which the picture was asked for...
+
+[[claims.dp]]
+name = "nw_askf"
+bytes = 2                # ...and the frame. TICK: ok — a measurement
+
+[[claims.dp]]
+name = "nw_done"
+bytes = 2                # the line on which it was finished...
+
+[[claims.dp]]
+name = "nw_donef"
+bytes = 2                # ...and the frame. TICK: ok — a measurement
+
+[[claims.dp]]
+name = "nw_ofs"
+bytes = 6                # scratch of the windows: BW-RAM offset, VRAM word, bytes
+
+[[claims.wram]]
+name = "nw_oam"
+bytes = 544
+dma_source = true
+
+[[claims.wram]]
+name = "nw_cells"
+bytes = 64               # one tower row's map words
+dma_source = true
+
+[[claims.wram]]
+name = "nw_idle"
+bytes = 64               # the sleep stub: the S-CPU waits in WRAM, off the cart bus
+
+# what the windows measured (tests read it): +0 W1 end line, +2 W2 end line,
+# +4 W3 end line — each the largest seen — +6 flips, +8 late windows, +10 the
+# frames the last picture took, +12 the frame stamp of the last flip; +14 .. +22
+# since the show last cleared them (nw_scr.asm NW_D_*)
+[[claims.wram]]
+name = "nw_diag"
+bytes = 24

@@ -1,0 +1,122 @@
+{
+  "_about": {
+    "file_type": "Terrific Audio Driver project file",
+    "version": "0.3.0"
+  },
+  "instruments": [
+    {
+      "name": "pad",
+      "source": "samples/pad.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 0,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 2,
+      "last_octave": 5,
+      "envelope": "adsr 9 1 6 0",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    },
+    {
+      "name": "bass",
+      "source": "samples/bass.wav",
+      "freq": 250.0,
+      "loop": "loop_reset_filter",
+      "loop_setting": 0,
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 1,
+      "last_octave": 4,
+      "envelope": "adsr 12 2 4 12",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    },
+    {
+      "name": "celesta",
+      "source": "samples/celesta.wav",
+      "freq": 500.0,
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 3,
+      "last_octave": 6,
+      "envelope": "gain F127",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    },
+    {
+      "name": "anvil",
+      "source": "samples/anvil.wav",
+      "freq": 412.0,
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 2,
+      "last_octave": 5,
+      "envelope": "gain F127",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    },
+    {
+      "name": "tick",
+      "source": "samples/tick.wav",
+      "freq": 440.0,
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 3,
+      "last_octave": 5,
+      "envelope": "gain F127",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    },
+    {
+      "name": "link",
+      "source": "samples/link.wav",
+      "freq": 440.0,
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 2,
+      "last_octave": 5,
+      "envelope": "gain F127",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    },
+    {
+      "name": "boom",
+      "source": "samples/boom.wav",
+      "freq": 65.4,
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "first_octave": 1,
+      "last_octave": 3,
+      "envelope": "gain F127",
+      "comment": "made by tools/gen_nightwheel_samples.py"
+    }
+  ],
+  "samples": [],
+  "default_sfx_flags": {
+    "one_channel": true,
+    "interruptible": true
+  },
+  "high_priority_sound_effects": [
+    "dock",
+    "valve",
+    "bicycle"
+  ],
+  "sound_effects": [
+    "clunk",
+    "brake",
+    "steam",
+    "lamp"
+  ],
+  "low_priority_sound_effects": [
+    "link",
+    "iron",
+    "tooth"
+  ],
+  "sound_effect_file": "sound-effects.txt",
+  "songs": [
+    {
+      "name": "nightwheel_song",
+      "source": "nightwheel_song.mml"
+    }
+  ]
+}

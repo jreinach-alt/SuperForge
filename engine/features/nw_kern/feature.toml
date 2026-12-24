@@ -1,0 +1,60 @@
+# nw_kern — live rotation and scaling of large round parts, on the SA-1.
+#
+# A part is a 4-bit texture in ROM. Each picture, the SA-1 turns it into
+# packed pixels at any angle, any size, with its own width and height scale,
+# in BW-RAM, 8x8 tile by 8x8 tile: only the tiles the part covers are drawn
+# (a table of half-widths per radius), packed one after another, so neither
+# the SA-1 nor the transfer to VRAM spends anything on empty corners.
+#
+# HOW IT IS FAST. All the lines of a turned picture read the texture in the
+# same pattern; only the starting texel moves. So the SA-1 writes that pattern
+# out ONCE per picture as straight-line code in I-RAM — for each pair of
+# pixels "load the left texel, or-in the right one, push" — and runs it once
+# per line with X = the line's texel and S = the line's place in BW-RAM. 14
+# cycles for two pixels, and no per-pixel arithmetic at all. (docs/nightwheel.md)
+#
+# game_logic: the parts and the picture are this demo's; the engine half is
+# engine/features/sa1.
+name = "nw_kern"
+role = "game_logic"
+cart = "sa1"
+depends = ["sa1", "nw_rom"]
+
+[[claims.iram]]
+name = "nw_k"
+bytes = 192              # the kernel's direct page (layout: nw_kern.asm K_*)
+at = 0x0                 # page-aligned: a direct page whose low byte is not
+                         # zero costs a cycle on every access
+
+[[claims.iram]]
+name = "nw_job"
+bytes = 32               # the picture's inputs, written by the S-CPU before the
+                         # call and by nobody while a job is in flight
+
+[[claims.iram]]
+name = "nw_code"
+bytes = 868              # the generated line: 96 blocks of 9 bytes + a jmp
+
+[[claims.iram]]
+name = "nw_row"
+bytes = 40               # the line loop's copy (an opcode fetch in I-RAM never
+                         # waits on the S-CPU's ROM accesses)
+
+[[claims.iram]]
+name = "nw_ccbuf"
+bytes = 64               # character conversion's buffer: two 4bpp tiles
+at = 0x7C0               # aligned to its own size
+
+# Two pictures, one shown while the other is drawn. Each: 12 rows of 32 tiles
+# of wheel (1,024 B a row), 2 rows of pinion, then the wheel's tilemap rows.
+[[claims.bwram]]
+name = "nw_pic0"
+bytes = 16384
+at = 0
+dma_source = true
+
+[[claims.bwram]]
+name = "nw_pic1"
+bytes = 16384
+at = 0x4000
+dma_source = true

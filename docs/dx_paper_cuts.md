@@ -2940,3 +2940,64 @@ channel 5").
 - **clunky, LOW:** nothing records an emulator's picture and sound together.
   It takes two passes (lockstep for the pictures, the stock core for the
   sound) and a join worked out by hand.
+
+## Nightwheel stage 1 (2026-12-22)
+
+- **surprise, MEDIUM:** `Machine.take_screenshot` spends a frame, so a loop of
+  `advance(1)` + screenshot films every SECOND frame. A 30 fps picture then
+  looks like 60 fps and a half-speed show looks right. The docstring says it;
+  a "film every frame" helper would make it impossible to get wrong.
+- **surprise, MEDIUM:** importing numpy before `machine` makes the emulator
+  core's load segfault, with no message. `mesen_runner` explains it for scipy.
+  In a test file, import `machine` first and numpy after it.
+- **easy, LOW:** a measuring build that lets the SA-1 draw without waiting while
+  the S-CPU plays the whole show gave the true spare time (7 %). A sleeping
+  S-CPU flatters it: the first kernel took 1.62 frames beside one and 1.65
+  beside nothing more than a 7 KB transfer a frame.
+- **surprise, MEDIUM:** a picture test that reads the angle from the job block
+  cannot see that the angle itself is wrong. The low two bits of the wheel's
+  angle came from the wrong byte, every picture was exact, and the turn
+  jittered. The sequence of angles showed it, not the pixels.
+- **clunky, LOW:** scripts that run inside Blender cannot be kept as `.py`:
+  `import-check` rejects `bpy`. They are `.py.txt` here.
+- **clunky, LOW:** two routines in one file that both use `@row` are one label to
+  `width-check` when a macro stands between them.
+- **easy, LOW:** the letterbox windows of `msu1_fmv2` (blank_bands, irq,
+  own_channel) carried over to a different kind of transfer unchanged, and the
+  allocator's band budget caught nothing wrong because it could not: the
+  overrun was CPU time between transfers, seen as a missing sprite corner. A
+  `vblank_cpu_mc` for the bands would have caught it.
+
+## Nightwheel stage 2 (2026-12-22)
+
+- **surprise, MEDIUM:** `stz`/`sta` in A8 on a variable that another file reads in
+  A16 leaves its high byte to power-on. `width-check` cannot see it (each side is
+  right by itself). The core's "Uninitialized memory read" lines on stdout did, twice;
+  they name an address once and are easy to scroll past. Resolving them against the
+  symbol map, as a test, would make them a gate.
+- **surprise, MEDIUM:** the audio driver's compiler has no version check a person
+  meets early: a compiler two versions newer exports happily and fails at link time.
+- **surprise, LOW:** a song's `#ZenLen` changes its real tempo; doubled speed was
+  found by measuring a recording, not by any message.
+- **clunky, LOW:** adding a ROM claim can reorder the packed claims, and the rail's
+  hand-written `.incbin` list must follow in the allocator's order. The no-literals
+  gate says a claim is unbacked but not where in the list it belongs.
+- **easy, LOW:** a film of every frame plus the job each frame was drawn from made
+  later questions (is it right, is it late, does the music fit) answerable offline.
+- **surprise, MEDIUM:** a feature that names an SA-1 port without `cart = "sa1"` in
+  its toml builds in its own game and stops every game on a plain cart, because each
+  rail lints every feature. Only building another rail shows it: build one after
+  adding a feature for a board.
+- **surprise, HIGH:** the show passed every test and broke on the console. The emulator
+  reads a character conversion's source as a plain BW-RAM offset; the cartridge's core
+  wants bank `$40` and otherwise keeps 13 bits. Every picture test ran on the one
+  emulator that forgives it, and `docs/sa1.md` said the conversion had run on a console
+  although its self-check's reading had not been written down. What would have caught
+  it: simulating the cart's core with the ROM, or a
+  first console build whose data did not fit in 8 KiB and that read its tiles back.
+- **surprise, MEDIUM:** reading the core's source gave a wrong rule (that it follows the
+  SA-1's window), which explained the video nearly as well. An unbracketed macro argument
+  makes the real rule simpler. Only running the source showed it.
+- **easy, LOW:** the board's rule went into a private emulator core in 14 lines, because
+  the lockstep patches keep the source tree buildable. A twin inside the ROM had been
+  tried first; once the ROM is right, such a twin only agrees with itself.

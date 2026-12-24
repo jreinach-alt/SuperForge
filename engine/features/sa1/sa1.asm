@@ -57,6 +57,7 @@ SA1_CC_POLLS = 24
 .assert ES_SA1_DIAG_BANK = $7E && ((ES_SA1_DIAG + ES_SA1_DIAG_SIZE - 1) >> 13) = 0, error, "sa1_diag must sit in the low-WRAM mirror"
 .assert ES_SA1_DIAG_SIZE >= 12, error, "sa1_diag is smaller than its record"
 
+SA1_BW_BANK    = $40            ; BW-RAM's first bank, as both CPUs see it
 SA1_MB_ROUTINE = ES_I_SA1_MBOX + 0
 SA1_MB_ARG     = ES_I_SA1_MBOX + 2
 SA1_MB_CALL    = ES_I_SA1_MBOX + 4
@@ -293,7 +294,12 @@ sa1_wait:
 ;             keeps the most polls any ARRIVED conversion needed
 ;   clobbers: A, N, Z, C
 ;   assumes:  the SA-1 armed DCNT with sa1x_cc1_arm; the bitmap lies in the
-;             first 64 KiB of BW-RAM (SDA's top byte is written 0); the
+;             first 64 KiB of BW-RAM. SDA's top byte is written $40, the
+;             bank BW-RAM has on the bus: the FXPak core takes a source
+;             address whole only then, and keeps 13 bits of it otherwise
+;             (every conversion would read the first 8 KiB; docs/sa1.md
+;             section 5; tests/test_sa1_source_bank.py). Emulators do not
+;             mind either way; the
 ;             S-CPU touches no other BW-RAM until close. It runs inside the
 ;             NMI on sa1_demo, so the poll is bounded (about a VBlank)
 ;   tail:     rts
@@ -303,7 +309,8 @@ sa1_cc1_open:
     SF_ASSERT_WIDTH 8, 16, "sa1_cc1_open"
     sta a:$2231                 ; CDMA: depth + width
     stx a:$2232                 ; SDA lo, mid
-    stz a:$2234                 ; SDA hi
+    lda #SA1_BW_BANK
+    sta a:$2234                 ; SDA hi: bank $40, never 0 (see the CONTRACT)
     sty a:$2235                 ; DDA lo, mid — the mid write starts it
     phx                         ; X is the caller's (the DMA source)
     ldx #0                      ; X = polls so far

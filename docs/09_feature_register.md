@@ -669,7 +669,7 @@ with — a timing contract is not a resource claim.
 > are outside it. See `tools/gen_register.py`'s KNOWN LIMIT.
 
 <!-- BEGIN GENERATED: census -->
-**All 209 dirs under `engine/features/` accounted for.** 108 feature &middot; 53 blob &middot; 3 companion &middot; 29 consumer &middot; 16 game_logic.
+**All 212 dirs under `engine/features/` accounted for.** 108 feature &middot; 54 blob &middot; 3 companion &middot; 29 consumer &middot; 18 game_logic.
 
 Generated from the tree by `tools/gen_register.py`; `make register` fails when this block and the tree disagree. Every column here is a fact a `feature.toml` states -- including `role`, which is declared rather than inferred because nothing in the claims distinguishes a blob from a feature. The judgement columns live in §3.1, which is hand-owned.
 
@@ -784,6 +784,9 @@ Generated from the tree by `tools/gen_register.py`; `make register` fails when t
 | `msu1_fmv` | **feature** | unused | `vram`&times;4, `cgram`, `dp`&times;8, `hdma`&times;2, `reg`, `dma` | `msu1` |
 | `msu1_fmv2` | **feature** | unused | `vram`&times;5, `cgram`, `dp`&times;9, `wram`&times;2, `hdma`&times;3, `reg`&times;2, `dma` | `msu1`, `blank_bands`, `irq` |
 | `mtap` | **feature** | unused | `dp`&times;9, `reg` | `input`, `input2` |
+| `nw_kern` | **game_logic** | unused | `iram`&times;5, `bwram`&times;2 | `sa1`, `nw_rom` |
+| `nw_rom` | **blob** | unused | `rom`&times;45 | &mdash; |
+| `nw_scr` | **game_logic** | unused | `vram`&times;5, `cgram`, `oam`, `dp`&times;30, `wram`&times;4, `hdma`&times;5, `dma_init`, `reg`&times;2, `dma` | `nw_kern`, `blank_bands`, `irq`, `region` |
 | `oam_sprites` | **feature** | global | `wram`, `hdma`, `dma` | &mdash; |
 | `patrol_bg` | **feature** | unused | `vram`&times;2, `cgram`, `dma_init`, `reg` | `patrol_rom` |
 | `patrol_obj` | **consumer** | unused | `vram`, `cgram`, `oam`&times;3, `dma_init`, `reg` | `oam_sprites`, `patrol_rom` |
@@ -940,6 +943,9 @@ machine-written.
 | `cf_rom` | `cf_bg` + `cf_obj` — four small blobs (2 BG tiles, 1 OBJ tile, 2 palettes) from `tools/gen_cf_assets.py`, no tilemap (the map is built at enter; in this rail the 256 px map repeating under a 512×448 world is itself a lesson — "a small tilemap covers a large world"). Byte-identical content to `scroller_rom`'s blobs by shared ancestry (both source templates keep the same solid tile and colour constants), generated per-rail so neither rail can silently re-point the other's art |
 | `col_map` | col_map (§1.2) |
 | `col_map_rom` | `col_map`'s derived flag table |
+| `nw_kern` | `nightwheel`'s renderer: a round part drawn at any angle and size, with its own width and height scale, by a line of code the SA-1 writes once a picture and runs once a line (docs/nightwheel.md §3) | `nightwheel` |
+| `nw_rom` | `nw_kern` + `nw_scr`: the parts' texture sheets (each twice, low and high nibble), the body, the sprites, 16 brightness steps of the palette, the light's HDMA tables, sine / half-width / distance tables | `nightwheel` |
+| `nw_scr` | `nightwheel`'s screen: a 14,336-B live picture delivered in two display frames through three forced-blank windows by character conversion, the flip, the light on BG1, OAM | `nightwheel` |
 | `copytest` | **game_logic** — `gsu_copytest`'s state in every mode: its NMI's words (`ct_dp`, pinned at DP $C0) and THE RESULT (`ct_rec`, a `gsu_ram` data claim with `battery = true`, header $15), written before each part runs and read before anything else at boot, so a dead run is shown and never restarted |
 | `copytest_cards` | **game_logic** — `gsu_copytest`'s full-screen cards: the 4 KB copy target at the demo's own OBJ address with a guard behind it, a map and fonts where a runaway copy arrives last, the card's colour in CGRAM, and the three DMA channels under test (`ct_c1` / `ct_c4` / `ct_c5`) |
 | `copytest_hud` | **game_logic** — the big font inside `gsu_m7_demo`'s scene, so `gsu_copytest` can label the running demo in its HUD band |
