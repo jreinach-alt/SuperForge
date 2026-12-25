@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
-MAX_TILES = {144: 80, 136: 122, 128: 166}  # by the picture's lines: sffx_cockpit's feature.toml
+MAX_TILES = 256                             # sffx_cockpit's feature.toml
+FIRST_TILE = 512                            # sffx_view.asm: SFV_FONT_TILE
 PRIORITY = 1 << 13
 
 
@@ -26,9 +27,8 @@ def words(rgb) -> bytes:
 
 
 class Frame:
-    def __init__(self, lines: int):
-        self.max, self.tiles, self.at = MAX_TILES[lines], [], {}
-        self.first = 2 * 384 - self.max                     # sffx_view.asm: SFV_FONT_TILE
+    def __init__(self):
+        self.tiles, self.at = [], {}
         self.cell(np.zeros((8, 8), int))                    # tile 0 is the clear one
 
     def cell(self, t) -> int:
@@ -45,11 +45,11 @@ class Frame:
                 break
         else:
             flip, n = 0, len(self.tiles)
-            if n == self.max:
-                raise ValueError(f"more than {self.max} different tiles")
+            if n == MAX_TILES:
+                raise ValueError(f"more than {MAX_TILES} different tiles")
             self.at[t.tobytes()] = n
             self.tiles.append(tile_bytes(t))
-        return self.first + n | half << 10 | PRIORITY | flip << 14
+        return FIRST_TILE + n | half << 10 | PRIORITY | flip << 14
 
     def map(self, drawn) -> np.ndarray:
         h, w = drawn.shape

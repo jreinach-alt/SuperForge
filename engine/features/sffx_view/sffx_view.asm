@@ -22,45 +22,18 @@
 ; and sfv_disarm to leave. The ROM's IRQ vector goes to sfv_irq and its NMI hook
 ; calls sfv_nmi.
 
-; THE PICTURE'S HEIGHT. 144 lines, and black round it. With sffx_cockpit the game says
-; SFV_PICTURE = 144, 136 or 128 and gets the 16 pixels on each side of the picture and,
-; at the two lower heights, a bar of its own tiles right under it (that feature's header;
-; docs/sffx.md, section 4).
-; The bar is paid for in picture lines: what is not lit is what the upload needs.
-.ifdef SFV_PICTURE
-SFV_H_TILES    = ::SFV_PICTURE / 8
-.if ::SFV_PICTURE = 136
-SFV_TOP        = 36
-SFV_BAR        = 16                            ; 72 lines stay black: 36 and 36
-SFV_N_B        = 81                            ; tiles: the two bottom windows,
-SFV_N_V        = 83                            ;   the two in VBlank,
-SFV_N_T        = 78                            ;   the first in the top band,
-SFV_N_Z        = 70                            ;   the second, which has the palette
-.elseif ::SFV_PICTURE = 128
-SFV_TOP        = 34
-SFV_BAR        = 30                            ; 66 lines: 34 and 32
-SFV_N_B        = 73
-SFV_N_V        = 83
-SFV_N_T        = 72
-SFV_N_Z        = 64
-.elseif ::SFV_PICTURE = 144
-SFV_TOP        = 40
-SFV_BAR        = 0                             ; the whole picture; nothing under it
-SFV_N_B        = 88
-SFV_N_V        = 80
-SFV_N_T        = 88
-SFV_N_Z        = 80
-.else
-.error "sffx_view: SFV_PICTURE is 144, 136 or 128"
-.endif
-.else
+; With sffx_cockpit the game has said SFV_COCKPIT = 8 or 0: the lines of a bar of its own
+; tiles right under the picture. The picture's upload is then one chain of transfers and
+; not three windows (sffx_cockpit.asm), and the letterbox is a little smaller.
 SFV_H_TILES    = 18
-SFV_TOP        = 40
+.ifdef SFV_COCKPIT
+SFV_BAR        = ::SFV_COCKPIT
+SFV_TOP        = 40 - SFV_BAR / 2
+SFV_X_TILES    = 256                           ; tiles a buffer has of its own
+.else
 SFV_BAR        = 0
-SFV_N_B        = 88
-SFV_N_V        = 80
-SFV_N_T        = 88
-SFV_N_Z        = 80
+SFV_TOP        = 40
+SFV_X_TILES    = 344
 .endif
 SFV_W_TILES    = 28
 SFV_TILES      = SFV_W_TILES * SFV_H_TILES     ; 504
@@ -69,14 +42,11 @@ SFV_LIT        = SFV_LINES + SFV_BAR
 SFV_ROW0       = 5                             ; the picture's first map row
 SFV_COL0       = 2
 SFV_VOFS       = SFV_ROW0 * 8 - SFV_TOP - 1    ; that row on content line SFV_TOP
-SFV_WB         = SFV_N_B * 64                  ; 5,632
-SFV_WV         = SFV_N_V * 64                  ; 5,120
-SFV_WT         = SFV_N_T * 64                  ; 5,632
-SFV_WZ         = SFV_N_Z * 64                  ; 5,120
+SFV_WB         = 88 * 64                       ; 5,632
+SFV_WV         = 80 * 64                       ; 5,120
+SFV_WT         = 88 * 64                       ; 5,632
 SFV_PAL_BYTES  = 2 << 8
-SFV_X_TILES    = 2 * SFV_N_B + SFV_N_V + SFV_N_T        ; 344
-SFV_Z_TILES    = SFV_N_V + SFV_N_Z                      ; 160
-.assert SFV_X_TILES + SFV_Z_TILES = SFV_TILES, error, "sffx_view: the windows do not add up to the picture"
+SFV_Z_TILES    = SFV_TILES - SFV_X_TILES       ; 160: those the two share
 SFV_BLANK      = SFV_Z_TILES
 SFV_PIX_BYTES  = SFV_TILES * 64                ; the palette follows the tiles
 SFV_MAP_CELLS  = 32 * 32
@@ -86,7 +56,7 @@ SFV_V_SPLIT    = 112
 SFV_DL_BOTTOM  = 225                           ; VBlank takes writes too
 SFV_DL_TOP     = SFV_TOP
 SFV_TM_PICTURE = $03                           ; BG1 the picture, BG2 the text
-.ifdef SFV_PICTURE
+.ifdef SFV_COCKPIT
 SFV_TM_NONE    = $02                           ; no picture: the frame stays
 .endif
 ; TICK: ok -- a bound on waiting and the upload's own two display frames; a PAL
@@ -107,7 +77,12 @@ SFV_PER        = 2                             ; TICK: ok -- display frames a pi
 ;                          without it ES_SFV_PROB says SFV_BAD_ERROR
 SFV_V_LOOK     = 64                            ; the first look, the step to the next...
 SFV_LOOK_STEP  = 24
-SFV_LOOK_LAST  = SFV_V_BOTTOM - 13             ; ...and no look after this line
+.ifdef SFV_COCKPIT
+SFV_V_PRE      = SFV_V_BOTTOM - 4              ; the chain's interrupt comes before the black
+.else
+SFV_V_PRE      = SFV_V_BOTTOM
+.endif
+SFV_LOOK_LAST  = SFV_V_PRE - 13                ; ...and no look after this line
 
 ; the text font, behind buffer Y's tiles (4bpp tiles from its character base)
 SFV_FONT       = ES_V_SFV_CHR_Y + SFV_X_TILES * 32
@@ -115,18 +90,14 @@ SFV_FONT_TILE  = SFV_X_TILES * 2               ; " " ; then ASCII to "_"
 SFV_CLEAR_TILE = SFV_FONT_TILE + 64
 SFV_T_ATTR     = 1 << 13                       ; priority, palette row 0
 SFV_TEXT_AT    = ES_V_SFV_MAP_TEXT + SFV_ROW0 * 32
-.ifdef SFV_PICTURE
+.ifdef SFV_COCKPIT
 ; the frame's own tiles lie where the font does; its map starts at the picture's first
-; row. Two rows are live, the bar's, or without a bar the picture's last two: ES_SFV_TEXT holds them, ES_SFV_TEXTON sends them
+; row. Its last two rows are live: ES_SFV_TEXT holds them, ES_SFV_TEXTON sends them
 SFV_HUD_ROWS   = SFV_H_TILES + (SFV_BAR + 7) / 8
-.if SFV_BAR = 0
-SFV_HUD_FIRST  = SFV_H_TILES - 2               ; the first live row of them
-.else
-SFV_HUD_FIRST  = SFV_H_TILES + (SFV_BAR + 7) / 8 / 4
-.endif
-SFV_HUD_MAX    = (ES_V_SFV_CHR_Y + ES_V_SFV_CHR_Y_WORDS - SFV_FONT) * 2     ; tile bytes
+SFV_HUD_FIRST  = SFV_HUD_ROWS - 2              ; the first live one
+SFV_HUD_BYTES  = 2 * 64
 SFV_HUD_COLOURS = 32                           ; CGRAM words 0-31 are the frame's
-.assert ES_SFV_TEXT_SIZE >= 128, error, "sffx_view: SFV_PICTURE needs sffx_cockpit, not sffx_view"
+.assert ES_SFV_TEXT_SIZE >= SFV_HUD_BYTES, error, "sffx_view: SFV_COCKPIT needs sffx_cockpit, not sffx_view"
 .endif
 
 SFV_BAD_WAIT   = 1                             ; ES_SFV_PROB: no answer in time
@@ -151,10 +122,7 @@ SFV_DIAG_BYTES = 28
 
 .assert ES_SFV_DIAG_SIZE >= SFV_DIAG_BYTES, error, "sffx_view: diag claim size"
 .assert ES_X_SFX_FRAMES_BUF_BYTES >= SFV_PIX_BYTES + SFV_PAL_BYTES, error, "sffx_view: a picture fits a frame store"
-.ifdef SFV_PICTURE
-.assert SFV_WB + SFV_WT <= 11264, error, "sffx_view: band bytes drifted from sffx_cockpit's feature.toml"
-.assert SFV_WB + SFV_WZ + SFV_PAL_BYTES <= 11264, error, "sffx_view: band bytes drifted from sffx_cockpit's feature.toml"
-.else
+.ifndef SFV_COCKPIT
 .assert SFV_WB + SFV_WT + SFV_PAL_BYTES + 64 = 11840, error, "sffx_view: band bytes drifted from feature.toml"
 .endif
 .ifdef SFV_EARLY_GO
@@ -166,11 +134,15 @@ SFV_DIAG_BYTES = 28
 .assert ES_V_SFV_CHR_Z > ES_V_SFV_CHR_X && ES_V_SFV_CHR_Z > ES_V_SFV_CHR_Y, error, "sffx_view: chr_z below a buffer"
 .assert (ES_V_SFV_CHR_Z - ES_V_SFV_CHR_X) / 32 + SFV_BLANK < 1024, error, "sffx_view: chr_z out of reach"
 .assert (ES_V_SFV_CHR_Z - ES_V_SFV_CHR_Y) / 32 + SFV_BLANK < 1024, error, "sffx_view: chr_z out of reach"
+.ifndef SFV_COCKPIT
 .assert ((ES_SM_REARM_MASK >> ES_H_SFV_VQ_CH) & 1) = 0, error, "sffx_view: sfv_vq is in the NMI re-arm mask"
+.endif
 
 SFV_BQ_REGS = $4300 + ES_H_SFV_BQ_CH * 16
 SFV_BC_REGS = $4300 + ES_H_SFV_BC_CH * 16
+.ifndef SFV_COCKPIT
 SFV_VQ_REGS = $4300 + ES_H_SFV_VQ_CH * 16
+.endif
 
 ; the last line a top-band step can start on and still end before the picture
 .define SFV_VLATE(nbytes) (SFV_DL_TOP + 1 - ((nbytes) + ES_BAND_BYTES_PER_LINE - 1) / ES_BAND_BYTES_PER_LINE)
@@ -188,15 +160,17 @@ sfv_src_tab:  .word .loword(ES_X_SFX_FRAMES_LONG)
 sfv_bank_tab: .word ^ES_X_SFX_FRAMES_LONG
               .word ^(ES_X_SFX_FRAMES_LONG + ES_X_SFX_FRAMES_BUF_BYTES)
 
+.ifndef SFV_COCKPIT
 sfv_w_type:   .word 0, 1, 2, 0, 1, 2
 sfv_w_to:     .word 0, SFV_WB / 2, (SFV_WB + SFV_WV) / 2, (SFV_WB + SFV_WV + SFV_WT) / 2
               .word 0, SFV_WV / 2
 sfv_w_from:   .word 0, SFV_WB, SFV_WB + SFV_WV, SFV_WB + SFV_WV + SFV_WT
               .word SFV_X_TILES * 64, SFV_X_TILES * 64 + SFV_WV
-sfv_w_len:    .word SFV_WB, SFV_WV, SFV_WT, SFV_WB, SFV_WV, SFV_WZ
-sfv_w_vlate:  .word 0, 0, SFV_VLATE(SFV_WT), 0, 0, SFV_VLATE(SFV_WZ + SFV_PAL_BYTES)
+sfv_w_len:    .word SFV_WB, SFV_WV, SFV_WT, SFV_WB, SFV_WV, SFV_WV
+sfv_w_vlate:  .word 0, 0, SFV_VLATE(SFV_WT), 0, 0, SFV_VLATE(SFV_WV + SFV_PAL_BYTES)
 SFV_W_SHARED  = 4 * 2                          ; from this window on: chr_z
 SFV_W_END     = 6 * 2
+.endif
 
 ; --- sfv_vcount: A = the V counter now. A16 in and out ----------------------------
 ; CONTRACT sfv_vcount
@@ -222,7 +196,14 @@ sfv_vcount:
     .a16
     rts
 
-; --- sfv_count: one more in diag word X. A16 I16. Clobbers A ------------------------
+; --- sfv_count: one more in diag word X ---------------------------------------------
+; CONTRACT sfv_count
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   in:       X = SFV_D_*
+;   out:      the word counted up
+;   clobbers: A, N, Z
+;   tail:     rts
 sfv_count:
     .a16
     .i16
@@ -231,6 +212,7 @@ sfv_count:
     sta f:ES_SFV_DIAG_LONG, x
     rts
 
+.ifndef SFV_COCKPIT
 ; --- sfv_window: one window of the upload, when it is this type's turn ----------------
 ; In: A = the type (0 bottom, 1 VBlank, 2 top). A16 I16 DB=0, in and out.
 ; Clobbers A, X, Y.
@@ -284,12 +266,7 @@ sfv_window:
     .a16
     sep #$20
     .a8
-.ifdef SFV_PICTURE
-    lda #SFV_TM_NONE
-    sta a:$212C
-.else
     stz a:$212C                     ; nothing on screen until a good flip
-.endif
     rep #$20
     .a16
     lda f:sfv_w_to, x
@@ -360,14 +337,6 @@ sfv_window:
     bne @short
     cpx #SFV_W_END - 2
     beq sfv_flip                    ; the last one: palette and flip
-.ifdef SFV_PICTURE
-    ; a bottom window has no line to be late for. It ends right where VBlank begins, and an
-    ; NMI in the middle of what follows would leave its own V count and window type here
-    lda f:sfv_w_type, x
-    bne :+
-    rts
-:
-.endif
     jsr sfv_vcount
     jsr sfv_note_end                ; C = 1: it ended past its deadline
     bcs @late
@@ -380,8 +349,15 @@ sfv_window:
     .a16
     jmp sfv_again
 
-; --- sfv_source: A = the address, Y = the bank of picture ES_SFV_SHOWN's store.
-; Clobbers X
+.endif
+
+; --- sfv_source: where picture ES_SFV_SHOWN lies ----------------------------------------
+; CONTRACT sfv_source
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      A = the address, Y = the bank of its frame store, X = the store's number x 2
+;   clobbers: A, X, Y, N, Z
+;   tail:     rts
 sfv_source:
     .a16
     .i16
@@ -395,8 +371,13 @@ sfv_source:
     rts
 
 ; --- sfv_note_end: A = the line a window of type ES_SFV_WIN ended on ------------------
-; Out: C = 1 when its last bytes may have been dropped (counted by sfv_again).
-; A16 I16. Clobbers A, X.
+; CONTRACT sfv_note_end
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   in:       A = the line, ES_SFV_WIN = the window
+;   out:      C = 1 when its last bytes may have been dropped (counted by sfv_again)
+;   clobbers: A, X, N, Z, C
+;   tail:     rts
 sfv_note_end:
     .a16
     .i16
@@ -464,6 +445,8 @@ sfv_flip:
     lda #(1 << ES_H_SFV_BC_CH)
     sta a:$420B
     rep #$20
+    .a16
+sfv_flipped:                        ; (sffx_cockpit comes in here)
     .a16
     lda a:SFV_BC_REGS + 5
     beq :+
@@ -641,12 +624,27 @@ sfv_early:
     jsr sfv_vcount
     clc
     adc z:ES_SFV_WIN
-    cmp #SFV_V_BOTTOM - 2
+    cmp #SFV_V_PRE - 2
     bcs @out
     jmp sfv_next
 @out:
     .a16
     rts
+
+; --- sfv_look: a look at the chip, in the picture. In: A = the line now ------------------------
+; A16 I16 DB=0. Interrupts only. Clobbers A, X, Y.
+sfv_look:
+    .a16
+    .i16
+    clc
+    adc #SFV_LOOK_STEP
+    cmp #SFV_LOOK_LAST + 1
+    bcc :+
+    lda #SFV_V_PRE
+:   jsr irq_arm_v                   ; the next one, before anything that takes time
+    jsr sfv_collect
+    jsr sfv_early
+    ; into sfv_no_look
 
 ; --- sfv_no_look: is there anything to look at in this picture? -------------------------------
 ; Not when the chip is idle, and not when its job was started in this display frame: none
@@ -659,7 +657,7 @@ sfv_no_look:
     beq :+
     lda z:ES_SFV_WAIT
     bne :++
-:   lda #SFV_V_BOTTOM
+:   lda #SFV_V_PRE
     jsr irq_arm_v
 :   .a16
     rts
@@ -689,20 +687,27 @@ sfv_irq:
     rep #$20
     .a16
     jsr sfv_vcount                  ; which band? read, not remembered
+.ifdef SFV_COCKPIT
+    cmp #SFV_V_PRE
+    bcs @bottom
+    jsr sfv_look
+    bra @out
+@bottom:                            ; from here to the picture's first line again
+    .a16
+    jsr sfv_collect                 ; just finished: upload it now
+    jsr sfv_chain
+    lda #SFV_V_LOOK
+    jsr irq_arm_v
+    jsr sfv_collect
+    jsr sfv_next                    ; a store has just come free
+    jsr sfv_no_look
+.else
 .ifdef SFV_EARLY_GO
-    cmp #SFV_V_BOTTOM
+    cmp #SFV_V_PRE
     bcs @bottom
     cmp #SFV_V_LOOK
     bcc @top
-    clc                             ; a look at the chip, in the picture
-    adc #SFV_LOOK_STEP
-    cmp #SFV_LOOK_LAST + 1
-    bcc :+
-    lda #SFV_V_BOTTOM
-:   jsr irq_arm_v
-    jsr sfv_collect
-    jsr sfv_early
-    jsr sfv_no_look
+    jsr sfv_look
     bra @out
 @top:
     .a16
@@ -731,7 +736,6 @@ sfv_irq:
     jsr sfv_collect                 ; just finished: upload it in this band
     lda #0
     jsr sfv_window
-.ifndef SFV_PICTURE
     jsr sfv_text_out
 .endif
 @out:
@@ -745,8 +749,15 @@ sfv_irq:
 
 .ifdef SFV_LATE_SIM
 ; Every 16th picture, hold up one of its top-band windows (by turns the one into
-; its own tiles and the one into the shared tiles) for about 6 lines, once: more
-; than the guard's slack. tests/test_sffx_hall.py wants the picture after it whole.
+; its own tiles and the one into the shared tiles; with sffx_cockpit the last part of
+; one of its two chains) for about 6 lines, once: more than the guard's slack.
+; tests/test_sffx_hall.py and tests/test_warden.py want the picture after it whole.
+; CONTRACT sfv_late_sim
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      nothing but time spent
+;   clobbers: A, X, N, Z, C
+;   tail:     rts
 sfv_late_sim:
     .a16
     .i16
@@ -760,9 +771,15 @@ sfv_late_sim:
     beq @no
     bcc @no
     lsr a                           ; odd: window 2, even: window 5
+.ifdef SFV_COCKPIT
+    lda #2
+    bcc :+
+    lda #0
+.else
     lda #(5 * 2)
     bcc :+
     lda #(2 * 2)
+.endif
 :   cmp z:ES_SFV_PHASE
     bne @no
     ldx #205
@@ -773,48 +790,7 @@ sfv_late_sim:
     rts
 .endif
 
-.ifdef SFV_PICTURE
-; the bar's two live rows, if they wait: in VBlank, behind the window, on its channel (the
-; bands are full). It takes two lines, and may run on into the top band, which is blank
-; too. A16 I16. Clobbers A
-sfv_text_out:
-    .a16
-    .i16
-    lda z:ES_SFV_TEXTON
-    beq @no
-    lda z:ES_SFV_PHASE              ; the palette's window comes next, and needs every
-    cmp #SFV_W_END - 2              ;   line of the top band: the rows wait a frame
-    beq @no
-    jsr sfv_vcount
-    cmp #225                        ; the window ran over: not in this frame
-    bcc @no
-    cmp #261
-    bcs @no
-    stz z:ES_SFV_TEXTON
-    lda #(ES_V_SFV_MAP_TEXT + (SFV_ROW0 + SFV_HUD_FIRST) * 32)
-    sta a:$2116
-    lda #.loword(ES_SFV_TEXT)
-    sta a:SFV_VQ_REGS + 2
-    lda #128
-    sta a:SFV_VQ_REGS + 5
-    sep #$20
-    .a8
-    lda #ES_SFV_TEXT_BANK
-    sta a:SFV_VQ_REGS + 4
-    lda #$80
-    sta a:$2115
-    lda #ES_H_SFV_VQ_DMAP
-    sta a:SFV_VQ_REGS + 0
-    lda #ES_H_SFV_VQ_BBAD
-    sta a:SFV_VQ_REGS + 1
-    lda #(1 << ES_H_SFV_VQ_CH)
-    sta a:$420B
-    rep #$20
-    .a16
-@no:
-    .a16
-    rts
-.else
+.ifndef SFV_COCKPIT
 ; the text line, if one waits and the band still has room
 sfv_text_out:
     .a16
@@ -863,10 +839,12 @@ sfv_nmi:
     SF_ASSERT_WIDTH 8, 16, "sfv_nmi"
     rep #$20
     .a16
+.ifndef SFV_COCKPIT
     lda #1
     jsr sfv_window
-.ifdef SFV_PICTURE
-    jsr sfv_text_out
+.elseif .defined(SFV_SIM_NMI)
+    lda #::SFV_SIM_NMI
+    jsr sfv_jitter
 .endif
     inc z:ES_SFV_WAIT
     lda f:ES_SFV_DIAG_LONG + SFV_D_RLEFT
@@ -889,7 +867,7 @@ sfv_nmi:
 ;   entry:    A16 I16 DB=0
 ;   exit:     A16 I16
 ;   in:       A = the font's bank, Y = its address: 64 glyphs, " " to "_", 2bpp
-;             tiles whose plane 0 is the glyph. With SFV_PICTURE: the frame,
+;             tiles whose plane 0 is the glyph. With SFV_COCKPIT: the frame,
 ;             as tools/sffx/cockpit.py packs it, not across a bank
 ;   out:      maps, blank tile, font, registers, a black palette, the gate
 ;   clobbers: A, X, Y, N, Z, C, ES_SFX_PTR, ES_SFX_T
@@ -925,7 +903,7 @@ sfv_arm:
     ; ---- the text map: clear cells ------------------------------------------
     lda #ES_V_SFV_MAP_TEXT
     sta a:$2116
-.ifdef SFV_PICTURE
+.ifdef SFV_COCKPIT
     lda #SFV_FONT_TILE              ; the frame's tile 0 is clear
 .else
     lda #(SFV_T_ATTR | SFV_CLEAR_TILE)
@@ -934,7 +912,7 @@ sfv_arm:
 :   sta a:$2118
     dex
     bne :-
-.ifndef SFV_PICTURE
+.ifndef SFV_COCKPIT
     ldx #62
 :   sta f:ES_SFV_TEXT_LONG, x
     dex
@@ -951,7 +929,7 @@ sfv_arm:
     ; ---- the font: ink = colour 1, paper = colour 2, on planes 0 and 1 -------------
     lda #SFV_FONT
     sta a:$2116
-.ifdef SFV_PICTURE
+.ifdef SFV_COCKPIT
     ; the frame: a word (its tiles' bytes), the tiles, the map, 32 colours
     lda [ES_SFX_PTR]
     lsr a
@@ -985,7 +963,7 @@ sfv_arm:
     iny
     inx
     inx
-    cpx #128
+    cpx #SFV_HUD_BYTES
     bcc :-
 .else
     ldy #0
@@ -1022,7 +1000,7 @@ sfv_arm:
 :   stz a:$2122
     dex
     bne :-
-.ifdef SFV_PICTURE
+.ifdef SFV_COCKPIT
     stz a:$2121
     ldy z:ES_SFX_T
     ldx #(SFV_HUD_COLOURS * 2)
@@ -1037,7 +1015,7 @@ sfv_arm:
     sta a:$4201                     ; WRIO b7: $2137 latches
     lda #$03
     sta a:$2105                     ; mode 3
-.ifdef SFV_PICTURE
+.ifdef SFV_COCKPIT
     lda #SFV_TM_NONE
     sta a:$212C
 .else
@@ -1184,10 +1162,20 @@ sfv_can_build:
     cmp #2
     bcc :+
     bne @no
+.ifdef SFV_COCKPIT
+.if ::SFV_EARLY_GO = 1
+    lda z:ES_SFV_PHASE              ; its first chain has run
+    cmp #2
+    bne @no
+.else
+    bra @no                         ; not before it is on the screen
+.endif
+.else
     lda z:ES_SFV_PHASE
     bmi @no
     cmp #(2 * 2 * ::SFV_EARLY_GO)
     bcc @no
+.endif
 :
 .endif
     lda z:ES_SFV_GO

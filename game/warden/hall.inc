@@ -22,10 +22,12 @@ HR_FAILS = 8                        ; transfers that came back short
 HR_WORST = 10                       ; the dearest picture, clocks / 1,024
 HR_ERROR = 12                       ; the chip's error code
 HR_REFUSED = 14                     ; the test twin's refused stores
-HR_WORDS = 8
+HR_NMI   = 16                       ; the line the chain went on behind the NMI, at worst
+HR_END   = 18                       ; the line its last write was over, at worst
+HR_WORDS = 10
 
 HALL_W = 224
-HALL_H = SFV_PICTURE                ; 144, 136 or 128 (warden.inc)
+HALL_H = 144
 
 SCENE_FLY    = 0
 SCENE_STATUS = 1

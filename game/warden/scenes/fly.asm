@@ -55,6 +55,10 @@ exit:
     sta f:US_RPT_LONG + HR_WORST
     lda f:ES_SFV_DIAG_LONG + SFV_D_ERROR
     sta f:US_RPT_LONG + HR_ERROR
+    lda f:ES_SFV_DIAG_LONG + SFV_D_END + 0
+    sta f:US_RPT_LONG + HR_NMI
+    lda f:ES_SFV_DIAG_LONG + SFV_D_END + 4
+    sta f:US_RPT_LONG + HR_END
     jmp sfv_disarm
 
 tick:
@@ -422,24 +426,26 @@ flames:
     .include "combat.inc"
 
 ; =============================================================================
-; the cockpit's bar: health, the warning, hits; small: the picture's time, pictures a
-; second, late uploads. Two rows of map words, once a picture
+; the cockpit's figures: health, the warning, hits; in the pillars pictures a second and
+; how close the upload came to the picture's first line. Map words, once a picture
 ; =============================================================================
-; At the full 144 lines (SFV_PICTURE) there is no bar: the two rows are the picture's last
-; two, clear where nothing stands, and the numbers are in the pillars beside it
-.if ::SFV_PICTURE = 144
+; Two rows of cells are live. With a bar (SFV_COCKPIT = 8) they are the picture's last,
+; of which only the pillars' plates are used, and the bar; without one the picture's last
+; two, clear where nothing stands
+.if ::SFV_COCKPIT = 0
 BAR_HP    = 2 * 2                   ; byte offsets into a row (tools/gen_warden_frame.py)
-BAR_WARN  = 12 * 2
-BAR_HITS  = 0 * 2
+BAR_WORD  = 12 * 2
+BAR_LAMPS = BAR_LOW + 12 * 2
+BAR_HITS  = BAR_LOW + 0 * 2
+BAR_PACE  = BAR_LOW + 30 * 2
 BAR_MS    = 30 * 2
-BAR_PACE  = 30 * 2
 .else
-BAR_HP    = 4 * 2
-BAR_WARN  = 10 * 2
-BAR_HITS  = 20 * 2
-BAR_MS    = 23 * 2
-BAR_PACE  = 23 * 2
-BAR_LATE  = 28 * 2
+BAR_HP    = 3 * 2
+BAR_WORD  = BAR_LOW + 9 * 2
+BAR_LAMPS = BAR_LOW + 17 * 2
+BAR_HITS  = BAR_LOW + 27 * 2
+BAR_PACE  = 0 * 2
+BAR_END   = 30 * 2
 .endif
 BAR_LOW   = 64                      ; the second row
 BAR_PIPS  = 5
@@ -503,7 +509,7 @@ cockpit:
     pha                             ;   the shot,
     lda f:US_SEEN_LONG + 6, x
     pha                             ;   the cycle
-.if ::SFV_PICTURE = 144
+.if ::SFV_COCKPIT = 0
     ; ---- the last row clear, or with the red edge of a hit -----------------------------
     lda z:US_K
     beq :+
@@ -532,17 +538,8 @@ cockpit:
     lda #(2 * 2)
 :   phx
     tax
-.if ::SFV_PICTURE = 144
     lda f:cell_bead, x
     plx
-.else
-    lda f:cell_pip_lo, x
-    sta z:US_T
-    lda f:cell_pip_hi, x
-    plx
-    sta f:ES_SFV_TEXT_LONG, x
-    lda z:US_T
-.endif
     sta f:ES_SFV_TEXT_LONG + BAR_LOW, x
     inx
     inx
@@ -594,7 +591,7 @@ cockpit:
 :   lda f:cell_warning, x
     phx
     tyx
-    sta f:ES_SFV_TEXT_LONG + BAR_WARN, x
+    sta f:ES_SFV_TEXT_LONG + BAR_WORD, x
     plx
     inx
     inx
@@ -603,7 +600,7 @@ cockpit:
     cpy #16
     bcc :-
     lda z:US_C
-.if ::SFV_PICTURE = 144
+.if ::SFV_COCKPIT = 0
     beq @numbers                    ; no warning, no lamps: the scene is clear
 .endif
     asl a
@@ -620,7 +617,7 @@ cockpit:
     lda z:US_S
     bcc :+
     lda z:US_T
-:   sta f:ES_SFV_TEXT_LONG + BAR_LOW + BAR_WARN, x
+:   sta f:ES_SFV_TEXT_LONG + BAR_LAMPS, x
     inx
     inx
     iny
@@ -633,39 +630,26 @@ cockpit:
     cmp #100
     bcc :+
     lda #99
-:   ldx #(BAR_LOW + BAR_HITS + 2)
+:   ldx #(BAR_HITS + 2)
     jsr put_digit
     jsr put_digit
+.if ::SFV_COCKPIT = 0
     lda f:ES_SFV_DIAG_LONG + SFV_D_CLOCKS
     jsr sffx_hundredths
-.if ::SFV_PICTURE = 144
     ldx #(BAR_MS + 2)               ; whole ms: the hundredths are written over
     jsr put_digit
     jsr put_digit
     ldx #(BAR_MS + 2)
 .else
-    ldx #(BAR_MS + 4 * 2)
-    jsr put_digit
-    jsr put_digit
-    dex                             ; the point
-    dex
+    lda f:ES_SFV_DIAG_LONG + SFV_D_END + 4  ; the line the last write was over, at worst
+    ldx #(BAR_END + 2)
 .endif
     jsr put_digit
     jsr put_digit
     lda f:ES_SFV_DIAG_LONG + SFV_D_RATE
-    ldx #(BAR_LOW + BAR_PACE + 2)
+    ldx #(BAR_PACE + 2)
     jsr put_digit
     jsr put_digit
-.if ::SFV_PICTURE <> 144
-    lda f:ES_SFV_DIAG_LONG + SFV_D_LATE
-    ora f:ES_SFV_DIAG_LONG + SFV_D_FAILS
-    ora f:ES_SFV_DIAG_LONG + SFV_D_SLOW
-    cmp #10
-    bcc :+
-    lda #9
-:   ldx #(BAR_LOW + BAR_LATE)
-    jsr put_digit
-.endif
     lda #1
     sta z:ES_SFV_TEXTON
     rts

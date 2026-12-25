@@ -1,13 +1,13 @@
-"""Warden's cockpit frame, drawn here: two pillars beside the picture, and the figures: over
-the picture's edge at its full 144 lines, or in a bar under a lower one.
+"""Warden's cockpit frame, drawn here: two pillars beside the picture and a bar of 8 lines
+under it; or, without the bar, the figures over the picture's edge.
 
-draw(lines) -> the packed frame, the 32 colours and the map words the game writes in play.
+draw(bar) -> the packed frame, the 32 colours and the map words the game writes in play.
 Everything is made from numbers in this file; no picture is read.
 """
 
 import numpy as np
 
-from sffx.cockpit import Frame
+from sffx.cockpit import MAX_TILES, Frame
 
 # 1-15: iron, rust, amber (the pillars, the beam). 17-31: glass and lights (the panels).
 COLOURS = np.array([
@@ -47,22 +47,6 @@ def glyph(ch, colour, low=0):
     return t
 
 
-def pip(colour, shine, low):
-    t = glass(low)
-    a = slice(0, 6) if low else slice(2, 8)
-    t[a, 1:7] = colour
-    t[a, 1] = shine
-    if not low:
-        t[2, 1:7] = shine
-    return t
-
-
-def segment(colour):
-    t = glass(1)
-    t[1:5, 0:7] = colour
-    return t
-
-
 PILLAR = np.array([1, 3, 5, 7, 8, 6, 5, 5, 5, 5, 4, 6, 8, 6, 3, 1])
 
 
@@ -95,80 +79,87 @@ def pillar(lines):
     return a
 
 
-def beam(lines, n):
-    """n x 256 of plain iron, lit from above: what the panels are let into."""
-    a = np.tile(np.array([9, 7, 6, 5, 5, 5, 4, 3] + [5] * 24)[:n, None], (1, 256))
-    a[n - 1], a[n - 2] = 1, 3
-    return a
-
-
 def corner(n):
     a = np.full((n, 16), 11)
     a[0], a[1], a[n - 2], a[n - 1] = 1, 12, 10, 1
     a[:, 0], a[:, 1], a[1:n - 1, 15] = 1, 12, 10
-    for y in ((3, n - 6) if n > 20 else (n // 2 - 1,)):
-        a[y:y + 2, 7:9] = [[14, 12], [12, 10]]
-        a[y + 2, 7:9] = 10
+    a[n // 2 - 1:n // 2 + 1, 7:9] = [[14, 12], [12, 10]]
+    a[n // 2 + 1, 7:9] = 10
     return a
 
 
-# the panels, by column: health, the warning, hits, the figures
-HP, WARN, HITS, TIME = (2, 7), (10, 8), (19, 3), (23, 6)
+def slot():
+    """One tile of the bar: a glass strip between two iron edges."""
+    t = np.full((8, 8), GLASS)
+    t[0], t[7] = SHINE, EDGE - 1
+    return t
 
 
-def draw(lines):
-    if lines == 144:
+def inset(rows, colour, t=None):
+    """A sign of 5 x 5, or as given, in the bar."""
+    t = slot() if t is None else t
+    for r, bits in enumerate(rows):
+        for c in range(6):
+            if bits >> (5 - c) & 1:
+                t[1 + r, 1 + c] = colour
+    return t
+
+
+letter = lambda ch, colour: inset([b << 1 for b in FONT[ch]], colour)
+SHIELD = [0b111110, 0b111110, 0b111110, 0b011100, 0b001000]
+BURST = [0b101010, 0b011100, 0b110110, 0b011100, 0b101010]
+
+
+def lamp(colour, shine=0):
+    t = slot()
+    t[1:6, 1:7] = colour
+    if shine:
+        t[1, 1:7] = shine
+    return t
+
+
+def bolt():
+    """The iron between the bar's parts."""
+    t = np.tile(np.array([2, 4, 6, 8, 7, 5, 3, 2]), (8, 1))
+    t[0], t[7] = 9, 1
+    t[3:5, 3:5] = [[9, 7], [6, 3]]
+    return t
+
+
+def pillars(whole, lines, plate):
+    """Both pillars, with a glass plate for two figures in one row of tiles."""
+    left = pillar(lines)
+    left[plate - 8:plate] = corner(8)
+    whole[:lines, :16], whole[:lines, 240:] = left, left[:, ::-1]
+
+
+# the bar, by column: health, the word, its lamps, hits. The figures: in the pillars
+HP, WORD, LAMPS, HITS = 2, 9, 17, 26
+
+
+def draw(bar):
+    if not bar:
         return draw_over()
-    bar = {136: 16, 128: 30}[lines]
-    first = 0 if bar == 16 else 8                   # the panels' first line in the bar
-    f = Frame(lines)
-    b = beam(lines, bar)
-    if bar > 16:
-        b[8:] = b[7:8]                              # the panels' rows are iron too
-        b[8:24], b[24:] = 4, np.array([7, 5, 4, 3, 2, 1])[:, None]
-        for x in range(20, 236, 24):
-            if not 80 <= x < 144:
-                rivet(b, 3, x)
-        for y in range(2, 7):                       # stripes over the warning panel
-            b[y, 80:144] = np.where((np.arange(64) + y) // 4 % 2, 13, 15)
-    for col in (9, 18, 22, 29):                     # the iron between the panels
-        x, y = col * 8, first
-        b[y:y + 16, x:x + 8] = [2, 4, 6, 7, 6, 5, 3, 2]
-        b[y, x:x + 8] = 8
-        b[y + 15, x:x + 8] = 1
-        b[y + 7:y + 9, x + 3:x + 5] = [[9, 7], [6, 3]]
-    b[:, :16] = corner(bar)
-    b[:, 240:] = corner(bar)[:, ::-1]
-    whole = np.zeros((lines + bar, 256), int)
-    whole[:lines, :16] = pillar(lines)
-    whole[:lines, 240:] = pillar(lines)[:, ::-1]
-    whole[lines:] = b
-    for a, w in (HP, WARN, HITS, TIME):
-        for c in range(a, a + w):
-            whole[lines + first:lines + first + 8, c * 8:c * 8 + 8] = glass(0)
-            whole[lines + first + 8:lines + first + 16, c * 8:c * 8 + 8] = glass(1)
+    f = Frame()
+    whole = np.zeros((152, 256), int)
+    pillars(whole, 144, 136)
+    for c in (0, 8, 240, 248):
+        whole[136:144, c:c + 8] = slot()
+    whole[144:, :16], whole[144:, 240:] = corner(8), corner(8)[:, ::-1]
+    for c in range(2, 30):
+        whole[144:, c * 8:c * 8 + 8] = slot()
+    for c in (8, 25, 29):
+        whole[144:, c * 8:c * 8 + 8] = bolt()
+    whole[144:, HP * 8:HP * 8 + 8] = inset(SHIELD, LABEL)
+    whole[144:, HITS * 8:HITS * 8 + 8] = inset(BURST, LABEL)
     cells = f.map(whole)
-    # ---- what the game writes: map words by name ------------------------------------
-    w = {}
-    for low, name in ((0, "HI"), (1, "LO")):
-        w["DIGIT_" + name] = [f.cell(glyph(str(d), TEXT, low)) for d in range(10)]
-        w["PIP_" + name] = [f.cell(pip(*c, low)) for c in ((UNLIT, 27), (TEAL, 20), (RED, HOT))]
-    w["SEGMENT"] = [f.cell(segment(c)) for c in (UNLIT, AMBER, HOT)]
-    w["WARNING"] = [f.cell(glyph(ch, colour)) for text, colour in ((" CLEAR  ", TEAL), (" CHARGE ", AMBER), (" DODGE! ", HOT))
-                    for ch in text]
-    row = cells[lines // 8 + first // 8:][:2]
-
-    def put(r, col, text, colour):
-        for k, ch in enumerate(text):
-            row[r, col + k] = f.cell(glyph(ch, colour, r))
-
-    put(0, HP[0], "HP", LABEL)
-    put(0, HITS[0], "HIT", LABEL)
-    put(0, TIME[0] + 2, ".", TEXT)
-    put(0, TIME[0] + 5, "m", LABEL)
-    put(1, TIME[0] + 2, "s", LABEL)
-    put(1, TIME[0] + 4, "L", LABEL)
-    print(f"Warden's frame: {lines} + {bar} lines, {len(f.tiles)} of {f.max} tiles")
+    digits = [f.cell(letter(str(d), TEXT)) for d in range(10)]
+    w = {"DIGIT_HI": digits, "DIGIT_LO": digits,
+         "BEAD": [f.cell(lamp(*c)) for c in ((UNLIT,), (TEAL, 20), (RED, HOT))],
+         "SEGMENT": [f.cell(lamp(c)) for c in (UNLIT, AMBER, HOT)],
+         "WARNING": [f.cell(letter(ch, colour)) for text, colour in ((" CLEAR  ", TEAL), (" CHARGE ", AMBER), (" DODGE! ", HOT))
+                     for ch in text]}
+    print(f"Warden's frame: a bar of 8 lines, {len(f.tiles)} of {MAX_TILES} tiles")
     return f.pack(cells, COLOURS), COLOURS, w
 
 
@@ -203,7 +194,7 @@ def draw_over():
     """The whole picture, 144 lines. The pillars carry the figures (hits left; the picture's
     time and pictures a second right); over the picture's last lines lie five beads of
     health and, only while there is one, the warning."""
-    f = Frame(144)
+    f = Frame()
     whole = np.zeros((144, 256), int)
     left = pillar(144)
     whole[:, :16], whole[:, 240:] = left, left[:, ::-1]
@@ -226,7 +217,7 @@ def draw_over():
     edge = np.zeros((8, 8), int)
     edge[6:] = [[5], [3]]
     w["EDGE"] = [f.cell(np.zeros((8, 8), int)), f.cell(edge)]
-    print(f"Warden's frame: 144 lines, {len(f.tiles)} of {f.max} tiles")
+    print(f"Warden's frame: no bar, {len(f.tiles)} of {MAX_TILES} tiles")
     return f.pack(cells, COLOURS), COLOURS, w
 
 

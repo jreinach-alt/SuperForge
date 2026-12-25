@@ -1,59 +1,48 @@
-# sffx_cockpit - sffx_view with a frame round the picture (scene). docs/sffx.md, section 4.
+# sffx_cockpit - sffx_view with a frame round the picture, sent in one go (scene).
+# docs/sffx.md, section 4.
 #
-# The picture is 224 wide and 144, 136 or 128 lines high (the game says which: SFV_PICTURE).
-# The 16 pixels on each side of it, which sffx_view leaves black, are the frame's. At 144
-# the frame may also draw over the picture, where its tiles are not clear; at 136 and 128 a
-# bar of 16 or 30 lines lies right under the picture, across the whole screen. The console
-# draws all of it from tiles loaded once at scene enter; in play only map words change, two
-# rows of them, 128 bytes.
+# The picture is sffx_view's, 224 x 144 in 256 colours, 30 a second. The 16 pixels on each
+# side of it and a bar of 8 lines right under it (or none: SFV_COCKPIT = 8 or 0) are the
+# game's own tiles, loaded once at scene enter and drawn by the console, over the picture
+# too where they are not clear; in play only map words change, two rows, 128 bytes.
 #
-# The lines above and below are not free for a bar: the picture is uploaded in them. 80
-# stay black at 144 (40 + 40), 72 at 136 (36 + 36), 66 at 128 (34 + 32).
+# The bar costs no picture. sffx_view sends a picture in three windows a display frame,
+# each with its own interrupt and its own margins; here one interrupt runs the transfers
+# back to back through the whole black stretch, VBlank included (sffx_cockpit.asm), and
+# what the seams took is the bar. 72 lines of the screen stay black (36 + 36), or 80.
 #
-# In place of sffx_view, never beside it: the claims have the same names, the code is that
-# file's (sffx_view.asm), and it asks for sfv_text's 128 bytes to know which one it has.
+# In place of sffx_view, never beside it: the claims have the same names, most of the code
+# is that file's (sffx_view.asm), and it asks for sfv_text's 128 bytes to know which it has.
 name = "sffx_cockpit"
 role = "feature"
 depends = ["sffx", "blank_bands", "irq"]
 
-# Band-phase GP-DMA (from the scanline IRQ, inside the letterbox) and the one
-# VBlank transfer, as msu1_fmv2's fv2_bq / fv2_bc / fv2_vq.
+# GP-DMA from the scanline IRQ, all of it, while the letterbox or VBlank keeps the screen
+# black. (Two channels; the third is the letterbox's HDMA.)
 [[claims.hdma]]
-name = "sfv_bq"                  # tiles, in the bands
+name = "sfv_bq"                  # the tiles
 registers = ["VMDATAL", "VMDATAH"]
 mode = 1
 phase = "blank"
 
 [[claims.hdma]]
-name = "sfv_bc"                  # the palette, in the top band, at the flip
+name = "sfv_bc"                  # the live rows, and the palette at the flip
 registers = ["CGDATA"]
 mode = 0
 phase = "blank"
 
-[[claims.hdma]]
-name = "sfv_vq"                  # tiles and the bar's rows, in VBlank
-registers = ["VMDATAL", "VMDATAH"]
-mode = 1
-phase = "vblank"
-own_channel = true               # msu1_fmv2 rem-2 N2: the NMI re-arm must not
-                                 # have to restore it
-
-# The dearest frame of the three heights: 83 tiles and the two live rows (128 bytes) in
-# VBlank (136 lines); 88 + 88 tiles, or 88 + 80 and the palette, in the bands (144 lines).
+# The dearer frame: 248 tiles, the live rows, the palette. 106 of the 110 black lines there
+# are with a bar: the rest is margin. Nothing is queued for the NMI; its hook only counts.
 [claims.dma]
-vblank_bytes_per_frame = 5440
-vblank_transfers_per_frame = 2
-vblank_cpu_mc = 2168
-blank_bytes_per_frame = 11264
-blank_lines_per_frame = 78
+blank_bytes_per_frame = 16512
+blank_lines_per_frame = 106
 
-# At 144 lines: the two buffers' own 344 tiles, the 160 they share + the blank tile (fewer
-# at the other heights). sfv_chr_y runs on to the next character base: what lies behind its
-# picture tiles is the frame's own, 4bpp: 80 tiles at 144 lines, 122 at 136, 166 at 128.
+# The two buffers' own 256 tiles, the 248 they share + the blank tile. sfv_chr_y runs on to
+# the next character base: the 256 tiles of 4bpp behind its picture tiles are the frame's.
 [[claims.vram]]
 name = "sfv_chr_x"
 kind = "chr"
-tiles = 344
+tiles = 256
 tile_bytes = 64
 
 [[claims.vram]]
@@ -65,23 +54,28 @@ tile_bytes = 64
 [[claims.vram]]
 name = "sfv_chr_z"
 kind = "chr"
-tiles = 161
+tiles = 249
 tile_bytes = 64
 
+# (Pinned: the first free place is $7000, which is also the chip's first register, and
+# no_literals then takes that register's equate for this map.)
 [[claims.vram]]
 name = "sfv_map_a"
 kind = "tilemap"
 words = 0x400
+at = 0x7400
 
 [[claims.vram]]
 name = "sfv_map_b"
 kind = "tilemap"
 words = 0x400
+at = 0x7800
 
 [[claims.vram]]
 name = "sfv_map_text"
 kind = "tilemap"
 words = 0x400
+at = 0x7C00
 
 # Word 0 stays black (the backdrop and "nothing there"). Words 0-31 are the frame's two
 # rows of 16 colours, in every palette the chip sends: tools/sffx/colour.py keeps them.
@@ -115,7 +109,7 @@ bytes = 2                # pictures that have been on screen
 
 [[claims.dp]]
 name = "sfv_phase"
-bytes = 2                # the upload's next window x 2; negative: none under way
+bytes = 2                # the next chain: 0, 2; negative: no upload under way
 
 [[claims.dp]]
 name = "sfv_live"
@@ -143,7 +137,7 @@ bytes = 2                # scratch: the window being serviced
 
 [[claims.dp]]
 name = "sfv_texton"
-bytes = 2                # the bar's live rows wait for VBlank
+bytes = 2                # the live rows wait for the next chain
 
 [[claims.wram]]
 name = "sfv_diag"
@@ -151,5 +145,5 @@ bytes = 28               # SFV_D_* (sffx_view.asm)
 
 [[claims.wram]]
 name = "sfv_text"
-bytes = 128              # the bar's two live rows: 32 tilemap words each
+bytes = 128              # the live rows: 32 tilemap words each
 dma_source = true

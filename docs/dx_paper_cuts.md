@@ -3473,3 +3473,20 @@ the same call as a ten-minute limit is stopped with it.
 interrupted handler goes on with the NMI's count and window type: "late", and the picture is sent again, in up to
 nine of ten pictures. At normal speed none of 3,000 pictures showed it. Running the chip slower than it is was
 meant to measure a limit and found a race.
+
+**The first line of the screen is not black — surprise, HIGH.** A letterbox done with HDMA on INIDISP is switched on in
+VBlank, and its first word arrives at the END of line 0. A transfer that began on line 0 lost its first bytes, two
+tiles of every picture, always the same two. Every guard and counter said "in time"; comparing all tiles of
+all pictures with another build of the same ride showed it. The chain now waits for line 1.
+
+**Averages hide, a trace shows — easy, HIGH.** A build of the emulator that writes down the line and dot of every
+interrupt, transfer and return turned "about 100 of 118 lines" into a table of where each line went, and that
+table is the bar. Two of the five seams were waiting, not work.
+
+**The test read the map of an older build — clunky, MEDIUM.** The variants are built into their own directories, the
+test takes the default one's ROM and symbols; with that one stale, seven tests failed with numbers that looked
+like a broken upload (a worst line of 25,108). A line number above 261 means the wrong map, not a late one.
+
+**Power-on RAM looks like a running game — surprise, LOW.** The probe takes "armed" for true when the word is not 0. With
+a sound driver in the boot code the game's own clearing comes frames later, and the probe read noise as
+pictures. It now wants a count below 2 first.

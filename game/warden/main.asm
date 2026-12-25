@@ -13,10 +13,8 @@ SF_HDR_TITLE_SET = 1
 .include "hall.inc"
 .include "warden.inc"            ; GENERATED - the chip data's offsets
 SF_IRQ_VECTOR = hall_irq
-.ifndef WARDEN_OLD_PACING             ; (a build to compare with)
 .ifndef SFV_EARLY_GO
 SFV_EARLY_GO = 2                    ; a list is built just before its GO (sffx_view.asm)
-.endif
 .endif
 .include "header.inc"
 .include "init.inc"

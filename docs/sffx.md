@@ -139,7 +139,7 @@ by step (a private emulator build that drops a share of its memory slots; 1,300 
 | 30.7, 33.4, 36.5 ms | 120 of 585 | 7 of 642 |
 | 32.1, 35.7, 38.8 ms | 320 of 485 | 26 of 632 |
 
-`warden` at 144 lines behaves the same: with the option, no slow picture at a mean of 31.6 ms and a worst of 33.5,
+`warden` behaves the same: with the option, no slow picture at a mean of 31.6 ms and a worst of 33.5,
 where the old pacing shows 75 of 610.
 
 So single pictures of 32 ms pass, because an upload does not begin until a display frame after the chip should
@@ -162,7 +162,7 @@ Which row is true is a question for the console. **Plan for 24 ms in the second 
 room for the last. The cheapest pictures of that flight, a wall close up with about ten triangles, took
 9.4 ms in the first row; the rest is what visible pixels and triangles add. The line over the demo's picture shows every picture's real cost.
 
-The 65816's side: three DMA windows take 16 KB a display frame, about 115 of 262 lines, all of it in
+The 65816's side: the upload takes 16 KB a display frame, about 115 of 262 lines, all of it in
 the black bands and VBlank; copying a list costs about 56 master clocks a byte (400 bytes: 16 lines).
 
 ## 4. A scene
@@ -225,24 +225,79 @@ them `sffx_view` is byte for byte what it was.
     the time of the game's own step comes off the chip's.
 - `SFV_COUNT_LOST = address`: the long address of a word of yours that counts pictures which lost triangles.
 
-**A frame round the picture.** `sffx_cockpit` in place of `sffx_view`, and `SFV_PICTURE = 144`, `136` or
-`128` in `main.asm`. The 16 pixels on each side of the picture are the frame's, at no cost. At 144 the picture
-keeps all its lines and the frame may draw over it, where its tiles are not clear. At 136 and 128 a bar of 16
-or 30 lines lies right under the picture, 256 wide; that is paid for in picture lines, because the picture is
-uploaded in the black ones.
+**A frame and a bar round the picture**, the layout for new games. `sffx_cockpit` in place of `sffx_view`, and in
+`main.asm`, outside every scope, `SFV_COCKPIT = 8` (or `0`: no bar) and `SFV_EARLY_GO = 1` or `2`. The picture stays
+224 x 144. The 16 pixels on each side of it and a bar of 8 lines right under it are the game's own tiles, loaded
+once and drawn by the console, over the picture too where they are not clear. The black is 36 lines above and 36
+below.
 
-| picture | bar | black, above and below | the chip's time (`warden`, five runs) |
+- **The frame** is an array of colour numbers 0-31, 152 lines of 256 (144 without the bar). `tools/sffx/cockpit.py`
+  packs it; `tools/gen_warden_frame.py` is the example. Up to 256 different tiles, each in colours 1-15 or in 17-31. Its
+  bank and address go to `sfv_arm` in place of the font's, its 32 colours to `colour.make(..., reserved=)`. The line of
+  text is not there.
+- **In play** two rows of 32 cells are live: the picture's last (row 0; its cells 2-29 lie over the picture, so keep
+  them clear or small) and the bar (row 1). Write map words into `ES_SFV_TEXT`, 64 bytes a row, then
+  `ES_SFV_TEXTON` = 1, and leave the words alone until it is 0 again.
+- **A frame that changes colour** (a hit, an alarm) needs nothing sent: words 0-31 of the palette a picture comes with
+  are the frame's. Keep one palette for each step, equal but for those words, and name it in the list's PALETTE.
+- **Say what the picture shows.** A list is on screen two or three pictures after it was built, and the one that is up
+  is number `ES_SFV_SHOWN` - 1. Keep the last four pictures' values, as `note_seen` in `game/warden/scenes/fly.asm`.
+
+*Health, ammunition, a key and a weapon in the bar.* On the PC, `Frame.cell()` takes an 8 x 8 tile and returns its map
+word; make one for each state and write the tables into the game's include
+(`slot`, `lamp`, `letter` and `inset` draw such tiles in `gen_warden_frame.py`):
+
+```python
+w = {"BEAD": [f.cell(lamp(c)) for c in (UNLIT, TEAL, RED)],         # health: a cell a point
+     "DIGIT": [f.cell(letter(str(d), TEXT)) for d in range(10)],    # ammunition: a cell a digit
+     "KEY": [f.cell(slot()), f.cell(inset(KEY, AMBER))],            # a key: there or not
+     "WEAPON": [f.cell(t) for gun in guns for t in halves(gun)]}    # a weapon: 16 x 8, two cells
+```
+
+On the 65816 every part is an index into its table, stored at its column:
+
+```asm
+    lda f:my_weapon                 ; 0, 1, 2 ...
+    asl a
+    asl a                           ; two cells of two bytes
+    tax
+    lda f:cell_weapon, x
+    sta f:ES_SFV_TEXT_LONG + 64 + 20 * 2        ; row 1, column 20
+    lda f:cell_weapon + 2, x
+    sta f:ES_SFV_TEXT_LONG + 64 + 21 * 2
+```
+
+`put_digit` in `fly.asm` writes a number. 28 columns lie between the corners. Five of health, two for a weapon, three
+for its ammunition, one a key, a sign in front of each and an iron cell between the parts leave room for a word of
+eight. Warden's bar holds a shield, five lamps, the word, eight lamps and the hits.
+
+*How it is sent, and what a game must leave alone.* `sffx_view` uploads in three windows a display frame. Here one
+interrupt runs the transfers back to back through all the black, VBlank included, and what the seams took is the bar.
+Tiles go on one DMA channel, the palette and the live rows on a second, the letterbox's HDMA has a third; the allocator
+gives them out and none is 5. For the game that means:
+
+- **The NMI runs between two transfers.** What `warden` does there takes 1.3 lines, `scene_mgr`'s work included. Send
+  nothing in your hook; count, and return.
+- **Nothing may hold the interrupt up** for more than a line: no `sei`, no DMA of your own in play.
+- What comes too late is not sent, and the same picture goes again: 30 a second becomes less, the picture is never
+  torn. `ES_SFV_DIAG + SFV_D_END + 0` is the worst line on which the chain went on behind the NMI, below 231, and
+  `+ 4` the worst on which its last write was over, below 36. Put both on a result page: they are what a console can
+  tell you that an emulator cannot.
+
+Measured with `warden` in the emulator, the worst of each run; no console has run it yet:
+
+| | the NMI's line, below 231 | the last line, below 36 | |
 |---|---|---|---|
-| 144 | none: figures over the picture's edge | 40 and 40 | 17.8 ms mean, 21.0 worst |
-| 136 | 16 | 36 and 36 | 17.3 and 20.2 |
-| 128 | 30 | 34 and 32 | 16.7 and 19.6 |
+| 7,500 pictures: random places, random hand play, all buttons at once | 227 | 33 | none late |
+| 495 pictures with a sound driver, a song and an effect every 16 frames | 227 | 33 | none late, all equal |
+| the chip slowed to a mean of 31.1 ms | 227 | 33 | none late, none slow |
+| the interrupt, or the NMI, held up by 0 to 1.7 lines | 229 | 35 | none late |
+| both at once, up to 2.5 lines | 230 | 36 | a third sent again, none torn |
+| up to 3.4 lines | 231 | 36 | most sent again, none torn |
 
-Draw the frame as an array of colour numbers 0-31 and pack it with `tools/sffx/cockpit.py`
-(`tools/gen_warden_frame.py` is the example); give its bank and address to `sfv_arm` in place of the font's,
-and its 32 colours to `colour.make(..., reserved=)`. 80 tiles at 144 lines, 122 at 136, 166 at 128. Two rows are
-live, the bar's or, at 144, the picture's last two: map words in `ES_SFV_TEXT`, 64 bytes a row, then `ES_SFV_TEXTON` = 1. FRAME, PROJ and the frame's palette
-have to say the same height. The frame changes colour with the picture's palette: send one whose first 32
-words differ. The line of text is not there.
+So two lines of delay fit, together, in all. A copy of all sprites in the hook (544 bytes, 3.5 lines) does not. On a
+PAL console there are 50 lines more, and 25 pictures a second (498 checked, all equal). The 65816 has about 122 lines of a display frame to
+itself in `warden` after the game's step, two more than with `sffx_view`'s windows.
 
 **What it cost**: `ES_SFV_DIAG` holds the last and the dearest picture (`SFV_D_CLOCKS`, `SFV_D_WORST`;
 `sffx_hundredths` turns either into hundredths of a millisecond), pictures shown in the last second,

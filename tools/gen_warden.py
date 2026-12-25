@@ -8,8 +8,9 @@ import gen_warden_frame as cockpit
 from sffx import dl
 from sffx.cockpit import words
 
-LINES = int(os.environ.get("WARDEN_PICTURE", "144"))
-FRAME, RESERVED, CELLS = cockpit.draw(LINES)
+BAR = int(os.environ.get("WARDEN_BAR", "8"))        # or 0: the figures over the picture
+LINES = 144
+FRAME, RESERVED, CELLS = cockpit.draw(BAR)
 
 
 def paint(art):
@@ -184,7 +185,7 @@ def finish(dest, image, ptr, off, pal, grid, arena):
         (dest / (name + ".bin")).write_bytes(data)
     inc = [f"HALL_{k} = {v}" for k, v in ptr.items()]
     inc += [
-        f"SFV_PICTURE = {LINES}",
+        f"SFV_COCKPIT = {BAR}",
         ".macro COCKPIT_CELLS",
         *(f"cell_{k.lower()}: .word " + ",".join(map(str, v)) for k, v in CELLS.items()),
         ".endmacro",

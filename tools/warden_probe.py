@@ -15,7 +15,7 @@ if not sys.argv[1].startswith("{"):
 if not sys.argv[1].startswith("{"):
     from PIL import Image
 
-SPLIT = {144: (344, 160), 136: (323, 153), 128: (301, 147)}         # sffx_view.asm: SFV_X_TILES, SFV_Z_TILES
+SPLIT = (256, 248)          # sffx_view.asm: SFV_X_TILES, SFV_Z_TILES with SFV_COCKPIT
 fields = "xh manual ex ey ez heading cycle shot bx by bz vx vy vz px py pz hurt hp hits blocks shots whiffs".split()
 
 
@@ -34,7 +34,6 @@ def picture(d):
 
 
 def test(which, b=Path("build")):
-    lines = int((b / "ward_gen/warden.inc").read_text().split("SFV_PICTURE = ")[1].split()[0])
     dest = b / "warden-tests" / which
     dest.mkdir(exist_ok=True, parents=True)
     takeover = [[8, {}], [8, dict(select=True)]]
@@ -51,7 +50,7 @@ def test(which, b=Path("build")):
         map=str(b / "ward"),
         out=str(dest),
         script=script,
-        keep="all", keep_hud=True, split=SPLIT[lines],
+        keep="all", keep_hud=True, split=SPLIT,
     )
     log = dest / "jobs.csv"
     log.write_text("")

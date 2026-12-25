@@ -109,7 +109,11 @@ enter:
     HALL_NUMBER s_late, 14
     lda f:US_RPT_LONG + HR_FAILS
     HALL_NUMBER s_fails, 15
-    HALL_PRINT s_again, 19
+    lda f:US_RPT_LONG + HR_NMI
+    HALL_NUMBER s_nmi, 17
+    lda f:US_RPT_LONG + HR_END
+    HALL_NUMBER s_end, 18
+    HALL_PRINT s_again, 21
     rts
 
 ; the first thing that was wrong, as a string's address
@@ -234,5 +238,7 @@ s_worst:    .byte "LONGEST, MS / 100", 0
 s_slow:     .byte "SLOW PICTURES", 0
 s_late:     .byte "LATE UPLOADS", 0
 s_fails:    .byte "SHORT TRANSFERS", 0
+s_nmi:      .byte "NMI LINE, BELOW 231", 0
+s_end:      .byte "LAST LINE, BELOW 36", 0
 s_again:    .byte "START: FLY AGAIN", 0
 .endscope
