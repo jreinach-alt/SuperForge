@@ -30,7 +30,7 @@ import view as VW
 from sprites import planar
 
 STEPS = 128                             # palette steps in the film
-CAM_BANKS, MORE_BANKS, CAST_BANKS, WAY_BANKS, TAPE_BANKS = 5, 3, 2, 12, 31                 # engine/features/film_rom
+CAM_BANKS, MORE_BANKS, CAST_BANKS, WAY_BANKS, TAPE_BANKS = 5, 3, 2, 13, 30                 # engine/features/film_rom
 TOPV, BOTV, TILT = 21, 201, 14
 TITLE = "ALPENGLOW"
 
@@ -61,8 +61,8 @@ INK = [(0, 0, 0)] + [(222, 226, 246)] * 15                       # small letters
 INK += [(0, 0, 0)] + [(255, 250, 214), (255, 238, 176), (255, 220, 136), (255, 196, 104), (255, 168, 88), (250, 138, 92), (232, 112, 108), (18, 12, 44)] + [(0, 0, 0)] * 7
 
 
-SLOTS, PLANE = 20, 3                    # records of solids a picture; the first are the plane's: shadow, propeller, itself
-RAWS = 28
+SLOTS, PLANE = 19, 3                    # records of solids a picture; the first are the plane's: shadow, propeller, itself
+RAWS = 26                               # the title's letters and its line, 22, and the sun
 TAPE_AT = 23552 - 4096                  # there, in the pool, a recorded picture's packed bytes wait for the chip
 IMAGE = 23552                           # bytes of cart RAM for program, tables and pool (fly_scene: fs_img)
 
@@ -72,9 +72,10 @@ def stage(cast):
     G.LISTS, G.MAXDYN, G.MAXRAW, G.MAXGLINT = len(cast.cars) + 3, SLOTS, RAWS, 0
     at = 32 + 6 * RAWS
     G.FI = dict(CAMX=0, CAMY=2, HEAD=4, ALT=6, INV=8, LINES=10, SHIFT=12, REACH=14, LIGHT=16, AMB=22, AIM=24, NDYN=28, NRAW=30, RAWS=32, LIST=at)
-    for i, k in enumerate(("STAT", "NSTAT", "TOP", "BOT", "FULL", "VID", "LEAN", "LEAN2", "LEAN3", "RISE", "PATH", "PATH_X", "PATH_WET", "PATH_T", "PATH_C", "GLOW")):
+    for i, k in enumerate(("STAT", "NSTAT", "TOP", "BOT", "FULL", "VID", "LEAN", "LEAN2", "LEAN3", "RISE", "PATH", "PATH_X", "PATH_WET", "PATH_T", "PATH_C", "PATH_W", "GLOW")):
         G.FI[k] = at + 8 * G.LISTS + 2 * i
-    G.FI_OBJ = G.FI["GLOW"] + 26
+    G.FI["OWN"] = G.FI["GLOW"] + 26
+    G.FI_OBJ = G.FI["OWN"] + 26
     G.FI_GLINTS = G.FI_BYTES = G.FI_OBJ + G.FR_BYTES * SLOTS
     G.meshes = lambda: {n: m for n, m in cast.meshes.items() if n in K.ALWAYS}
 
@@ -89,8 +90,8 @@ def lit_steps(f):
 
 
 def rows(cast, st):
-    """32 bytes a picture: camera, nose and step, panorama, the plane (U, height, D, yaw and pitch, roll),
-    its shadow's U and D, the light's heading and the sun's or moon's y, its x ($8000: neither)."""
+    """32 bytes a picture: camera, nose and step, panorama, the plane (U, height, D, yaw and pitch, roll and
+    its shadow's heading), the shadow's U and D, the light's heading and the sun's or moon's y, its x ($8000: neither)."""
     f = cast.f
     out = np.zeros((f.n, 16), int)
     for p in range(f.n):
@@ -101,14 +102,14 @@ def rows(cast, st):
         # (x and y as the ring has them: the PPU's centre and scroll have 13 bits and a sign, and lose each
         #   other where only one of the two has changed it)
         out[p] = [int(f.x[p]) & 1023, int(f.y[p]) & 1023, h, round(alt * 64), inv, round(f.nose[p]) & 255 | min(p // 40, STEPS - 1) << 8, VW.pano_x(c), a.x, a.h, a.y,
-                  a.yaw & 255 | (a.pitch & 255) << 8, a.roll & 255 | (a.lift & 255) << 8, s.x if s.size else 0x8000, s.y, c >> 8 | (y & 255) << 8, x if -32 < x < 256 else 0x8000]
+                  a.yaw & 255 | (a.pitch & 255) << 8, a.roll & 255 | (s.yaw & 255) << 8, s.x if s.size else 0x8000, s.y, c >> 8 | (y & 255) << 8, x if -32 < x < 256 else 0x8000]
     return out
 
 
 def events(cast, first, end, light, ramps):
     """What changes on stage, picture by picture. A byte: 1 + slot, then its record; $40 + slot: it leaves;
     $80 + list, then its first record's address, how many; $C1, 12 words: the cells of light, $C0: none;
-    $C2, the song's channels; $C3, an effect; $C4, address, how many, bytes: a piece for the pool;
+    $C5, how many, cells (row x 16 + column): what stands in the light; $C2, the song's channels; $C3, an effect; $C4, address, how many, bytes: a piece for the pool;
     0: that was the picture; $FF: next bank. -> the banks, the pool's first content."""
     f, banks, cur = cast.f, [], bytearray()
     shown, used = [(dict(cast.solids(p)), cast.lists(p)) for p in range(f.n)], {}
@@ -131,7 +132,7 @@ def events(cast, first, end, light, ramps):
     PO.number(worn)
     a, b = cast.taped
     pool = PO.Pool({n: things[n] for n in used}, used, first, end, ramps, worn, [(TAPE_AT, end - TAPE_AT, a, b)])
-    slot, free, on = {}, list(range(PLANE, SLOTS - 2)), {}      # the light's two are the last, in the order they are painted
+    slot, free, on = {}, list(range(PLANE, SLOTS - 3)), {}      # the last three are the light's: on the water, the cone; and its flash on the plane
     most = 0
     for p, (now, lists) in enumerate(shown):
         b, names = bytearray(), cast.names(p)
@@ -145,10 +146,11 @@ def events(cast, first, end, light, ramps):
                 free.sort()
             b.append(0x40 + k)
         for i, r in now.items():
-            w = (pool.at(r.mesh.name, p), r.x, r.y, r.h & 0xFFFF, r.yaw & 255, 0, r.size, PO.NUMBER[r.tone] * 16 if r.tone else 0xF000, 0, 2 | 4)
+            w = (pool.at(r.mesh.name, p), r.x & 0xFFFF, r.y & 0xFFFF, r.h & 0xFFFF, r.yaw & 255 | (r.pitch & 255) << 8, r.roll & 255 | (r.lift & 255) << 8, r.size, 0xF000, r.fard & 0xFFFF, 1) if r.raw else \
+                (pool.at(r.mesh.name, p), r.x, r.y, r.h & 0xFFFF, r.yaw & 255, 0, r.size, PO.NUMBER[r.tone] * 16 if r.tone else 0xF000, 0, 2 | 4)
             if i in slot and slot[i][1] == w:
                 continue
-            k = slot[i][0] if i in slot else SLOTS - 2 + i - 9000 if i >= 9000 else free.pop(0)
+            k = slot[i][0] if i in slot else SLOTS - 3 + i - 9000 if i >= 9000 else free.pop(0)
             slot[i] = k, w
             b.append(1 + k)
             b += b"".join(int(v).to_bytes(2, "little") for v in w)
@@ -162,6 +164,8 @@ def events(cast, first, end, light, ramps):
         if p in light:
             b.append(0xC1)
             b += b"".join(int(v).to_bytes(2, "little") for v in light[p][1])
+            if (own := [r << 4 | c for r, m in enumerate(light[p][2]) for c in range(16) if m >> c & 1]):
+                b += bytes([0xC5, len(own), *own])
         elif p - 1 in light:
             b.append(0xC0)
         for at, v in f.layers:
@@ -227,9 +231,9 @@ def main():
         c[128 + 9], c[128 + 10] = C.snap(np.array(fog) * .82), C.snap(np.array(fog) * .95)      # a solid in the haze
         c[130:132] = LT.hills(c[130:132], t, K.in_hills(f, k * 40))
         c[144:160], c[160:176] = c[208:224].copy(), c[224:240].copy()              # sun and lamps once more, out of the math's reach
-        c[192:208] = c[128:144]                                 # what stands in the beam, and the beam
-        for q, v in K.GLOW.items():
-            c[192 + q] = C.snap(np.array(v, float))
+        c[192:208] = K.added(c[128:144])                  # the beam, and what stands in it
+        if lit:
+            c[176:192] = K.shine(c[128:144], fog)              # the plane and the tower in it
         pal += C.words(c).tobytes()
         hz += HZ.haze_table(fog, lit, t)
         for h in range(64):
@@ -255,8 +259,8 @@ def main():
     wr("film_cam.bin", (r & 0xFFFF).astype("<u2").tobytes().ljust(CAM_BANKS * 32768, b"\0"))
     more = np.zeros((f.n, 8), int)                              # (the light's colours: the lamps' two)
     for p in range(f.n):
-        strong, x, wet, _, _ = who.path(p)
-        more[p] = [*SR.leaning(f.lean[p]), *stg.tilt(p)[:2], strong | (int(f.blade[p]) | int(f.bars[p]) << 2) << 8, x, wet]
+        strong, x, wet, _, _, narrow = who.path(p)
+        more[p] = [*SR.leaning(f.lean[p]), *stg.tilt(p)[:2], strong | (int(f.blade[p]) | int(f.bars[p]) << 2) << 8, x & 1023 | narrow >> 2 << 10, wet]
     wr("film_more.bin", (more & 0xFFFF).astype("<u2").tobytes().ljust(MORE_BANKS * 32768, b"\0"))
     # ---- the GSU's program data, then the numbers the 65816 shares with all of it
     G.main(out)
@@ -267,7 +271,7 @@ def main():
     inc |= dict(FI_OBJ=G.FI_OBJ, FI_BYTES=G.FI_BYTES, FI_ROWS=G.ROWS, FI_HIDE=SR.HIDE, FR_BYTES=G.FR_BYTES, FI_VMAP=8 * 768, FI_VTILES=22 * 768, FI_VON=1024,
                 FS_SEAM=SR.SEAM, FS_PIVOT=SR.PIVOT, FS_TOPV=TOPV, FS_BOTV=BOTV, FS_TILT=TILT, FS_HAZE_ROWS=HZ.HAZE_ROWS, FS_EYEV=SR.EYE, FS_FOOT=FP.LATE,
                 AG_STEPS=STEPS, AG_INK_PAL=2,
-                FILM_N=f.n, **{f"FILM_S{i}": int(np.argmax(f.scene == i)) for i in range(1, len(f.names))}, GOOD_SHEET=f.picture(K.GOOD_SHEET), GOOD_FROM=f.picture(f.good), GOOD_PACE=K.GOOD_PACE, GOOD_LETTERS=len(S.END_AT), FILM_SLOTS=SLOTS, FILM_LANES=len(who.cars), MOON_FROM=int(np.argmax(f.hour >= 1)) // 40, TAPE_FROM=tape.a, TAPE_N=tape.n, TAPE_STEP=tape.steps()[0], TAPE_SKY=skies, TAPE_LOADS=8 * tape.n, FS_TAPE=TAPE_AT, V_HALF=VA.HALF, V_SOLID=VA.SOLID, BACK_PAL=(tape.b // 40 & 63) * 512 + 64, BACK_PAL_BANK=tape.b // 40 >> 6, LIT_FROM=on.start, LIT_TO=on.stop, FILM_SUN=K.SUN, FILM_MOON=K.MOON,
+                FILM_N=f.n, **{f"FILM_S{i}": int(np.argmax(f.scene == i)) for i in range(1, len(f.names))}, GOOD_SHEET=f.picture(K.GOOD_SHEET), GOOD_FROM=f.picture(f.good), GOOD_PACE=K.GOOD_PACE, GOOD_LETTERS=len(S.END_AT), FILM_SLOTS=SLOTS, FILM_LANES=len(who.cars), MOON_FROM=int(np.argmax(f.hour >= 1)) // 40, TAPE_FROM=tape.a, TAPE_N=tape.n, TAPE_STEP=tape.steps()[0], TAPE_SKY=skies, TAPE_LOADS=8 * tape.n, FS_TAPE=TAPE_AT, V_HALF=VA.HALF, V_SOLID=VA.SOLID, BACK_PAL=(tape.b // 40 & 63) * 512 + 64, BACK_PAL_BANK=tape.b // 40 >> 6, LIT_FROM=on.start, LIT_TO=on.stop, FILM_LIFT=K.PL.LIFT, FILM_SUN=K.SUN, FILM_MOON=K.MOON,
                 TITLE_LETTERS=2 * len(TITLE), TITLE_ALL=2 * len(TITLE) + len(S.PROMPT), **{f"FILM_LANE{i}": round(sum(q.v) * 256) for i, q in enumerate(who.cars)}, **{f"FILM_AXIS{i}": 2 * (q.v[0] == 0) for i, q in enumerate(who.cars)})
     tab = lambda n, v: [f"{n}:"] + ["    .word " + ", ".join(str(int(x) & 0xFFFF) for x in v[i:i + 16]) for i in range(0, len(v), 16)]   # noqa: E731
     raws = [(24 + 24 * i, 16 + 16 * j, S.w2(*S.SPOTS[2 * S.LETTERS.index(c) + j], 7)) for i, c in enumerate(TITLE) for j in range(2)]      # on whole cell rows: 18 slivers a line

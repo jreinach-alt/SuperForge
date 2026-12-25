@@ -35,8 +35,8 @@ A o2 g >d g b >d <b | o2 e b >e g b g | o2 a >e g >c e c | o3 d a >d e f a
 A o3 d a >d e f a | o3 c a >c e a e | o2 b >f a >c d <a | o2 g >d f b >d <b
 A o3 d a >d e f a | o3 c a >c e a e | o2 b >f a >c d <a | o2 g >d f b >d <b
 A o2 f >d f a >d <a | o3 e b >d f g d | o2 g >d g b >d <b
-; A: the valley
-A r1. r1. r1. r1. r1. r1. | r2.
+; A: the valley; from its narrowest place on two low notes a bar, home by way of B minor and G
+A r1. r1. r1. | @f v8 l4. o2 d a | o2 b >f | o2 g >d | o2 f >d | o2 g >d | o2 e b | o2 a >e
 ; A: home
 A @f v9 l4. | o3 d a | >d <a | o3 c a | >e <a | o2 b >f | >d <f | o2 g >d | b d | o2 f >d | a d | o3 e b | >g <b | o2 g >d | b d | o2 a >e | >c <e | o2 d2.
 A L r1.
@@ -60,7 +60,7 @@ B r1. r1. r1. r1. r1. r1. | r2.
 B @f MP0 v10 E1 p72 l8 | o4 f2 a4 | >d2. | c2 <a4 | e2. | d2 f4 | b2. | a2. | g2 f4 | f2 a4 | >d2 e4 | e2 d4 | <b2. | g2 b4 | >d2 c4 | <a2. | ^2. | o4 d2.
 B L r1.
 
-; the bed: two voices; behind the valley the wind
+; the bed: two voices; behind the valley they hold on, softly, until the piano has the tune
 C @h v7 E1 p40 l2.
 C o3 f | e | d | d
 C o3 f | e | d | d
@@ -76,7 +76,7 @@ C o3 f | e | d | d
 C o3 f | e | d | d
 C d | g | d
 ; C: the valley
-C v5 vs+7,216 o3 g | a | b | v12 >d | v11 vs-8,144 <b | a | v3 N10 | N9 | N11 | N10 | N9 | N8 | N10
+C v5 vs+7,216 o3 g | a | b | v12 >d | v11 vs-8,144 <b | a | v6 a | f | g | a | b | g | v5 a
 ; C: home
 C @h v5 l2. | r r r r r r r r | o3 f | f | g | g | b | b | >c | c | v6 <a
 C L r1.
@@ -96,12 +96,12 @@ D o3 a | >c | <f | b
 D o3 a | >c | <f | b
 D a | b | b
 ; D: the valley
-D v5 vs+7,216 o3 b | >c | d | v12 f | v11 vs-8,144 d | d | r | r | r | r | r | r | r
+D v5 vs+7,216 o3 b | >c | d | v12 f | v11 vs-8,144 d | d | v6 d | d | d | d | d | e | v5 e
 ; D: home
 D @h v5 l2. | r r r r r r r r | o3 a | a | b | b | >d | d | e | e | v6 f
 D L r1.
 
-; bass: the root, and once more before the bar is out; behind the valley the motor
+; bass: the root, and once more before the bar is out; behind the valley one long note a bar
 E @b v11 E0 l4.
 E r1 r2 | o1 b4. >f | o1 g4. >d | o2 d a
 E c a | <b >f | <g >d | <f >d
@@ -117,7 +117,7 @@ E r1 r2 | o1 b4. >f | o1 g4. >d | o2 d a
 E c a | <b >f | <g >d | <f >d
 E e b | <g >d
 ; E: the valley
-E v8 vs+5,216 o1 g g | a a | b b | v13 >d d | v11 vs-8,144 <g g | o2 d2. | v4 v~1,2 o1 a2.& | a2.& | b2.& | a2.& | a2.& | g2.& | a2.
+E v8 vs+5,216 o1 g g | a a | b b | v13 >d d | v11 vs-8,144 <g g | o2 d2. | v6 o2 d2. | o1 b2. | o1 g2. | o1 f2. | o1 g2. | o1 e2. | o1 a2.
 ; E: home
 E @b v8 l2. | r r r r | o1 b | b | o1 g | g | o1 f | f | o1 e | e | o1 g | g | o1 a | a | o2 d
 E L r1.

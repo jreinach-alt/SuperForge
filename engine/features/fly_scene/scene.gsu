@@ -94,11 +94,13 @@ v_cor:    .word 0                   ;   its object's corners
 v_min:    .word 0                   ;   its x counts from here: 256 x px, low byte
 v_lean:   .word 0                   ; the picture's lean x 65536, and for a point's distance to the side
 v_lean2:  .word 0
-v_strong: .word 0                   ; `path`: FI_PATH's five words: how strong,
+v_strong: .word 0                   ; `path`: FI_PATH's six words: how strong,
 v_sx:     .word 0                   ;   the sun's x, which bands are water, the time, two colours
 v_wet:    .word 0
 v_wave:   .word 0
 v_cols:   .word 0
+v_narrow: .word 0                   ;   how wide of 256, 0: as wide as ever
+v_left:   .word 0                   ;   how much stronger the light is than a bar needs
 v_lines:  .word 0                   ;   a bar's lines
 v_x0:     .word 0                   ; `video`: what a colour changes in a tile line's halves; `corners`: scratch
 v_x1:     .word 0
@@ -1270,7 +1272,7 @@ path:
     iwt r0, #FI_PATH
     add r1, r0
     iwt r2, #v_strong
-    ibt r12, #5
+    ibt r12, #6
     iwt r13, #@in
 @in:
     ldw r0, (r1)
@@ -1327,6 +1329,16 @@ path:
     cmp r0, r3
     bge @far
     nop                             ; slot
+    sub r0, r3, r0
+    sms (v_left), r0
+    lms r0, (v_narrow)              ; the light goes: every bar narrower
+    moves r0, r0
+    beq @whole
+    nop                             ; slot
+    umult r0, r5
+    hib r5, r0
+    inc r5
+@whole:
     ; ---- is there water? ---------------------------------------------------------------------------
     lms r0, (v_eye)                 ; (bands go by the screen's lines, not by the lean)
     sub r0, r2, r0
@@ -1388,6 +1400,30 @@ path:
     lms r6, (v_lean)
     fmult r0, r7
     add r8, r0
+    ; ---- and dimmer, the less it is above what it needs: its middle in the bar's colour, the bar in every other
+    ; dot; then the middle too; then it is gone. How near that has to be grows as the bars get narrow --------------
+    lms r3, (v_narrow)
+    iwt r0, #$FFEE
+    sms (v_cols), r0
+    moves r3, r3
+    beq @bright
+    nop                             ; slot
+    iwt r0, #256
+    sub r3, r0, r3
+    lsr r3                          ; so near: half
+    lms r0, (v_left)
+    cmp r0, r3
+    bge @bright
+    nop                             ; slot
+    lsr r3
+    iwt r6, #$EE0E
+    cmp r0, r3
+    bge @dim
+    nop                             ; slot
+    iwt r6, #$0E0E
+@dim:
+    sms (v_cols), r6
+@bright:
     ; ---- the bar, its bright middle, and now and then a glint beside it -------------------------------------
     lms r0, (v_cols)
     lob r0
@@ -3544,26 +3580,26 @@ p_wipe:
 ; =============================================================================
 .align 16
 ; Which cells are light: FI_GLOW, not 0, then a word a cell row, bit c = column c. Their entries
-; take OBJ palette 4, which is added to what is behind it. R10 = the list's end so far, kept.
+; take OBJ palette 4, which is added to what is behind it. And behind it the same again, FI_OWN: what stands in the light,
+; OBJ palette 3, its own colours. R10 = the list's end so far, kept.
 glow:
+    cache
     lms r1, (v_in)
     iwt r0, #FI_GLOW
     add r1, r0
+    iwt r7, #$0800
+    ibt r2, #2
+@pass:
     ldw r0, (r1)
     moves r0, r0
-    bne @lit
+    beq @done
     nop                             ; slot
-    iwt r15, #tail
-    nop                             ; slot
-@lit:
-    cache
     inc r1
     inc r1
     iwt r9, #FS_OAM
-    iwt r7, #$0800
 @entry:
     cmp r9, r10
-    beq @done
+    beq @all
     nop                             ; slot
     ldw r3, (r9)                    ; y | x
     inc r9
@@ -3598,7 +3634,16 @@ glow:
     inc r9
     bra @entry
     inc r9                          ; slot
+@all:
+    dec r1
+    dec r1
 @done:
+    iwt r0, #(FI_OWN - FI_GLOW)
+    add r1, r0
+    iwt r7, #$0600
+    dec r2
+    bne @pass
+    nop                             ; slot
     iwt r15, #tail
     nop                             ; slot
 

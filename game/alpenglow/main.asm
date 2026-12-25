@@ -112,12 +112,12 @@ ag_title:
     .incbin "cast.bin", CI * 32768, 32768
 .assert .ident(.sprintf("ES_R_FILM_CAST_%d_BANK", CI)) = ES_R_FILM_CAST_0_BANK + CI && .ident(.sprintf("ES_R_FILM_CAST_%d_SIZE", CI)) = 32768, error, "the cast drifted from its claims"
 .endrepeat
-.repeat 12, GI
+.repeat 13, GI
 .segment .sprintf("BANK%d", ES_R_WAY_00_BANK + GI)
     .incbin "way.bin", GI * 32768, 32768
 .assert .ident(.sprintf("ES_R_WAY_%02d_BANK", GI)) = ES_R_WAY_00_BANK + GI && .ident(.sprintf("ES_R_WAY_%02d_SIZE", GI)) = 32768, error, "the ground drifted from its claims"
 .endrepeat
-.repeat 31, TI
+.repeat 30, TI
 .segment .sprintf("BANK%d", ES_R_TAPE_00_BANK + TI)
     .incbin "tape.bin", TI * 32768, 32768
 .assert .ident(.sprintf("ES_R_TAPE_%02d_BANK", TI)) = ES_R_TAPE_00_BANK + TI && .ident(.sprintf("ES_R_TAPE_%02d_SIZE", TI)) = 32768, error, "the valley drifted from its claims"

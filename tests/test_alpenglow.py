@@ -50,7 +50,7 @@ def compare_solids(a, st, p):
     vram, oam, out = a.m.read_bytes(V, a.chr, 288 * 32), a.m.read_bytes(OAM, 0, 544), []
     want = np.frombuffer(planar(np.asarray(tiles)[:288].astype(int), 4), np.uint8).reshape(-1, 32)
     have = np.frombuffer(vram, np.uint8).reshape(-1, 32)
-    used = {t for x, y, w, big in ents if w >> 9 & 7 in (0, 4) and (w & 0x1FF) < 288 for t in ([w & 0x1FF] if not big else [(w & 0x1FF) + q for q in (0, 1, 16, 17)])}
+    used = {t for x, y, w, big in ents if w >> 9 & 7 in (0, 3, 4) and (w & 0x1FF) < 288 for t in ([w & 0x1FF] if not big else [(w & 0x1FF) + q for q in (0, 1, 16, 17)])}
     if (bad := [t for t in sorted(used) if (want[t] != have[t]).any()]):
         out.append((p, "tiles", bad[:6]))
     if a.u16("US_TITLE"):                                 # (its letters go out by the console's frames, not the film's)
@@ -212,8 +212,8 @@ def test_the_stream_fits_the_vblank(region, lines):
 
 
 def test_the_plane_flies_honestly():
-    """It goes where its nose points, and banks as its turn asks for: nobody slides along the sky. From the path
-    the ROM's camera table is made of; the screen tests above compare that table with the picture."""
+    """ON PAPER it goes where its nose points, and banks as its turn asks for. Whether it looks so is another
+    question, and test_alpenglow_flight.py's: this test was green while the nose was drawn mirrored."""
     import film as F
     f = F.Film()
     slip, _, _ = f.honest()

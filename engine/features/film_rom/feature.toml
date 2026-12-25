@@ -127,187 +127,187 @@ window = 32
 dma_source = true
 
 [[claims.rom]]
-name = "tape_00"
+name = "way_12"
 bytes = 32768
 window = 33
 dma_source = true
 
 [[claims.rom]]
-name = "tape_01"
+name = "tape_00"
 bytes = 32768
 window = 34
 dma_source = true
 
 [[claims.rom]]
-name = "tape_02"
+name = "tape_01"
 bytes = 32768
 window = 35
 dma_source = true
 
 [[claims.rom]]
-name = "tape_03"
+name = "tape_02"
 bytes = 32768
 window = 36
 dma_source = true
 
 [[claims.rom]]
-name = "tape_04"
+name = "tape_03"
 bytes = 32768
 window = 37
 dma_source = true
 
 [[claims.rom]]
-name = "tape_05"
+name = "tape_04"
 bytes = 32768
 window = 38
 dma_source = true
 
 [[claims.rom]]
-name = "tape_06"
+name = "tape_05"
 bytes = 32768
 window = 39
 dma_source = true
 
 [[claims.rom]]
-name = "tape_07"
+name = "tape_06"
 bytes = 32768
 window = 40
 dma_source = true
 
 [[claims.rom]]
-name = "tape_08"
+name = "tape_07"
 bytes = 32768
 window = 41
 dma_source = true
 
 [[claims.rom]]
-name = "tape_09"
+name = "tape_08"
 bytes = 32768
 window = 42
 dma_source = true
 
 [[claims.rom]]
-name = "tape_10"
+name = "tape_09"
 bytes = 32768
 window = 43
 dma_source = true
 
 [[claims.rom]]
-name = "tape_11"
+name = "tape_10"
 bytes = 32768
 window = 44
 dma_source = true
 
 [[claims.rom]]
-name = "tape_12"
+name = "tape_11"
 bytes = 32768
 window = 45
 dma_source = true
 
 [[claims.rom]]
-name = "tape_13"
+name = "tape_12"
 bytes = 32768
 window = 46
 dma_source = true
 
 [[claims.rom]]
-name = "tape_14"
+name = "tape_13"
 bytes = 32768
 window = 47
 dma_source = true
 
 [[claims.rom]]
-name = "tape_15"
+name = "tape_14"
 bytes = 32768
 window = 48
 dma_source = true
 
 [[claims.rom]]
-name = "tape_16"
+name = "tape_15"
 bytes = 32768
 window = 49
 dma_source = true
 
 [[claims.rom]]
-name = "tape_17"
+name = "tape_16"
 bytes = 32768
 window = 50
 dma_source = true
 
 [[claims.rom]]
-name = "tape_18"
+name = "tape_17"
 bytes = 32768
 window = 51
 dma_source = true
 
 [[claims.rom]]
-name = "tape_19"
+name = "tape_18"
 bytes = 32768
 window = 52
 dma_source = true
 
 [[claims.rom]]
-name = "tape_20"
+name = "tape_19"
 bytes = 32768
 window = 53
 dma_source = true
 
 [[claims.rom]]
-name = "tape_21"
+name = "tape_20"
 bytes = 32768
 window = 54
 dma_source = true
 
 [[claims.rom]]
-name = "tape_22"
+name = "tape_21"
 bytes = 32768
 window = 55
 dma_source = true
 
 [[claims.rom]]
-name = "tape_23"
+name = "tape_22"
 bytes = 32768
 window = 56
 dma_source = true
 
 [[claims.rom]]
-name = "tape_24"
+name = "tape_23"
 bytes = 32768
 window = 57
 dma_source = true
 
 [[claims.rom]]
-name = "tape_25"
+name = "tape_24"
 bytes = 32768
 window = 58
 dma_source = true
 
 [[claims.rom]]
-name = "tape_26"
+name = "tape_25"
 bytes = 32768
 window = 59
 dma_source = true
 
 [[claims.rom]]
-name = "tape_27"
+name = "tape_26"
 bytes = 32768
 window = 60
 dma_source = true
 
 [[claims.rom]]
-name = "tape_28"
+name = "tape_27"
 bytes = 32768
 window = 61
 dma_source = true
 
 [[claims.rom]]
-name = "tape_29"
+name = "tape_28"
 bytes = 32768
 window = 62
 dma_source = true
 
 [[claims.rom]]
-name = "tape_30"
+name = "tape_29"
 bytes = 32768
 window = 63
 dma_source = true

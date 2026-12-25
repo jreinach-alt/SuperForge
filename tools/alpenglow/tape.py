@@ -27,7 +27,7 @@ class Tape:
         assert len(z["size"]) == self.n and (z["stamp"] == V.stamp(f)).all(), "film.toml has moved on: make the valley again (README of art/alpenglow)"
         s, at = z["stream"].tobytes(), np.cumsum([0, *z["size"]])
         self.packed, self.new = [s[i:j] for i, j in zip(at, at[1:])], z["new"].tolist()
-        self.f, self.kept, self.plain = f, {}, [b""]
+        self.f, self.kept, self.plain, self.wants = f, {}, [b""], {}
         for q in self.packed:                                   # (each copies from the one before it)
             self.plain.append(LZ.unpack(q, self.plain[-1]))
 
@@ -79,14 +79,21 @@ class Tape:
         x = (np.arange(256) + round((f.heading[p] + f.north) / 360 * 1024) - 128) % 1024
         rows = np.clip(np.arange(LINES) + first, 0, 119)
         want = np.stack([np.median(im[r][x], axis=0) for r in rows]) / 255 * 31
-        base = np.minimum(np.round(want[0]), np.floor(want.min(0))).astype(int)
+        if step not in self.wants:
+            self.wants[step] = want
+            for q in self.steps():
+                if q not in self.wants:
+                    self.sky(pano, q)
+        # ONE backdrop for the whole recording: the table changes with the picture, the backdrop goes up between two
+        # (fw_between), and with one for each step the sky had a wrong shade for a frame
+        base = np.floor(np.min([self.wants[q].min(0) for q in self.steps()], 0)).astype(int)
         add = np.clip(np.round(want - base), 0, 31).astype(int)
-        now, out, tab = [0, 0, 0], [], bytearray()
+        now, out, tab = [int(add[0].min())] * 3, [], bytearray()
         for j in range(LINES):
             if j == 0:                                          # the black bar over it was the backdrop minus white
-                tab += bytes([0x20, 0xE0])
-            else:
-                q = j % 3
+                tab += bytes([0x20, 0xE0 | now[0]])
+            else:                                               # one of three parts a line: the one that is farthest off
+                q = int(np.abs(add[j] - now).argmax())
                 now[q] = int(add[j, q])
                 tab += bytes([0x20, 0x20 << q | now[q]])
             out.append(tuple(now))

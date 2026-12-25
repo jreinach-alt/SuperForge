@@ -55,7 +55,7 @@ class Stage:
         f = self.f
         recs = self.c.plane(p) + [r for _, r in self.c.solids(p)]               # in the order of the stage's slots
         lv, amb = self.light(p)
-        S.BARS[:], S.LEAN[:] = (5 + f.bars[p], 185 - f.bars[p]), S.leaning(f.lean[p])
+        S.BARS[:], S.LEAN[:] = (5 + f.bars[p], 186 - f.bars[p]), S.leaning(f.lean[p])
         objs = S.view(recs, (x, y, h, inv), 700 * 4)
         S.PATH[:] = self.c.path(p)
         pix, mask, st = S.paint(objs, lv, amb, round(f.nose[p]), True)
@@ -66,8 +66,9 @@ class Stage:
         glow = self.c.light_plan.get(p, (0, None))[1]
         if glow is not None:                                     # the cells of light: OBJ palette 4
             for i, (ex, ey, w, big) in enumerate(ents):
-                if w >> 9 & 7 == 0 and glow[(ey - S.TOP_BAR + 1) >> 4, ex >> 4]:
-                    ents[i] = ex, ey, w | 4 << 9, big
+                for cells, pal in zip(glow, (4, 3)):             # (added light; and what stands in it)
+                    if w >> 9 & 7 == 0 and cells[(ey - S.TOP_BAR + 1) >> 4, ex >> 4]:
+                        ents[i] = ex, ey, w | pal << 9, big
         st["listed"] = sum(len(q[0]) for q in self.c.lists(p))
         st["line"] = round(CO.line(st, S.COST))
         return tiles, ents, st
@@ -107,6 +108,8 @@ class Stage:
         ob[9], ob[10] = C.snap(fog * .82), C.snap(fog * .95)
         ob[2:4] = L.hills(ob[2:4], t, K.in_hills(self.f, q))
         ob[16:32], ob[32:48] = ob[80:96], ob[96:112]
+        if K_LIT(self.f, p):
+            ob[48:64] = K.shine(ob[:16], fog)
         return ob
 
     def picture(self, p, bare=False):
@@ -176,8 +179,8 @@ class Stage:
         vram[384:] = self.sheet if p < self.f.picture(K.GOOD_SHEET) else self.last_sheet
         shown = np.zeros((224, 256), bool)
         ob4 = ob[:16].astype(int).copy()
-        for k_, v_ in K.GLOW.items():
-            ob4[k_] = v_
+        if lit:
+            ob4 = K.added(ob[:16]).astype(int)
         for sx, sy, w, big in ents:
             sx = sx - 512 if sx >= 256 else sx
             sy = sy - 256 if sy > 240 else sy

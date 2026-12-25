@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+import color as C
 import film
 import ground as G
 import light as L
@@ -32,7 +33,7 @@ BLACK = (452, "haze1"), (430, "haze2"), (404, "haze4")
 DARKLY = (440, "haze1"), (410, "haze2"), (372, "haze4")
 SLOW = (440, "haze1"), (394, "haze2"), (344, "haze3")                        # a hill's, a mountain's
 # the solids' colours, a little more air in the dark ones than in the first version: golden, dusk, night
-for _t, _c in ((0, {1: (40, 32, 72), 7: (88, 66, 108), 8: (124, 90, 114)}), (1, {7: (54, 42, 94), 8: (80, 58, 108)})):
+for _t, _c in ((0, {1: (40, 32, 72), 7: (90, 78, 112), 8: (124, 90, 114)}), (1, {7: (54, 42, 94), 8: (80, 58, 108)})):
     for _k, _v in _c.items():
         L.SOLIDS[_t][_k - 1] = _v
 WEST, NORTH, EAST = 192, 0, 64          # its front toward us when we go there
@@ -76,6 +77,7 @@ S.BOTH.update(beam0=0x09, beam1=0x99, beam2=0x9A, beam3=0xAA)
 S.RAMP.update({k: [9] * 16 for k in S.BOTH})
 BALLOON = 960, 104, 31.4, 36.0           # px of way in the farms, to its right; the bars it sinks from, to
 TRAIN = 30.6, 36.4                      # the bars it is 330 px to the right, to the left of the way
+CARS = 4                                 # the train's
 SAG = .16                               # how much it points down
 
 
@@ -116,7 +118,14 @@ def cloudlet():
 
 PUFF = cloudlet()
 CONE, POOL = cone("beam", (10, 84, 168, 270)), pool("pool", 236, 30, 58)
-BEAMS = [1.0, .86, .74, .63, .54, .46, .39, .33, .27]      # as long as the picture can bear it, a step a picture
+TIGHT = {1740: 1, 1741: 2, 1742: 3, 1751: 4, 1752: 4}      # pictures in which the cone has to be shorter than the fit thinks (so the simulated times say)
+FLARE, FLASH = M.flare(), (-8, 13)      # it runs along the upper wing, pictures from the one in which the light lies on the plane
+LANTERN = 62
+BEAMS = [1.3, 1.14, 1.0, .86, .74, .63, .54, .46, .39, .33, .27]      # as long as the picture can bear it, a step a picture
+# While it shines right at us its end lies behind the camera (a shorter one would show its open end) and two shells fill the picture:
+# a ring fewer, slimmer as far as the time asks for it, and no light on the water, most of which would be behind us as well
+FACING = 9                              # 1/256 turns to either side of the camera
+NEARBY = [cone(f"near{i}", (10, 84, 340), wide=w, strong=((1, 0), (3, 1))) for i, w in enumerate(((8.5, 4.2), (6.4, 2.6)))]
 
 
 # cars that would share a line with too much else (name, world px)
@@ -126,14 +135,16 @@ STAY = {("eastfast", 4505), ("eastslow", 4089), ("eastslow", 4259), ("westfast",
         ("westslow", 4848), ("westslow", 4934)}
 # px of way in the foothills; its toe, to the right of the way; its height; pines; how much of it is snow
 HILLS = [(170, -235, 24, 5, 0), (300, 205, 32, 6, 0), (440, -170, 44, 6, 0), (570, 150, 56, 6, 0), (700, -128, 74, 6, 0), (800, 112, 86, 3, 0)]
-# the walls of the valley: where a piece begins (px behind the scene's beginning), how far from the way its foot stands there and where it
-# ends, how long, how high there and there, and whether one sees its top
-GATES = [(930, -150, -132, 200, 44, 80, True), (990, 146, 124, 200, 52, 92, True), (1130, -132, -108, 180, 80, 108, False), (1190, 124, 98, 190, 92, 118, False),
-         (1310, -108, -88, 180, 108, 134, False), (1380, 98, 84, 170, 118, 142, False), (1490, -88, -84, 180, 134, 150, False), (1550, 84, 84, 130, 142, 150, False)]
+# the walls of the valley: where a piece begins (px behind the scene's beginning), how far from the way its foot stands there; where the last
+# of a side ends and how long it is (the others end where the next begins); how high there and there, and whether one sees its top
+GATES = [(930, -150, -132, 200, 44, 68, True), (990, 146, 124, 200, 52, 78, True), (1130, -132, -108, 180, 68, 92, False), (1190, 124, 98, 190, 78, 100, False),
+         (1310, -108, -88, 180, 92, 114, False), (1380, 98, 84, 170, 100, 121, False), (1490, -88, -84, 180, 114, 128, False), (1550, 84, 84, 130, 121, 128, False)]
 # ... and behind the canyon, low and black, on to the ridge with the hole
 ARCH_AT = G.DOOR
-BLACKS = [(800, -100, -112, 220, 120, 106), (790, 104, 122, 230, 118, 104), (1010, -112, -112, 220, 106, 102), (1010, 122, 120, 220, 104, 102),
-          (1220, -112, -104, 220, 102, 104), (1220, 120, 108, 220, 102, 106), (1420, -106, -86, 230, 104, 116), (1430, 108, 86, 214, 106, 118)]
+FRONT = 130                              # px the first pair's fronts reach across the way; who begins where the piece before ends has none
+JOIN = 20                                # px it goes on into the next: a turn has 256 steps, a place whole px
+BLACKS = [(800, -100, -112, 220, 102, 90), (790, 104, 122, 230, 100, 88), (1010, -112, -112, 220, 90, 87), (1010, 122, 120, 220, 88, 87),
+          (1220, -112, -104, 220, 87, 88), (1220, 120, 108, 220, 87, 90), (1420, -106, -86, 230, 88, 99), (1430, 108, 86, 214, 90, 100)]
 GREET = dict(eastfast=[(1.2, 150), (1.9, 120)], westfast=[(1.6, 170)])     # who passes before we roll: when, how far west of the plane
 ASKEW = 1.0, 7.9                         # bars: until then, and from then on, cars are seen from behind or in front
 
@@ -183,7 +194,7 @@ class Cast:
         P.append(Prop(M.overpass(), cx, cy, yaw=64, far=M.overpass(far=True), scenes=(0, 1, 2)))
         qa, qb, qy = g.quay
         lx, ly = g.light
-        P.append(Prop(M.tower(), lx, ly, size=1.3, far=M.tower_far(), from_=190, scenes=(1, 2, 3)))
+        P.append(Prop(M.tower(), lx, ly, size=1.3, far=M.tower_far(), from_=172, scenes=(1, 2, 3)))
         P.append(Prop(M.ship(), (qa + qb) // 2 - 40, qy + 50, yaw=WEST, scenes=(1, 2), tones=AFLOAT))
         P.append(Prop(M.crane(), (qa + qb) // 2 - 80, qy - 16, yaw=WEST, scenes=(1, 2), tones=AFLOAT))
         ware = M.block("ware", 40, 20, 30, 1, None, (0,))
@@ -205,25 +216,37 @@ class Cast:
         rail = (*g.rail, 224)                                                   # north-east to south-west
         ra = math.radians(rail[2] * 360 / 256)
 
-        def rides(p):
-            u = 330 - 660 * (f.at[p] - TRAIN[0]) / (TRAIN[1] - TRAIN[0])
-            return (round(rail[0] + u * math.cos(ra)), round(rail[1] + u * math.sin(ra)), 1, rail[2]) if abs(u) <= 480 else None
-        P.append(Prop(M.train(), *rail[:2], move=rides))
+        def rides(back):
+            """What goes `back` px behind the train's middle, each by itself on the line."""
+            def at(p):
+                u = 330 - 660 * (f.at[p] - TRAIN[0]) / (TRAIN[1] - TRAIN[0]) + back
+                return (round(rail[0] + u * math.cos(ra)), round(rail[1] + u * math.sin(ra)), 1, rail[2]) if abs(u) <= 480 else None
+            return at
+        (front, a), (rest, b) = M.train("train", 2), M.train("cars", CARS - 2, False)
+        P.append(Prop(front, *rail[:2], move=rides(-(a + b) / 2 + a / 2)))         # (the whole's middle is where the train is)
+        P.append(Prop(rest, *rail[:2], move=rides(-(a + b) / 2 + a + b / 2)))
         # ---- the foothills: spurs of the land from both sides in turn, each pair higher and closer than the last;
         # at the end the first rock. Nobody lives here
         for i, (s_, u, h, pines_, snow) in enumerate(HILLS):
             side = 1 if u > 0 else -1
             by(4, s_, u, M.spur(40 + i, side, 330 + 10 * i, h, pines_, snow), tones=SLOW[:2] + ((344, "haze4"),))
-        for i, (s_, u, u1, long, h0, h1, cap) in enumerate(GATES):
-            wall = lambda name, top: M.cliff(name, 70 + i, 1 if u > 0 else -1, long + 26, h0, h1, top, n=2 if i in (4, 5) else 1, u1=abs(u1) - abs(u), ledge=False)      # noqa: B023, E731  (their ledges come with the recording)
+        def chain(k, walls):
+            """Every piece runs to the very point where the next one of its side begins: one wall, however the valley bends.
+            (Each along the way at its own beginning, they stood apart in the bends.) -> x, y, yaw, length."""
+            for i, (s_, u, u1, long, *_) in enumerate(walls):
+                x, y, _ = way(k)(s_, u)
+                x1, y1, _ = way(k)(walls[i + 2][0], walls[i + 2][1]) if i + 2 < len(walls) else way(k)(s_ + long, u1)
+                yield x, y, round(math.atan2(x1 - x, y - y1) * 256 / math.tau) & 255, math.hypot(x1 - x, y1 - y) + JOIN
+        for i, ((_, u, _, _, h0, h1, cap), (x, y, yaw, long)) in enumerate(zip(GATES, chain(4, GATES))):
+            wall = lambda name, top: M.cliff(name, 70 + i, 1 if u > 0 else -1, long, h0, h1, top, ledge=False, front=FRONT if i < 2 else 0)      # noqa: B023, E731  (their ledges come with the recording)
             # (once we fly beside it nobody sees its top any more, and the near plane would have to cut it)
-            by(4, s_, u, wall(f"gate{i}", False), tones=SLOW, **(dict(far=wall(f"top{i}", True), from_=-80) if cap else {}))
+            P.append(Prop(wall(f"gate{i}", False), x, y, yaw=yaw, tones=SLOW, **(dict(far=wall(f"top{i}", True), from_=-80) if cap else {})))
         for s_, u, m in ((180, 150, M.pines(12, 6)), (330, -128, M.pines(13, 5)), (560, 112, M.pines(14, 4))):
             by(4, s_, u, m)
         # ---- behind the canyon the walls stay, lower and black, and run into the door: the ridge itself with a hole worn
         # through. Only behind it the land opens
-        for i, (s_, u, u1, long, h0, h1) in enumerate(BLACKS):
-            by(5, s_, u, M.cliff(f"black{i}", 80 + i, 1 if u > 0 else -1, long + 26, h0, h1, night=(1, 1, 1, 3, 3, 3, 2, 2)[i], n=3 if i > 5 else 2, u1=abs(u1) - abs(u)), tones=DARKLY)
+        for i, ((_, u, _, _, h0, h1), (x, y, yaw, long)) in enumerate(zip(BLACKS, chain(5, BLACKS))):
+            P.append(Prop(M.cliff(f"black{i}", 80 + i, 1 if u > 0 else -1, long, h0, h1, night=True, n=2 if i > 5 else 1, front=0), x, y, yaw=yaw, tones=DARKLY))
         by(5, ARCH_AT, 0, M.door(), tones=BLACK, scenes=(5, 6))
         # ---- the village: the houses nearest to the lane, the church, its window; pines; the last house has a light to put on
         homes, afar = M.homes(), M.homes(far=True)
@@ -242,7 +265,7 @@ class Cast:
                 if m:
                     assert max(len(i) for _, _, i in m.faces) <= 5, (m.name, "a face with more corners cannot be cut by three planes")
                     self.meshes[m.name] = m
-        for m in (PL.PLANE, PL.SHADE, *PL.PROPS, CONE, POOL):
+        for m in (PL.PLANE, PL.SHADE, *PL.PROPS, CONE, *NEARBY, POOL, FLARE):
             self.meshes[m.name] = m
         self.light_plan, self.hidden = {}, {}
         for m in self.meshes.values():                          # (a face has four bits for its ramp: two of the first version's go)
@@ -268,7 +291,8 @@ class Cast:
         # the same lanes askew, while we cross the road; every list of sprites there is
         self.askew = {q.name: [(*r[:4], {TAIL: TAIL2, HEAD: HEAD2}[r[4]]) for r in q.recs] for q in self.cars}
         # the village's: the lane's lamps, always lit; the strip's, a pair after the other
-        self.lane = [(g.gate_x + q + 4, g.vy + (16 if q // 80 & 1 else -16), 9, S.F_FOUR, LAMP) for q in range(60, g.home - g.gate_x - 40, 80)]
+        # (and two cars that have come home)
+        self.lane = sorted([(x, y, 9, S.F_FOUR, LAMP) for x, y in g.lane_lamps] + [(g.gate_x + 474, g.vy + 34, 2, S.F_FOUR, TAIL), (g.gate_x + 764, g.vy - 44, 2, S.F_FOUR, TAIL)])
         self.strip2 = [(g.home - 16 + 36 * i, g.strip_y + side * 20, 3, S.F_FOUR, LAMP) for i in range(9) for side in (-1, 1)]
         self.sprites = {q.name: q.recs for q in self.cars} | {f"{n}_askew": r for n, r in self.askew.items()} | dict(lamps=self.lamps, lane=self.lane, strip2=self.strip2)
 
@@ -334,20 +358,18 @@ class Cast:
     def plane(self, p):
         """Its three records in picture p (shadow, propeller, itself), in camera space."""
         f = self.f
-        bank = -f.bank[p] * 256 / 360                                           # + = left, 1/256 turn
-        rel = math.radians(f.yaw[p] - f.heading[p])
+        rel = math.radians(f.yaw[p] - f.heading[p])                             # + = to the right of where the camera looks
         k = 256 / f.alt[p]
         u, d = (q * k for q in f.seen(p))
         hp = f.over[p] * k
-        nose = round(np.clip(f.pitch[p] * 256 / 360, -12, 16))
+        nose = max(-17, min(22, f.pitch[p])) + PL.TILT * 360 / 256
         inv = S.inverse(int(round(f.alt[p] * 16) / 16))
         lv, _ = L.vector(float(f.hour[p]), round(-(f.heading[p] + f.north) * 65536 / 360) & 65535)
         away = [-math.copysign(1, v) * abs(v) * f.over[p] * k / 16 for v in (lv[0], lv[2])]
-        recs = PL.plane(round(bank), nose, int(f.blade[p]), u=0, h=round((hp + 3.5 * k) * 4), d=round(d * 4), away=tuple(round(v) for v in away), size=round(inv))
-        yaw = round(-math.degrees(rel) * 256 / 360)
-        for r in recs:
-            r.x += round(u * 4)
-            r.yaw = r.yaw + yaw & 255
+        S.LEAN[:] = S.leaning(f.lean[p])
+        at = round(u * 4), round((hp + 3.5 * k) * 4), round(d * 4)
+        turn = PL.attitude((math.sin(rel), f.climb[p], math.cos(rel)), nose, f.bank[p], at, k)
+        recs = PL.plane(turn, int(f.blade[p]), *at, away=tuple(round(v) for v in away), size=round(inv), heading=round(math.degrees(rel) * 256 / 360))
         if p in self.hidden.get(SHADOW, ()):
             recs[0].size = 0
         return recs
@@ -376,7 +398,7 @@ class Cast:
             m = q.mesh if d < q.from_ or q.far is None else q.far
             tone = hue or next((n for at_, n in (q.tones or TONES) if d > at_), "")
             out.append((i, S.Rec(m, round(x) & 1023, round(y) & 1023, round(h * 4), yaw & 255, size=round(16384 * size), keep=True, stand=True, tone=tone, who=i)))
-        return out + (self.beam(p, self.light_plan[p][0]) if p in self.light_plan else [])
+        return out + (self.beam(p, self.light_plan[p][0]) if p in self.light_plan else []) + self.flare(p)
 
     def beam_yaw(self, p):
         """1/256 turn, clockwise from north, as the meshes turn; one step a picture."""
@@ -385,15 +407,38 @@ class Cast:
         x, y, _ = self.plane_world(m)
         return round(math.atan2(x - lx, -(y - ly)) * 256 / math.tau) + p - m & 255
 
+    def faces_us(self, p):
+        """Does the light point at the camera?"""
+        f, (lx, ly) = self.f, self.g.light
+        a, back = math.radians(f.heading[p]), S.EYE_BACK * f.alt[p] / 256
+        x, y = f.x[p] - back * math.sin(a), f.y[p] + back * math.cos(a)
+        return abs((self.beam_yaw(p) - round(math.atan2(x - lx, -(y - ly)) * 256 / math.tau) + 128) % 256 - 128) <= FACING
+
     def beam(self, p, which):
-        """Its records at picture p, the `which`th length."""
+        """Its records at picture p, the `which`th length; while it faces us, the `which`th of those for that."""
         f, (lx, ly) = self.f, self.g.light
         a, k = math.radians(f.heading[p]), 256 / f.alt[p]
         d = ((lx - f.x[p]) * math.sin(a) - (ly - f.y[p]) * math.cos(a)) * k
         if not f.picture(f.lit) <= p < f.picture(f.gone) or not -60 < d < VIEW:
             return []
         yaw = self.beam_yaw(p)
-        return [(9000 + i, S.Rec(m, lx & 1023, ly & 1023, round(h * 4), yaw, size=round(16384 * BEAMS[which]), keep=True, stand=True)) for i, (m, h) in enumerate(((POOL, 0), (CONE, 62)))]
+        of = [(0, POOL, 0, BEAMS[which]), (1, CONE, LANTERN, BEAMS[which])] if not self.faces_us(p) else [(1, NEARBY[which], LANTERN, 1.0)]
+        lx, ly = round(lx + 5 * math.sin(a)), round(ly - 5 * math.cos(a))      # (a little behind its tower, or it is painted over it)
+        return [(9000 + i, S.Rec(m, lx & 1023, ly & 1023, round(h * 4), yaw, size=round(16384 * size), keep=True, stand=True)) for i, m, h, size in of]
+
+    def flare(self, p):
+        """The light's flash on the plane: from its left wing tip, where the lighthouse is, along the upper wing to the right one; it
+        swells and is gone. In camera space, turned as the plane is."""
+        a, b = FLASH
+        t = (p - self.f.picture(self.f.meets) - a) / (b - a)
+        if not 0 < t < 1:
+            return []
+        r = self.plane(p)[2]
+        x = 2 * (t * t * (3 - 2 * t)) - 1
+        size = r.size / 16384
+        at = x * M.PLANE, (.345 + .03 * abs(x)) * M.PLANE, .1 * M.PLANE
+        u, h, d = (sum(q * v for q, v in zip(row, at)) / 16384 * size * 4 for row in S.matrix(S.Obj(r.mesh, r.x, r.h, r.y, r.yaw, r.pitch, r.roll, turn=r.yaw * 4)))
+        return [(9002, S.Rec(FLARE, r.x + round(u), r.y + round(d), r.h + round(h), r.yaw, r.pitch, r.roll, size=round(min(32000, r.size * (.35 + .85 * math.sin(math.pi * t)))), raw=True, lift=15, fard=-60))]
 
     def plane_world(self, p):
         return self.f.px[p], self.f.py[p], self.f.over[p]
@@ -432,7 +477,7 @@ class Cast:
         f = self.f
         az = math.radians((270 - f.north - f.heading[p] + 180) % 360 - 180)
         if abs(az) > .9 or f.hour[p] >= 1:
-            return [0] * 5
+            return [0] * 6
         a, k, sx, wet = math.radians(f.heading[p]), f.alt[p] / 256, 128 + az * 1024 / math.tau, 0
         grown = float(film.track(f.path_reach, f.at[p:p + 1])[0])
         for b in range(14):
@@ -446,14 +491,51 @@ class Cast:
             if all(ok) and off <= grown:
                 wet |= 1 << b
         strong = round(float(film.track(f.path_strength, f.at[p:p + 1])[0]))
-        return [strong, round(sx), wet, p & 0xFFFF, 14 * 17 | 15 * 17 << 8]
+        narrow = round(256 * float(film.track(f.path_narrow, f.at[p:p + 1])[0])) & 252
+        return [strong, round(sx), wet, p & 0xFFFF, 14 * 17 | 15 * 17 << 8, narrow]      # (256 & 252: 0, as wide as ever)
 
+
+
+def cells(lit, pix, plane, tower, flare, shore, far):
+    """Which cells take which palette, two (12, 16): added to what is behind them, where the light is most of what they hold; and those of
+    the plane and the tower that the light touches, in colours of their own (`shine`): added, a red plane over a blue sea is pink. But
+    where the shore of its rock lies behind (`shore`), or it is still in the haze's shades (`far`), the tower's are not."""
+    count = lambda q: q.reshape(12, 16, 16, 16).sum((1, 3))      # noqa: E731
+    n = count(lit)
+    ours = count(plane) > 0
+    own = ours & (n[ours].sum() > 0) | (count(tower) > 0) & (n > 0) & (count(shore & lit) == 0) & (not far)
+    plain = (count(tower) > n) & far
+    if flare is not None and len(flare):
+        own |= ours | (count(flare) > 0)
+    return (n > .4 * count((pix > 0) & ~lit) * (count(tower) == 0) + 0) & ~own & ~plain, own
+
+
+def shine(solids, sea):
+    """OBJ palette 3: the solids' colours in the lighthouse's light, and the light itself over the sea."""
+    c = np.array(solids, float)
+    c[1:] = np.minimum(255, c[1:] * 1.1 + 8)
+    for k, v in GLOW.items():
+        c[k] = np.minimum(255, np.array(sea, float) + v)
+    c[6], c[15] = (255, 255, 255), (255, 246, 206)
+    return C.snap(c)
+
+
+FOOT = 0, 18, 66                        # what makes blue of the rock behind the tower's foot
+
+
+def added(solids):
+    """OBJ palette 4: what is added to what lies behind it: the light, and in it the tower's blue foot, where it stands before its rock."""
+    c = np.array(solids, float)
+    c[2:4] = FOOT
+    for k, v in GLOW.items():
+        c[k] = v
+    return C.snap(c)
 
 
 def plan_light(cast, stage):
     """For each picture with the light on: how long the cone may be - within the budget, and not so near the
     eye that its corners leave the edges' arithmetic - changing by one step a picture, so that it never
-    blinks; and the cells it touches. {picture: (which, 12 words)}. `stage`: rehearse.Stage."""
+    blinks; and the cells it touches (`cells`). {picture: (which, 12 words, 12 words)}. `stage`: rehearse.Stage."""
     f = cast.f
     ps = [p for p in range(f.picture(f.lit), min(f.n, f.picture(f.gone))) if cast.beam(p, 0)]
 
@@ -461,34 +543,48 @@ def plan_light(cast, stage):
         """-> the cells if it can be shown so."""
         x, y, h, inv, alt = stage.cam(p)
         lv, amb = (0, 0, 0), 5                                  # (light itself has no shade)
-        S.BARS[:] = 5 + f.bars[p], 185 - f.bars[p]
+        S.BARS[:] = 5 + f.bars[p], 186 - f.bars[p]
         cast.light_plan[p] = which, None
         try:
             rays, _, _ = S.paint(S.view([r for _, r in cast.beam(p, which)], (x, y, h, inv), 700 * 4), lv, amb, round(f.nose[p]))
             st = stage.solids(p)[2]
-            pix = stage.pix
-            tower = [r for r in stage.c.solids(p) if r[1].mesh.name.startswith("tower")]
-            body = S.paint(S.view([r for _, r in tower], (x, y, h, inv), 700 * 4), lv, amb, round(f.nose[p]))[0] > 0 if tower else pix < 0
-        except AssertionError:
+        except (AssertionError, TypeError):                     # (a corner too far aside, or too far away for the chip's table)
             return None
         finally:
             del cast.light_plan[p]
-        if st["units"] > 60 or st["lost"] or st["line"] >= 170:
+        if st["units"] > 60 or st["lost"] or st["line"] >= 180:
             return None
-        if (body & (rays > 0) & (pix == rays)).sum() > .15 * body.sum():      # what shines right at us would hide its own tower
-            return None
-        lit = (stage.pix == rays) & (rays > 0)                  # where light is seen; a cell that is more
-        count = lambda q: q.reshape(12, 16, 16, 16).sum((1, 3))      # tower than light stays the tower's      # noqa: E731
-        return count(lit) > .4 * count((stage.pix > 0) & ~lit)
-    most = len(BEAMS)
-    fits = np.array([next((w for w in range(most) if show(p, w) is not None), most) for p in ps])
+        lit = (stage.pix == rays) & (rays > 0)                  # where light is seen
+        own = lambda names: S.paint(S.view([r for r in stage.c.plane(p)[2:] * ("plane" in names) + [r for _, r in stage.c.solids(p) if r.mesh.name.startswith(names)]], (x, y, h, inv), 700 * 4), *stage.light(p), round(f.nose[p]))[0] > 0      # noqa: E731
+        plane, tower = own(("plane",)) & ~lit, own(("tower",)) & ~lit & (stage.pix > 0)
+        far = any(r.tone for _, r in stage.c.solids(p) if r.mesh.name.startswith("tower"))
+        return cells(lit, stage.pix, plane, tower, stage.c.flare(p) and own(("flare",)), shore(p), far)
+    ground = {}
+
+    def shore(p):
+        """The canvas's dots behind which there is ground, not sea."""
+        if p not in ground:
+            im, land = stage.picture(p, bare=True)
+            sea = G.colours(float(f.hour[min(p // 40, 127) * 40]), p // 40)[G.ID["sea"]].astype(int)
+            g = np.abs(im.astype(int) - sea).max(2) > 40
+            g[:land] = False
+            ground[p] = np.pad(g[S.TOP_BAR - 1:S.TOP_BAR - 1 + S.H], ((0, max(0, S.H - (224 - S.TOP_BAR + 1))), (0, 0)))[:S.H]
+        return ground[p]
+    most, face = len(BEAMS), {p: next((w for w in range(len(NEARBY)) if show(p, w) is not None), None) for p in ps if cast.faces_us(p)}
+    assert None not in face.values(), face
+    fits = np.array([0 if p in face else next((w for w in range(TIGHT.get(p, 0), most) if show(p, w) is not None), most) for p in ps])
     k = np.arange(len(ps))
     size = np.array([max(fits - np.abs(k - i)) for i in k])
     out = {}
-    for p, w in zip(ps, size):
+    slim = max(face.values(), default=0)                    # (its edges go in and out by one step a picture, too)
+    for p in face:
+        w = max(w_ - abs(p - q) for q, w_ in face.items())
+        out[p] = max(0, w), show(p, max(0, w))
+        assert out[p][1] is not None and w <= slim, p
+    for p, w in ((p, w) for p, w in zip(ps, size) if p not in face):
         while w < most and (m := show(p, w)) is None:
             w += 1
-        if w < most:
+        if w < most and (m[0].any() or m[1].any()):             # (out of view it need not be on stage)
             out[p] = int(w), m
     ps = sorted(out)                                         # no flash of a few pictures: it would be a fault
     for q in np.split(np.array(ps), np.nonzero(np.diff(ps) != 1)[0] + 1):
@@ -497,7 +593,7 @@ def plan_light(cast, stage):
                 del out[int(p)]
     cast.light_plan = dict(out)
     print("light: pictures at each length, longest first", np.bincount(size, minlength=most + 1).tolist())
-    return {p: (w, [int(sum(1 << c for c in range(16) if r[c])) for r in m]) for p, (w, m) in out.items()}
+    return {p: (w, *([int(sum(1 << c for c in range(16) if r[c])) for r in q] for q in m)) for p, (w, m) in out.items()}
 
 
 def plan_hidden(cast, stage):
@@ -539,8 +635,10 @@ def load_light(cast, path):
     cast.hidden = {}
     for i, p in z["hidden"]:
         cast.hidden.setdefault(int(i), set()).add(int(p))
-    cast.light_plan = {int(p): (int(w), np.array([[m >> c & 1 for c in range(16)] for m in ws], bool)) for p, w, ws in zip(z["pictures"], z["which"], z["cells"])}
-    return {int(p): (int(w), [int(m) for m in ws]) for p, w, ws in zip(z["pictures"], z["which"], z["cells"])}
+    q = [(int(p), int(w), [int(m) for m in g], [int(m) for m in o]) for p, w, g, o in zip(z["pictures"], z["which"], z["cells"], z["own"])]
+    cast.light_plan = {p: (w, tuple(np.array([[m >> c & 1 for c in range(16)] for m in ws], bool) for ws in (g, o))) for p, w, g, o in q}
+    return {p: (w, g, o) for p, w, g, o in q}
+
 
 
 if __name__ == "__main__":                                  # cast.py ART_DIR LIGHT.npz
@@ -551,4 +649,4 @@ if __name__ == "__main__":                                  # cast.py ART_DIR LI
     st_.c.hidden = plan_hidden(st_.c, st_)
     plan = plan_light(st_.c, st_)
     ks = sorted(plan)
-    np.savez_compressed(sys.argv[2], hidden=np.array([(i, p) for i, q in sorted(st_.c.hidden.items()) for p in sorted(q)]).reshape(-1, 2), pictures=np.array(ks), which=np.array([plan[p][0] for p in ks]), cells=np.array([plan[p][1] for p in ks]))
+    np.savez_compressed(sys.argv[2], hidden=np.array([(i, p) for i, q in sorted(st_.c.hidden.items()) for p in sorted(q)]).reshape(-1, 2), pictures=np.array(ks), which=np.array([plan[p][0] for p in ks]), cells=np.array([plan[p][1] for p in ks]), own=np.array([plan[p][2] for p in ks]))

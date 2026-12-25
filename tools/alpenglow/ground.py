@@ -51,7 +51,7 @@ INK |= {"pit": ((40, 32, 72), (18, 14, 48), (6, 8, 30)), "lane": ((112, 88, 112)
     "quay": ((206, 172, 150), (134, 106, 142), (50, 60, 104)), "sea": ((86, 92, 170), (76, 62, 136), (16, 34, 84)), "sea2": ((112, 112, 184), (104, 78, 146), (22, 44, 98)),
     "surf": ((255, 222, 190), (212, 160, 176), (90, 116, 170)), "sand": ((240, 206, 160), (164, 126, 152), (58, 74, 120)), "heath": ((190, 158, 112), (112, 88, 134), (34, 50, 90)),
     "heath2": ((164, 136, 106), (94, 74, 126), (28, 42, 82)), "scree": ((160, 128, 120), (98, 78, 124), (40, 52, 94)), "lamp": ((255, 214, 150), (255, 206, 130), (255, 214, 140)),
-    "snowl": ((255, 220, 170), (236, 170, 150), (204, 168, 140)), "snowr": ((236, 220, 220), (176, 150, 192), (150, 176, 218))}
+    "track": ((190, 160, 160), (128, 102, 152), (58, 78, 134)), "snowl": ((255, 220, 170), (236, 170, 150), (204, 168, 140)), "snowr": ((236, 220, 220), (176, 150, 192), (150, 176, 218))}
 ID = {k: i for i, k in enumerate(INK)}
 SHAPES = np.zeros((16, 8, 8))           # how much of the corners' "inside" a pixel has; corner bits: NW 1, NE 2, SW 4, SE 8
 _a = (np.arange(8) + .5) / 8
@@ -62,6 +62,11 @@ for _k in range(16):
 
 HOUSES = [(170, 58, 0), (385, -62, 1), (500, 56, 2), (580, -58, 0), (660, 58, 1), (770, -84, 3), (850, 58, 2), (930, -58, 1), (1020, 56, 0), (1120, -56, 2),
           (620, -150, 1), (710, 122, 0), (820, 128, 1), (880, -146, 0), (985, 118, 2), (1060, -140, 1), (1230, -104, 0), (1330, -76, 1), (1420, -132, 2), (1500, -80, 0), (1560, -140, 1), (1712, -84, 2), (1592, -44, 0)]
+# the village's lane: px behind the door, px to the right of our way. It comes in from the side, passes the first house, crosses
+# under us once, aslant, goes by the church's square and turns off into the street on the left
+LANE = [(18, 46), (110, 30), (190, 27), (300, 6), (420, -22), (560, -24), (690, -34), (800, -30), (930, -26), (1000, -48), (1120, -122)]
+# and its lamps: where somebody wanted one (px behind the door, px beside the lane's middle)
+LAMPS = [(128, 12), (212, 12), (352, -13), (452, 13), (590, 12), (706, 13), (744, -14), (812, -12), (832, 14), (962, 14)]
 DOOR = 1640                             # px behind the valley's beginning: the ridge with the hole. Behind it lies the snow
 
 
@@ -99,6 +104,9 @@ class Ground:
         self.gate_x = r8(self.at(self.b[5] + DOOR, 0)[0])
         self.houses = [(self.gate_x + d, self.vy + u, k) for d, u, k in HOUSES]
         self.yards = [(x - 14, y, 14) for x, y, k in self.houses]
+        self.lane_lamps = [(self.gate_x + d, round(self.vy + self.lane(d) + u)) for d, u in LAMPS]
+        # ---- where something drives, walks or flows, or somebody lives: a cell each. No tree may stand there
+        self.way, self.trees = np.zeros((self.H, self.W), bool), []
 
     # ---- tools --------------------------------------------------------------------------------
     def at(self, s, u):
@@ -106,6 +114,10 @@ class Ground:
         k = min(int(np.searchsorted(self.f.s, s)), self.f.n - 1)
         a, d = math.radians(self.f.course[k]), s - self.f.s[k]
         return self.f.px[k] + d * math.sin(a) + u * math.cos(a), self.f.py[k] - d * math.cos(a) + u * math.sin(a)
+
+    def lane(self, d):
+        """The village lane's middle there."""
+        return float(film.track(LANE, np.array([float(np.clip(d, LANE[0][0], LANE[-1][0]))]))[0])
 
     def noise(self, seed, size):
         """Smooth noise 0..1 at the cell corners, features of `size` cells; it never repeats."""
@@ -145,6 +157,10 @@ class Ground:
     def rect(self, x, y, w, h, ink):
         self.m[int(y):int(y + h), int(x):int(x + w)] = ID[ink]
 
+    def mark(self, x, y, w, h):
+        """Something goes there, or stands: no wood."""
+        self.way[max(int(y) // 8, 0):-(-int(y + h) // 8), max(int(x) // 8, 0):-(-int(x + w) // 8)] = True
+
     def tile(self, cy, cx, t, inks):
         """A little picture of the numbers 1.. at cell (cy, cx); 0 leaves what is there."""
         q = self.m[cy * 8:cy * 8 + t.shape[0], cx * 8:cx * 8 + t.shape[1]]
@@ -172,10 +188,24 @@ class Ground:
             q[:2] = q[:, :2] = ID["hedge"]
             for c in range(1, w, 2):
                 if r.random() < .3:
-                    self.tile(y, x + c, crown[5], ("tree", "tree2", "tree3"))
+                    self.single.append((y, x + c))
 
     def woods(self, near, seed):
-        """near: 0..1 a cell; dense inside, single trees toward the edge."""
+        """near: 0..1 a cell; dense inside, single trees toward the edge. They are planted last of all (`plant`): not on a way,
+        nor right beside one."""
+        self.to_plant.append((near, seed))
+
+    def hedge_trees(self):
+        """The single ones in the hedges and the city's parks: where field or park is still there, and no way beside them."""
+        open_ = [ID[k] for k in ("f0", "f1", "f2", "f3", "f4", "hedge", "park", "tree", "tree2", "tree3")]
+        for y, x in self.single:
+            if not self.way[max(0, y - 1):y + 2, max(0, x - 1):x + 2].any() and np.isin(self.m[y * 8:y * 8 + 8, x * 8:x * 8 + 8], open_).all():
+                self.tile(y, x, crowns()[5], ("tree", "tree2", "tree3"))
+                self.trees.append((x, y))
+
+    def plant(self, near, seed):
+        q = np.pad(self.way, 1)
+        near = np.where(sum(q[1 + j:self.H + 1 + j, 1 + i:self.W + 1 + i] for j in (-1, 0, 1) for i in (-1, 0, 1)) > 0, 0, near)
         r = np.random.default_rng(seed)
         crown, last = crowns(), {}
         for y, x in zip(*np.nonzero(near > .3)):
@@ -187,6 +217,7 @@ class Ground:
             if q > .62:
                 self.rect(x * 8, y * 8, 8, 8, "tree")
             self.tile(y, x, crown[k], ("tree", "tree2", "tree3"))
+            self.trees.append((x, y))
 
     def city(self, where, seed, lit=.5):
         """Blocks of 64 x 48: a street on two sides, two rows of houses with their windows to the south."""
@@ -201,7 +232,7 @@ class Ground:
                 if r.random() < .07:
                     self.rect(x * 8 + 8, y * 8 + 8, 56, 40, "park")
                     for q in range(5):
-                        self.tile(y + 1 + int(r.integers(5)), x + 1 + int(r.integers(7)), crowns()[5], ("tree", "tree2", "tree3"))
+                        self.single.append((y + 1 + int(r.integers(5)), x + 1 + int(r.integers(7))))
                     continue
                 for top, rows in ((1, 3), (4, 2)):
                     c = 1
@@ -218,6 +249,7 @@ class Ground:
 
     def road(self, x0, x1, y):
         """The highway, along the map: 48 px, its middle on a cell border."""
+        self.mark(x0, y - 24, x1 - x0, 48)
         self.rect(x0, y - 24, x1 - x0, 48, "edge")
         self.rect(x0, y - 22, x1 - x0, 44, "road")
         self.rect(x0, y - 2, x1 - x0, 4, "grass")
@@ -236,12 +268,26 @@ class Ground:
         out = (ax > W - 4) & (ay > W - 4) & (ax < 172) & (ay < 172)
         q[(np.abs(ring - rl) < wr + 1.5) | (np.abs(dia) < wr + 1.5) & out] = ID["edge"]
         q[(np.abs(ring - rl) < wr) | (np.abs(dia) < wr) & out] = ID["road"]
+        self.way[cy // 8 - 27:cy // 8 + 27, cx // 8 - 27:cx // 8 + 27] = True
+        self.mark(cx - 24, 0, 48, self.f.h)
         self.rect(cx - 24, 0, 48, self.f.h, "edge")
         self.rect(cx - 22, 0, 44, self.f.h, "road")
         self.rect(cx - 2, 0, 4, self.f.h, "grass")
         for y in range(0, self.f.h, 16):
             self.rect(cx - 13, y, 1, 8, "line")
             self.rect(cx + 12, y, 1, 8, "line")
+
+    def along(self, off, half, ink):
+        """What lies within `half` px (a number a cell corner) of a line; exact pixels."""
+        w = off / np.maximum(half, .5)
+        for y, x in zip(*np.nonzero(np.abs(off[:-1, :-1]) < 20)):
+            c = w[y:y + 2, x:x + 2]
+            if np.abs(c).max() > 9:
+                continue
+            d = np.outer(1 - _a, 1 - _a) * c[0, 0] + np.outer(1 - _a, _a) * c[0, 1] + np.outer(_a, 1 - _a) * c[1, 0] + np.outer(_a, _a) * c[1, 1]
+            if (on := np.abs(d) < 1).any():
+                self.m[y * 8:y * 8 + 8, x * 8:x * 8 + 8][on] = ID[ink]
+                self.way[y, x] = True
 
     def band(self, off, half, ink, s0, s1, u_max=700):
         """What runs along the way: `off` px beside `half` on both sides, from s0 to s1; exact pixels."""
@@ -251,9 +297,11 @@ class Ground:
             c = off[y:y + 2, x:x + 2]
             d = np.outer(1 - a, 1 - a) * c[0, 0] + np.outer(1 - a, a) * c[0, 1] + np.outer(a, 1 - a) * c[1, 0] + np.outer(a, a) * c[1, 1]
             self.m[y * 8:y * 8 + 8, x * 8:x * 8 + 8][np.abs(d) < half] = ID[ink]
+            self.way[y, x] |= (np.abs(d) < half).any()
 
     def strip(self, x0, x1, y, half=16):
         """A runway along the map."""
+        self.mark(x0 - 24, y - half - 8, x1 - x0 + 48, 2 * half + 16)
         self.rect(x0 - 24, y - half - 8, x1 - x0 + 48, 2 * half + 16, "grass")
         self.rect(x0, y - half, x1 - x0, 2 * half, "edge")
         self.rect(x0 + 2, y - half + 1, x1 - x0 - 4, 2 * half - 2, "road")
@@ -279,8 +327,16 @@ class Ground:
         bowl = np.clip((uc - 285) / 130, 0, 1)                                  # the woods stand round it
         self.woods(np.where((d > 60) & (self.mid(self.s) > self.b[5] + DOOR + 60), n2 * .75 - .35 + bowl * .8, 0), 9)
         self.strip(home - 24, home + 312, y0, 16)
-        self.rect(x0 + 24, y0 - 4, home - 32 - x0 - 24, 8, "lane")              # the lane, right under us
-        self.rect(x0 + 24, y0 - 5, home - x0 - 56, 1, "snow2")
+        # the lane: trodden snow, no asphalt; drifts lie over it here and there
+        gy, gx = np.mgrid[0:self.H + 1, 0:self.W + 1] * 8.0
+        t = gx - x0
+        run = film.track(LANE, np.clip(t[0], LANE[0][0], LANE[-1][0]))
+        off = (gy - y0 - run[None]) / np.sqrt(1 + np.gradient(run, 8.0) ** 2)[None]
+        off[(t < LANE[0][0]) | (t > LANE[-1][0])] = 99
+        self.along(off, 5 - 1.6 * np.clip(self.noise(21, 5) - .55, 0, .5) / .3, "track")      # (narrower where a drift lies over it)
+        square = (np.abs(t - 776) < 44) & (np.abs(gy - y0 + 36) < 17)           # before the church: everybody has walked there
+        self.blend(square, "track")
+        self.way |= self.corners(square) > 0
 
         def lamp(x, y):
             self.rect(x - 1, y - 1, 10, 10, "snowl")
@@ -289,6 +345,7 @@ class Ground:
 
         def house(x, y, k):
             """24 x 24 on cells: light on the snow all round, a roof in two halves, windows toward us and to the south."""
+            self.mark(x - 2, y - 1, 28, 27)
             self.rect(x - 2, y - 1, 28, 27, "snowl")
             self.rect(x, y, 24, 24, "wall")
             self.rect(x + 3, y, 21, 9, ("roofc", "roofa", "roofc", "roofc", "roofa")[k % 5])
@@ -310,21 +367,33 @@ class Ground:
                 house(x, y, int(r.integers(5)))
         for off in (-128, 120):                                                 # two more lanes, and three across
             long = 600 if off > 0 else home + 320 - T0 - 40
-            self.rect(T0 + 40, y0 + off, long, 8, "lane")
+            self.rect(T0 + 40, y0 + off, long, 8, "track")
+            self.mark(T0 + 40, y0 + off, long, 8)
             for q in range(56, long + 40, 80):
                 lamp(T0 + q, y0 + off)
         for q in range(120, home + 330 - T0, 160):
-            self.rect(T0 + q + 16, y0 - 272, 8, 520 if q < 620 else 148, "lane")
+            for a, z in ((-272, -124), (124, 248)) if q < 620 else ((-272, -124),):      # (none goes through under us)
+                self.rect(T0 + q + 16, y0 + a, 8, z - a, "track")
+                self.mark(T0 + q + 16, y0 + a, 8, z - a)
+        fence = np.zeros((8, 8), int)                                           # posts and a rail, before some of the plots
+        fence[4], fence[3:7, 1], fence[3:7, 5] = 1, 1, 1
+        for q, n_, off in ((40, 9, -112), (200, 7, -112), (400, 9, -112), (520, 6, -112), (60, 8, 104), (300, 9, 104), (476, 7, 104)):
+            for k in range(n_):
+                x, y = (T0 + q) // 8 + k, (y0 + off) // 8
+                if not self.way[y, x]:
+                    self.tile(y, x, fence, ("hedge",))
+                    self.way[y, x] = True
         # nearer to the lane only snow, an orchard here and there, and the houses that stand
         crown = crowns()
         for off in (-104, -88, 80, 96):
             for q in range(16, (640 if off > 0 else home + 300 - T0), 16):
                 x, y = T0 + q, y0 + off
-                if (q // 80 + (off > 0)) % 3 or any(abs(x + 4 - a) < 40 and abs(y + 4 - b_) < 36 for a, b_ in solid) or r.random() < .15:
+                if self.way[y // 8 - 1:y // 8 + 2, x // 8 - 1:x // 8 + 2].any() or (q // 80 + (off > 0)) % 3 or any(abs(x + 4 - a) < 40 and abs(y + 4 - b_) < 36 for a, b_ in solid) or r.random() < .15:
                     continue
                 self.tile(y // 8, x // 8, crown[5], ("tree", "tree2", "tree3"))
-        for q in range(60, home - x0 - 40, 80):                                 # and the lamps' light on the first
-            lamp(x0 + q, y0 + (12 if q // 80 & 1 else -20))
+                self.trees.append((x // 8, y // 8))
+        for x, y in self.lane_lamps:                                            # and the lamps' light by the lane
+            lamp((x - 4) // 8 * 8, (y - 4) // 8 * 8)
         for x, y, w in self.yards:                                              # what lies before the houses that stand there
             self.rect(x - w, y - 20, 2 * w - 4, 40, "snowl")
             self.rect(x - w + 3, y - 16, 2 * w - 8, 32, "glow1")
@@ -362,6 +431,7 @@ class Ground:
 
     # ---- the way ----------------------------------------------------------------------------------
     def paint(self):
+        self.to_plant, self.single = [], []
         b, s, u = self.b, self.s, self.u
         sc, uc = self.mid(s), self.mid(u)
         n1, n2, n3 = self.noise(1, 14), self.noise(2, 7), self.noise(3, 22)
@@ -382,7 +452,7 @@ class Ground:
         self.blend((heath & ~valley & (white > .74)) | (s + rag(n1, 120) > door - 20), "snow2")
         self.blend((heath & ~valley & (white > .82)) | (s + rag(n1, 200) > door + 90), "snow1")
         # under the black walls the ground is as black: nobody sees where they stand on it, and they need not be drawn down to it
-        self.blend((s > door - 830 + rag(n2, 60)) & (s < door + 60) & (np.abs(u) > np.where(s > door - 60, 88, 92 + rag(n2, 26)) + 40 * np.clip((door - 700 - s) / 130, 0, 1)), "pit")
+        self.blend((s > door - 830 + rag(n2, 60)) & (s < door + 60) & (np.abs(u) > np.where(s > door - 60, 82, 92 + rag(n2, 26)) + 40 * np.clip((door - 700 - s) / 130, 0, 1)), "pit")
         # a stream, from the snow to the farms
         away = np.clip((b[4] + 560 - s) / 420, 0, 1.6)                          # down in the farms it bends off to the left, out of sight
         bend = 900 * away ** 2
@@ -416,6 +486,7 @@ class Ground:
         self.road(*self.road_x, self.road_y)
         # the quay, its houses, the pier
         qa, qb, qy = self.quay
+        self.mark(qb, qy - 40, qa - qb, 48)
         self.rect(qb, qy - 40, qa - qb, 48, "quay")
         self.rect(qb, qy, qa - qb, 8, "wall")
         self.rect(qb, qy - 1, qa - qb, 2, "surf")
@@ -431,6 +502,7 @@ class Ground:
         # 4 the railway, the lane, the farm
         yy, xx = np.mgrid[0:self.f.h, 0:self.f.w]
         off = np.abs((xx - self.rail[0]) + (yy - self.rail[1]))                 # north-east to south-west, from edge to edge
+        self.way |= (off < 8).reshape(self.H, 8, self.W, 8).any((1, 3))
         self.m[off < 8] = ID["rock"]
         self.m[off < 6] = ID["wall"]
         # the lane leaves the highway and ends in the farm's yard
@@ -440,10 +512,14 @@ class Ground:
         self.band(u + 92 * w * w * (3 - 2 * w) + 6 * np.sin(s / 40) * w, 3.5, "shore", s0 - 30, s1 + 6)
         self.road(*self.road_x, self.road_y)                                    # (it joins it, and does not cross it)
         x, y = (round(q / 8) * 8 for q in self.at(s1 + 14, -112))
+        self.mark(x - 40, y - 32, 80, 64)
         self.rect(x - 40, y - 32, 80, 64, "shore")
         self.rect(x - 36, y - 28, 72, 56, "yard")
         # 8 the village
         self.village()
+        self.hedge_trees()
+        for q in self.to_plant:
+            self.plant(*q)
         return self.m
 
 

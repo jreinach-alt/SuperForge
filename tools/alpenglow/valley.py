@@ -49,6 +49,7 @@ def mix(a, b, t):
 # dusk, night: the rock in shade; the last sun on what looks west
 DUSK = dict(talus=(66, 50, 92), wall=(70, 50, 98), upper=(92, 62, 110), crown=(120, 78, 118), ledge=(116, 86, 128), strata=(48, 34, 78), stone=(80, 58, 104))
 NIGHT = dict(talus=(26, 34, 74), wall=(28, 38, 82), upper=(38, 54, 100), crown=(56, 76, 126), ledge=(62, 84, 136), strata=(18, 26, 62), stone=(34, 48, 92))
+COME = 34                               # pictures until the first recorded rock is all there
 SUN = [(236, 122, 82), (255, 158, 88), (214, 92, 84)]
 WEST = np.array([-.88, .30, .36])       # toward the sun: east, north, up
 
@@ -90,14 +91,14 @@ class Valley:
         return out
 
     def rock(self):
-        """[(corners (n, 3), kind, normal)]"""
+        """[(corners (n, 3), kind, normal, the middle of the piece of wall it belongs to)]"""
         f = []
 
         def add(p, kind, inside):
             p = np.array(p, float)
             n = np.cross(p[1] - p[0], p[2] - p[0])
             n /= np.linalg.norm(n) or 1
-            f.append((p, kind, -n if n @ (np.array(inside) - p[0]) < 0 else n))
+            f.append((p, kind, -n if n @ (np.array(inside) - p[0]) < 0 else n, m[:2]))
         for side, seed in ((-1, 5), (1, 8)):
             R = self.ribs(side, seed)
             for i, (a, b) in enumerate(zip(R, R[1:])):
@@ -134,7 +135,7 @@ class Valley:
                 p = np.array(p, float)
                 n = np.cross(p[1] - p[0], p[2] - p[0])
                 n /= np.linalg.norm(n) or 1
-                f.append((p, kind, n if n @ (p.mean(0) - mid) > 0 else -n))
+                f.append((p, kind, n if n @ (p.mean(0) - mid) > 0 else -n, mid[:2]))
         return f
 
     # ---- a picture ------------------------------------------------------------------------------------
@@ -148,6 +149,7 @@ class Valley:
         img = full[TOP:TOP + H].astype(float)
         solid = np.zeros((H, W), bool)
         solid[max(0, land - TOP):] = True
+        solid0 = solid.copy()
         nose = round(f.nose[p])
         z = 256 / f.alt[p]
         t = -math.radians(f.heading[p])
@@ -155,13 +157,14 @@ class Valley:
         x, y = float(int(f.x[p])), -float(int(f.y[p]))
         yy, _ = np.mgrid[0:H, 0:W]
         py = yy + TOP + .5 - nose
+        thin = np.zeros((H, W), bool)                        # dots of faces seen from the edge
         depth = np.where(solid, EYE * FOCAL / np.maximum(py - HORIZON, 1e-3), 1e9)
         sunline = 62 + 22 * smooth(0, .4, q) + 130 * smooth(.42, .80, q)      # the shadow climbs, and the last light goes up with it
         eye = np.array([x + EYE / z * sn, y - EYE / z * c, EYE / z])
-        for pts, kind, n in self.faces:
+        for pts, kind, n, at in self.faces:
             rel = pts[:, :2] - (x, y)
             f_ = -rel[:, 0] * sn + rel[:, 1] * c
-            if f_.min() > SEE / z or f_.max() < -100:
+            if (y - at[1]) * -c - (at[0] - x) * sn - STEP / 2 > SEE / z or f_.max() < -100:      # (a piece comes into view whole: face by face, a ledge stood in the sky before its wall)
                 continue
             r_ = rel[:, 0] * c + rel[:, 1] * sn
             if (eye - pts[0]) @ n < 0 and kind != "strata" or kind == "strata" and f_.mean() > 200:
@@ -205,6 +208,20 @@ class Valley:
                 h = (EYE - (Y + TOP - nose - HORIZON) * dd / FOCAL) / z                          # how high the pixel's rock is
                 part[h > sunline + 7 * math.sin(pts[0, 0] * .13 + pts[0, 1] * .07)] = mix(SUN[1] if w_ > .55 else SUN[0] if w_ > .34 else SUN[2], haze, .75 * veil)
             img[box][win], solid[box][win], depth[box][win] = part[win], True, dd[win]
+            edge = np.hypot(sx - np.roll(sx, -1), sy - np.roll(sy, -1)).max()
+            thin[box][win] = kind != "strata" and abs(area) / 2 / max(edge, 1) < 1.5
+        # a face seen from its edge covers a dot in some rows and none in others: a dotted line down the wall. Its dots take
+        # the colour of the nearest whole face beside them, the nearer to the eye if both are as near
+        for r_, c_ in zip(*np.nonzero(thin)):
+            side = [q for q in (next((k for k in range(c_ - 1, max(-1, c_ - 5), -1) if not thin[r_, k]), None), next((k for k in range(c_ + 1, min(W, c_ + 5)) if not thin[r_, k]), None)) if q is not None and solid[r_, q]]
+            if side:
+                img[r_, c_] = img[r_, min(side, key=lambda k: (abs(k - c_), depth[r_, k]))]
+        # the rock comes out of what was behind the live walls, sky, peaks and ground: in the first film a violet wall stood
+        # before the pink peaks from one picture to the next
+        come = float(smooth(0, COME, p - self.a + 1))
+        if come < 1:
+            rock = depth < np.where(solid0, EYE * FOCAL / np.maximum(py - HORIZON, 1e-3), 1e9)
+            img[rock] = mix(full[TOP:TOP + H].astype(float), img, come)[rock]
         # what stands there live, by the chip's own arithmetic
         for i, r in self.st.c.solids(p, taping=True):
             pic, d = self.one(p, r)
@@ -244,6 +261,12 @@ class Valley:
         """The flat faces of a live wall turn, w 0 .. 1, into the recorded ones': ledges, strata, buttresses, and on the right the last sun."""
         x, y, c, sn = cam
         yy, xx = np.mgrid[0:H, 0:W]
+        d = d.copy()                                         # a dot on its edge that no ray hits is as far as the one beside it: as
+        for k in (1, -1, 2, -2, 3, -3):                      #   "plain wall" these made a dotted dark line down the lit rock
+            q = np.roll(d, k, 1)
+            q[:, slice(0, k) if k > 0 else slice(k, None)] = 1e9
+            miss = (d >= 1e8) & (pic > 0).any(2) & (q < 1e8)
+            d[miss] = q[miss]
         far = np.where(d < 1e8, d, 0)
         h = (EYE - (yy + TOP + .5 - nose - HORIZON) * far / FOCAL) / z
         h = np.where(d < 1e8, h, 40.0)                       # (a dot on its edge that no ray hits: plain wall)
@@ -269,13 +292,14 @@ class Valley:
         f, st = self.f, self.st
         x, y, h, inv, alt = st.cam(p)
         lv, amb = st.light(p)
-        S.BARS[:], S.LEAN[:] = (5 + f.bars[p], 185 - f.bars[p]), S.leaning(0)
+        S.BARS[:], S.LEAN[:] = (5 + f.bars[p], 186 - f.bars[p]), S.leaning(0)
         o = S.view([rec], (x, y, h, inv), 2800)
         out = np.zeros((H, W, 3))
         if not o:
             return out, 1e9
         pix, _, _ = S.paint(o, lv, amb, round(f.nose[p]))
-        q = pix[TOP - S.TOP_BAR:TOP - S.TOP_BAR + H]
+        k = TOP - S.TOP_BAR + 1                              # (the canvas's row r is the screen's r + TOP_BAR - 1: `pack`)
+        q = pix[k:k + H]
         out[q > 0] = st.colours(p)[q[q > 0]]
         return out, o[0].d / 4 + EYE
 
@@ -288,6 +312,9 @@ def settle(ix, solid):
     lone = (c != a) & (c != b) & (c != u) & (c != d) & (a == b) & solid
     lone[:, (0, -1)] = lone[(0, -1), :] = False
     return np.where(lone, a, ix)
+
+
+HUES = {}                                # the picture before's: a colour as the eye measures it -> its 5-bit parts
 
 
 def own_colours(im, so, last, tol=.018):
@@ -309,11 +336,13 @@ def own_colours(im, so, last, tol=.018):
             keep.append(lab[i])
             to[i] = len(keep)
     ix = settle(np.where(so, to[back], 0), so)
-    cols = []
-    for c in range(1, len(keep) + 1):                        # a colour is the mean of what it stands for
-        m = (to == c) & (n > 0)
-        cols.append(np.average(q[m], axis=0, weights=n[m]) if m.any() else np.zeros(3))
-    return ix, np.round(np.array(cols)).astype(int), [C.to_lab(c * 8.226) for c in cols]
+    # a colour is the commonest one it stands for, and in the next picture still that: as the mean of them all it moved with
+    # the area of each, red one picture and blue the next, and the ground flickered by a shade
+    near = [int(((lab - v) ** 2).sum(1).argmin()) if len(lab) else 0 for v in keep]
+    cols = np.array([HUES.get(v.tobytes(), q[k]) for v, k in zip(keep, near)], int).reshape(-1, 3)
+    HUES.clear()
+    HUES.update({v.tobytes(): c for v, c in zip(keep, cols)})
+    return ix, cols, keep
 
 
 def cells(ix):
@@ -527,13 +556,41 @@ def record(v, out, part=0, parts=1):
     np.savez_compressed(out, stamp=stamp(v.f), stream=np.frombuffer(b"".join(streams), np.uint8), size=np.array(size), new=np.array(news))
 
 
+# lines of the console's chip an entry of the stream takes (the cart core on all 350 pictures; the fit is right within 2 or 3): a cell
+# more of a run, two colours, one, three, a tile as it is, a map word. Three colours are the dearest: as it is, a tile takes 14 bytes more and less time
+COST, QUICK = dict(run=.26, two=.85, one=.41, three=1.51, whole=1.23, word=.52), 390
+
+
+def quicker(st):
+    """The same tiles in less time: as many of the three-coloured ones as it takes are sent as they are."""
+    ops, i = [], 0
+    while i < len(st):
+        kind, n = ("run", 1) if st[i] < 64 else ("two", 10) if st[i] < 128 else ("one", 1) if st[i] < 192 else ("word", 3) if st[i] == 0xC2 else ("whole", 33) if st[i] & 1 else ("three", 19)
+        ops.append((kind, st[i:i + n]))
+        i += n
+    line = sum(COST[k] * (b[0] if k == "run" else 1) for k, b in ops)
+    size = len(st) + 128
+    for j, (kind, b) in enumerate(ops):
+        if line <= QUICK or size + 14 > LZ.BUF - 16:
+            break
+        if kind == "three":
+            bit = lambda q: np.unpackbits(np.frombuffer(q, np.uint8)[:, None], axis=1)      # noqa: E731
+            t = np.where(bit(b[11:19]) > 0, b[2], np.where(bit(b[3:11]) > 0, b[1] & 15, b[1] >> 4)).astype(np.uint8)
+            ops[j] = "whole", bytes((b[0] | 1,)) + planar(t)
+            line, size = line - COST["three"] + COST["whole"], size + 14
+    return b"".join(b for _, b in ops)
+
+
 def join(out, parts):
     """The parts as one, packed: each picture with the one before it to copy from."""
     z = [np.load(p) for p in parts]
     s, size, new = (np.concatenate([q[k] for q in z]) for k in ("stream", "size", "new"))
     at, last, packed = np.cumsum([0, *size]), b"", []
-    for a, b in zip(at, at[1:]):
-        plain = s[a:b].tobytes()
+    for k, (a, b) in enumerate(zip(at, at[1:])):
+        was = s[a:b].tobytes()
+        plain = was[:128] + quicker(was[128:])
+        (m0, t0), (m1, t1) = decode(was[128:], k & 1), decode(plain[128:], k & 1)
+        assert list(m0) == list(m1) and all(bytes(x) == bytes(y) for x, y in zip(t0, t1)) and len(t0) == len(t1)
         q = LZ.pack(plain, last)
         assert LZ.unpack(q, last) == plain
         packed.append(q + bytes(len(q) & 1))

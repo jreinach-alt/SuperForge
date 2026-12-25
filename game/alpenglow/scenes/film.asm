@@ -300,9 +300,12 @@ state:
     lda a:CR_YAW, x
     sta f:OB0 + 1 * FR_BYTES + FR_YAW
     sta f:OB0 + 2 * FR_BYTES + FR_YAW
+    lda a:CR_ROLL + 1, x            ; the shadow lies flat: its heading is its own
     and #$00FF
     sta f:OB0 + 0 * FR_BYTES + FR_YAW
     lda a:CR_ROLL, x
+    and #$00FF
+    ora #(FILM_LIFT << 8)
     sta f:OB0 + 1 * FR_BYTES + FR_ROLL
     sta f:OB0 + 2 * FR_BYTES + FR_ROLL
     ; ---- the light: 64 headings a step, 4 B each ----------------------------------------------
@@ -430,15 +433,24 @@ lean:
     clc
     adc #(FS_TOPV - TOP_BAR)
     sta f:STG + FI_TOP
-    lda #(FS_BOTV - TOP_BAR)
+    lda #(FS_BOTV - TOP_BAR + 1)    ; (a sprite's line is on screen one before the V counter's: the last one was without solids)
     sec
     sbc z:FS_BARS
     sta f:STG + FI_BOT
     lda a:CR_PATH + 0, x
     and #$00FF
     sta f:STG + FI_PATH
-    lda a:CR_PATH + 2, x
-    sta f:STG + FI_PATH_X
+    lda a:CR_PATH + 2, x            ; the sun's x, ten bits with a sign, under how wide its light is
+    pha
+    xba
+    and #$00FC
+    sta f:STG + FI_PATH_W
+    pla
+    and #((1 << 10) - 1)
+    cmp #(1 << 9)
+    bcc :+
+    ora #$FC00
+:   sta f:STG + FI_PATH_X
     lda a:CR_PATH + 4, x
     sta f:STG + FI_PATH_WET
     lda z:US_PIC
@@ -662,10 +674,13 @@ hands:
     lda z:US_SHOWN
     cmp #(FILM_N - 1)
     bcc @out
+    lda z:ES_FADE_CTL               ; dark? Then somebody has pressed Start, and it begins again. (Not "still going out":
+    and #$00FF                      ;   the fade is idle again on the very frame it gets dark, and the screen stayed black)
+    beq @dark
     lda z:ES_FADE_CTL + 1           ; going out already?
     and #$00FF
     cmp #2
-    beq @dark
+    beq @out
     lda z:ES_INP_PRESS
     bit #JOY_START
     beq @out
@@ -677,9 +692,6 @@ hands:
     rts
 @dark:
     .a16
-    lda z:ES_FADE_CTL
-    and #$00FF
-    bne @out
     jmp FROM_THE_TOP
 
 ; The song's layers, once the driver takes the command. Clobbers A, X, Y.
@@ -797,6 +809,10 @@ events:
     .a16
     cmp #CE_SONG
     bcs @heard
+    pha
+    lda #0
+    sta f:STG + FI_OWN
+    pla
     and #1
     sta f:STG + FI_GLOW
     beq @dark
@@ -820,6 +836,8 @@ events:
     .a16
     cmp #CE_PIECE
     beq @piece
+    cmp #CE_OWN
+    beq @own
     cmp #CE_SONG
     bne @sound                      ; (Z from the comparison: the song's layers)
     ldy #1
@@ -839,6 +857,49 @@ events:
     rep #$20
     .a16
     lda #2
+    jmp @past
+@own:                               ; cells -> a word a row, a bit a column
+    .a16
+    lda #0
+    ldx #24
+:   sta f:STG + FI_OWN, x
+    dex
+    dex
+    bne :-
+    inc a
+    sta f:STG + FI_OWN
+    ldy #1
+    lda [US_AT], y
+    and #$00FF
+    sta z:US_T1                     ; so many
+@cell:
+    .a16
+    iny
+    lda [US_AT], y
+    and #$00FF
+    pha
+    lsr a
+    lsr a
+    lsr a
+    and #$001E
+    tax                             ; its row x 2
+    pla
+    and #$000F
+    phy
+    tay
+    lda #1
+    dey
+    bmi :++
+:   asl a
+    dey
+    bpl :-
+:   ply
+    ora f:STG + FI_OWN + 2, x
+    sta f:STG + FI_OWN + 2, x
+    dec z:US_T1
+    bne @cell
+    iny
+    tya
     jmp @past
 @piece:                             ; it is copied when the chip stands still (pieces)
     .a16
@@ -1237,6 +1298,7 @@ set:
     sta f:STG + FI_REACH
     lda #0
     sta f:STG + FI_GLOW
+    sta f:STG + FI_OWN
     sta f:STG + FI_VID
     lda #FSJ_MESH_SHADE
     sta f:OB0 + 0 * FR_BYTES + FR_MESH

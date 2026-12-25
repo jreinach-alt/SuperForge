@@ -28,8 +28,9 @@ R15 = 902                                               # in Mesen's SnesState: 
 GSU_RAM = 28                                            # MemoryType::GsuWorkRam
 
 
-def run(rom, out, first=0, last=1 << 30, every=0, keep=None):
-    """`every`, `keep`: beside each such picture the cart's RAM before and after it, 2 x 128 KB, into this directory."""
+def run(rom, out, first=0, last=1 << 30, every=0, keep=None, look=None):
+    """`every`, `keep`: beside each such picture the cart's RAM before and after it, 2 x 128 KB, into this directory.
+    `look`: or it is handed to look(picture, the RAM after it) instead. `out` None: no file."""
     import mesen_runner as mr
     from mesen_runner import MemoryType as MT, MesenRunner
     import numpy as np
@@ -74,13 +75,15 @@ def run(rom, out, first=0, last=1 << 30, every=0, keep=None):
                 if pc == view:
                     lib.GetPpuState(buf, mr._CPU_TYPE_SNES)
                     got, line, p = [clock], buf[2] | buf[3] << 8, u16("US_DRAWN")
-                    before = ram() if every and p % every == 0 else None
+                    before = (ram() if keep else 1) if every and p % every == 0 else None
                 elif (pc, len(got)) in ((stops[0], 1), (draw, 2)):
                     got.append(clock)
                 elif pc in stops[1:] and len(got) == 3:
                     rows.append((p, *got, clock, line))
                     got = []
-                    if before is not None:
+                    if before is not None and look:
+                        look(p, ram())
+                    elif before is not None:
                         np.save(Path(keep) / f"{p:04}.npy", np.stack([before, ram()]))
                     if p >= min(last, 5080):
                         break
@@ -88,7 +91,8 @@ def run(rom, out, first=0, last=1 << 30, every=0, keep=None):
                     continue
     finally:
         r.stop()
-    np.save(out, np.array(rows, np.int64))
+    if out:
+        np.save(out, np.array(rows, np.int64))
     return rows
 
 

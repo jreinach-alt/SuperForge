@@ -250,12 +250,12 @@ def _noise():
 
 
 PATH_ROWS, NOISE = _path_rows(), _noise()
-PATH = [0, 0, 0, 0, 0]                  # strength (0: none), the sun's x on the canvas, which bands of 8 lines from 32 under
+PATH = [0, 0, 0, 0, 0, 0]                # strength (0: none), the sun's x on the canvas, which bands of 8 lines from 32 under
                                         #   the horizon on are water, the time, the outer colour | the inner one << 8
 
 
 def path(pix, mask, shift, st):
-    strong, sx, wet, wave, cols = PATH
+    strong, sx, wet, wave, cols, narrow = PATH
     n, line = 0, EYE + shift - TOP_BAR - fm(sx - 128, LEAN[0])      # the horizon, where the sun stands over it
     for off, half, pace, phase, need, lines in PATH_ROWS if strong else ():
         y = line + off
@@ -265,18 +265,25 @@ def path(pix, mask, shift, st):
             break
         if need >= strong or (k := y - (EYE + shift - TOP_BAR) - 32) >= 0 and not wet >> (k >> 3) & 1:
             continue
+        if narrow:                                              # the light goes: every bar narrower, and dimmer the less it is above what it needs
+            half = (half * narrow >> 8) + 1
+        near = (256 - narrow) >> 1 if narrow else 0
+        low, high = cols & 255, cols >> 8
+        if strong - need < near:
+            low, high = (0x0E, 0xEE) if strong - need >= near >> 1 else (0x0E, 0x0E)
         k = ((wave * pace & 0xFFFF) >> 10) + phase & 63
         half_now = (half * (NOISE[k + 21 & 63] + 60) >> 8) + 1
         x = sx + (half * NOISE[k] >> 8) - (half * 3 >> 3) + fm(off, LEAN[0])
-        bars = [(x, half_now, cols & 15), (x, half_now * 5 >> 3, cols >> 12)]
+        bars = [(x, half_now, low), (x, half_now * 5 >> 3, high)]
         if half >= 8 and NOISE[k + 21 & 63] >= 97:              # a glint beside it, now and then
-            bars.append((x + (half_now + 4) * (1 if phase & 1 else -1), 2, cols >> 12))
+            bars.append((x + (half_now + 4) * (1 if phase & 1 else -1), 2, high))
         for x, q, c in bars:
             a, b = max(x - q, 0), min(x + q, W)
             if a < b:
                 n += lines
                 for j in range(lines):
-                    pix[y + j, a:b] = c
+                    pix[y + j, a + (a + y + j & 1):b:2] = c & 15      # (dithered: a 0 is written too)
+                    pix[y + j, a + (a + y + j + 1 & 1):b:2] = c >> 4
                 mask[y >> 4:(y + lines - 1 >> 4) + 1, a >> 4:(b - 1 >> 4) + 1] = True
     st["bars"] = n
 
@@ -545,7 +552,7 @@ def sprites_in(lists, cam, shift, most=40, seen=None):
             if len(out) == most:
                 break
             U, D = ground(x + ax, y + ay, cam)
-            if fl & F_NEAR and D > NEARD4 or seen is not None and D > seen:
+            if fl & F_NEAR and D > NEARD4 or seen is not None and D >= seen:
                 continue
             U, G = lean(U, fm(h << 4, cam[3]))
             p = project(U, G, D, shift)
@@ -581,7 +588,7 @@ def fill(pix, p, col, st):
     hl = hr = 0
     # 8.8 from a pixel left of it, mod 256 px; 10.6 for one that is wider
     lo = min(v[0] for v in p) - 1
-    frac = 6 if max(v[0] for v in p) + 1 - lo >> 8 else 8
+    frac = 6 if max(v[0] for v in p) - lo >> 8 else 8          # (as the chip has it: 255 px are not yet wide)
     unit = lambda x: x if frac == 6 else x - (lo << 8) & 0xFFFF      # noqa: E731
     at = lambda x: x >> 6 if frac == 6 else (x >> 8) + lo      # noqa: E731
     while left > 0:

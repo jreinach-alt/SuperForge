@@ -281,41 +281,64 @@ def gate(far=False, beyond=True):
     return k.mesh("gate_far" if far else "gate")
 
 
-def overpass(far=False, length=150, ramp=110, h=11, w=44):
-    """The interchange's raised road, along x: only its two walls, the outside of
-    each and the inside, a light edge on top, and the dark way through for the
-    road below. Its surface is the floor's own paint between them: seen from as
-    high as one ever flies that is 11 px of height nobody can tell, and as a
-    polygon it filled half a picture."""
+S.ramp("deck", [7])
+S.ramp("verge", [9])
+S.ramp("kerb", [6])
+
+
+def overpass(far=False, length=150, ramp=110, h=11, w=46):
+    """The interchange's raised road, along x, whole: a deck with its own lanes from the ground up and down again, its
+    sides, and in them the dark way through for the road below. The deck is a real surface: what drives below is
+    hidden by it, and no paint of the ground shows between its edges."""
     k = Kit()
-    xs, hs = [-length / 2 - ramp, -length / 2, length / 2, length / 2 + ramp], [.5, h, h, .5]
+    x1, x0 = length / 2, length / 2 + ramp
+    path = [(-x0, .4), (-x1, h), (x1, h), (x0, .4)]
+    up = lambda x: float(np.interp(x, *zip(*path)))      # noqa: E731
+    flat = lambda rp, a, b, za, zb, d=0.0: k.face(rp, [(a, up(a) + d, za), (b, up(b) + d, za), (b, up(b) + d, zb), (a, up(a) + d, zb)], (0, -99, 0))      # noqa: E731
     for s in (-1, 1):
         z = s * w / 2
-        side = [(xs[0], 0, z), (xs[1], h, z), (xs[2], h, z), (xs[3], 0, z)]
-        k.face("under", side, (0, 3, 0))
-        k.face("deck", side, (0, 3, 3 * z))
-        if far:
-            continue
-        k.face("dark", [(-20, 0, z), (20, 0, z), (20, h - 4, z), (-20, h - 4, z)], (0, 3, 0))
-        for i in range(3):
-            top = [(xs[i], hs[i], z), (xs[i + 1], hs[i + 1], z), (xs[i + 1], hs[i + 1] + 1.8, z), (xs[i], hs[i] + 1.8, z)]
-            k.face("rim", top, (0, 3, 0))
-            k.face("rim", top, (0, 3, 3 * z))
+        k.face("under", [(-x0, 0, z), (-x1, h, z), (x1, h, z), (x0, 0, z)], (0, 3, 0))
+        if not far:
+            k.face("dark", [(-24, 0, z), (24, 0, z), (24, h - 3, z), (-24, h - 3, z)], (0, 3, 0))
+    for (a, _), (b, _) in zip(path, path[1:]):
+        flat("deck", a, b, -w / 2, w / 2)
+        flat("verge", a, b, -2, 2)
+        for s in (-1, 1):
+            flat("kerb", a, b, s * w / 2 - s * 2, s * w / 2)
+        if not far:                                             # its lane lines, unbroken on the bridge (dashes had more corners than a mesh may have)
+            for s in (-1, 1):
+                flat("kerb", a, b, s * 12.5 - .6, s * 12.5 + .6)
     return k.mesh("overpass_far" if far else "overpass")
 
 
-def train(length=150, d=8, h=9):
-    """All of it as one plain thing, along x: red, a row of lit windows, a roof."""
-    k = Kit()
-    x0, x1 = -length / 2, length / 2
-    for z, s in ((-d / 2, 99), (d / 2, -99)):
-        for rp, a, b in (("red", 0, .38), ("lamp", .38, .74), ("snow", .74, 1)):
-            t = 6 if b == 1 else 0
-            k.face(rp, [(x0, h * a, z), (x1, h * a, z), (x1 - t, h * b, z), (x0 + t, h * b, z)], (0, 0, z + s))
-    k.face("snow", [(x0 + 6, h, -d / 2), (x1 - 6, h, -d / 2), (x1 - 6, h, d / 2), (x0 + 6, h, d / 2)], (0, 0, 0))
-    for x, q in ((x1, x1 - 6), (x0, x0 + 6)):
-        k.face("red", [(x, 0, -d / 2), (x, 0, d / 2), (q, h, d / 2), (q, h, -d / 2)], (0, h / 2, 0))
-    return k.mesh("train")
+CAR, GAP, ENGINE = 27, 5, 26              # px: a railway car, what is between two, the engine
+
+
+def train(name, cars, engine=True, d=8.4, h=9.5):
+    """A piece of a train along x, going toward the low end: an engine with a sloping nose and its lamp, and cars, each by
+    itself, daylight and a coupling between two. (A mesh has 64 corners at most: the whole train is two of these.) -> the
+    mesh, its length."""
+    k, b = Kit(), 0
+    end = lambda x, y, to: k.face("dark", [(x, 1, -d / 2), (x, 1, d / 2), (x, y, d / 2), (x, y, -d / 2)], (to, 4, 0))      # noqa: E731
+    if engine:
+        a, b = 0, ENGINE
+        for s in (-1, 1):
+            k.face("red", [(a, 1, s * d / 2), (b, 1, s * d / 2), (b, h, s * d / 2), (a + 8, h, s * d / 2), (a, 5, s * d / 2)], (a + 13, h / 2, 0))
+        k.face("dark", [(a, 5, -d / 2), (a, 5, d / 2), (a + 8, h, d / 2), (a + 8, h, -d / 2)], (b, 0, 0))
+        end(b, h, a)
+        k.face("lamp", [(a - .2, 2, -2), (a - .2, 2, 2), (a - .2, 4.4, 2), (a - .2, 4.4, -2)], (b, 3, 0))
+        k.face("snow", [(a + 8, h, -d / 2), (b, h, -d / 2), (b, h, d / 2), (a + 8, h, d / 2)], (a + 13, 0, 0))
+    for _ in range(cars):
+        k.face("dark", [(b, 2.2, -1.2), (b + GAP, 2.2, -1.2), (b + GAP, 2.2, 1.2), (b, 2.2, 1.2)], (b, -9, 0))
+        a, b = b + GAP, b + GAP + CAR
+        end(a, h - 1, b)
+        end(b, h - 1, a)
+        for rp, x0, x1, y0, y1 in (("red", a, b, 1, h - 1), ("lamp", a + 2.5, b - 2.5, 4, 6.8)):
+            for s in (-1, 1):
+                k.face(rp, [(x0, y0, s * d / 2), (x1, y0, s * d / 2), (x1, y1, s * d / 2), (x0, y1, s * d / 2)], ((a + b) / 2, h / 2, 0))
+        k.face("snow", [(a, h - 1, -d / 2), (b, h - 1, -d / 2), (b, h - 1, d / 2), (a, h - 1, d / 2)], ((a + b) / 2, 0, 0))
+    k.v = [(round(x - b / 2, 3), y, z) for x, y, z in k.v]      # (0 is its middle: a thing's place is what it is sorted by)
+    return k.mesh(name), b
 
 
 def tower_far(h=46.0):
@@ -510,10 +533,9 @@ def spur(seed, side, length=330, h=40, pines_=5, snow=0.0, steep=.55, rock=False
     return k.mesh(f"spur{seed}")
 
 
-def cliff(name, seed, side, length, h0, h1, cap=False, night=False, n=2, u1=0.0, ledge=True):
+def cliff(name, seed, side, length, h0, h1, cap=False, night=False, n=1, u1=0.0, ledge=True, front=130):
     """A piece of the valley's wall, along the way: its foot at x = 0 (u1 px farther out at its far end), h0 high where it begins and h1 where it
-    ends. Rubble, a face, a ledge, a broken upper part; `cap`: one sees its top from above. `night`: one black face,
-    2: at its far end down to the ground, 3: not quite so far down, where the ground under it is black."""
+    ends. Rubble, a face, a ledge, a broken upper part; `cap`: one sees its top from above. `night`: one black face."""
     g = np.random.default_rng(seed)
     k = Kit()
     t = np.linspace(0, 1, n + 1)
@@ -523,24 +545,39 @@ def cliff(name, seed, side, length, h0, h1, cap=False, night=False, n=2, u1=0.0,
     row = lambda x, f: [(side * (a + x), b * e, c) for a, b, c, e in zip(fold, h, z, np.broadcast_to(f, n + 1))]      # noqa: E731
     if night:                                               # a broken crest: each piece rises and falls
         h = (h0 + (h1 - h0) * t) * np.interp(t, [0, .34, .7, 1], [.74, 1.24, 1.02, 1.0]) * np.r_[1, g.uniform(.94, 1.1, n - 1), 1]
-    rows = [row(-8, 0), row(8, .58), row(20, .63), row(32, 1)] if not night else [row(0, .18 if night == 1 else .33 if night == 3 else .18 * (1 - t)), row(24, 1)]      # (below that it is the ground's own black: ground.py)
+    rows = [row(-8, 0), row(8, .58), row(20, .63), row(32, 1)] if not night else [row(0, 0), row(24, 1)]
     ramps = ("face", "snow" if side < 0 else "brow", "face") if not night else ("ink",)
-    if night == 1:                                          # while there is time for it: faces above the black
-        rows, ramps = [rows[0], row(10, .60), rows[1]], ("ink", "ink")
     if not night and not ledge:
         rows, ramps = [rows[0], rows[3]], ("face",)
+    foot, crest = rows[0][0], rows[-1][0]                    # its front, across the way: without it one looks in behind the wall, and between it and the last
+    if front:
+        k.face("ink" if night else "face", [foot, crest, (crest[0] + side * front, crest[1] * .92, crest[2]), (foot[0] + side * front, 0, foot[2])], (side * front / 2, h[0] / 2, 400))
     if cap:
         rows.append([(a + side * 130, b * .92, c) for a, b, c in rows[-1]])
         ramps += ("turf",)
     for j, (p, q) in enumerate(zip(rows, rows[1:])):
         for i in range(n):
             up = cap and j == len(rows) - 2
-            ramp_ = "gloom" if night == 1 and j == 1 and (i + seed) % 2 else ramps[j]
+            ramp_ = ramps[j]
             a, b = p[i + 1], q[i + 1]
-            if night > 1 and i < n - 1:                     # a little into the next one: cut by the near plane, the two would part by a dot
+            if night and i < n - 1:                         # a little into the next one: cut by the near plane, the two would part by a dot
                 a, b = (tuple(v + (v - u) * 5 / length for u, v in zip(o, e)) for o, e in ((p[i], a), (q[i], b)))
             k.face(ramp_, [p[i], a, b, q[i]], (side * (400 if not up else 60), (-h[i] if up or j == 1 and ledge and not night else h[i] * .4), length / 2))
     return k.mesh(name)
+
+
+def flare():
+    """What flashes on the plane when the lighthouse finds it: a star that lies in its wings' plane, longer behind the way it runs
+    (to the right) than before it, with a white heart. (Its record is
+    lifted to the brightest shade: the last of either ramp.)"""
+    k, ahead = Kit(), (0, 0, 50)                            # (one sees it from behind)
+    for rp, l, r, up, w in (("lamp", 16, 13, 10, 1.9), ("snow", 9, 7, 5, 1.1)):
+        k.face(rp, [(-l, 0, 0), (0, w, 0), (r, 0, 0), (0, -w, 0)], ahead)
+        k.face(rp, [(-w, 0, 0), (0, up, 0), (w, 0, 0), (0, -up, 0)], ahead)
+    hexa = [(2.7 * math.cos(math.tau * i / 6), 2.7 * math.sin(math.tau * i / 6), 0) for i in range(6)]
+    k.face("snow", hexa[:4], ahead)
+    k.face("snow", hexa[3:] + hexa[:1], ahead)
+    return k.mesh("flare")
 
 
 def door():
@@ -553,8 +590,7 @@ def door():
     for i in range(6):
         m = [sum(p[j] for p in (lip[i], lip[i + 1], cre[i], cre[i + 1])) / 4 for j in (0, 1)]
         k.face("gloom" if i in (0, 2, 4) else "ink", [lip[i], lip[i + 1], back[i + 1], back[i]], (m[0] * 1.3, m[1] * 1.25 + 8, 0))
-        if 0 < i < 5:                                       # (the outermost stand behind the black walls)
-            k.face("ink", [lip[i], lip[i + 1], cre[i + 1], cre[i]], (m[0], m[1], 60))
+        k.face("ink", [lip[i], lip[i + 1], cre[i + 1], cre[i]], (m[0], m[1], 60))
     return k.mesh("door")
 
 

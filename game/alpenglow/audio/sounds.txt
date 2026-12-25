@@ -9,7 +9,8 @@
     set_volume 110
     play_note f+5 40
 
-; two wheels on grass, then the run
+; (no play_noise in any of them: beside this music it is heard as a fault)
+; two wheels touch, once more, softer, and roll
 === touch === uninterruptible
     set_volume 130
     set_instrument_and_adsr round 15 6 1 24
@@ -18,9 +19,9 @@
     play_note e1 9
     set_volume 45
     set_instrument_and_adsr round 10 4 3 18
-    play_noise 13 sn 40
-    play_noise 11 sn 40
-    play_noise 9 60
+    play_note d1 24
+    set_volume 28
+    play_note d1 30
 
 === takeoff ===
     set_volume 60
@@ -34,13 +35,12 @@
     play_note a2 sn 4
     portamento_calc e1 keyoff 80 100
 
-; a balloon's flame: a breath
+; a balloon's flame: a breath of the strings
 === burner ===
     set_volume 42
     set_instrument_and_adsr haze 9 3 4 14
-    play_noise 20 sn 30
-    play_noise 18 sn 40
-    play_noise 16 50
+    play_note a3 sn 60
+    play_note a3 40
 
 ; the train over the viaduct: a far two-note horn
 === train ===
@@ -61,10 +61,10 @@
 === engine ===
     set_volume 70
     set_instrument_and_adsr round 14 5 2 24
-    play_noise 12 sn 5
+    play_note g1 5
     play_note c2 4
     rest 16
-    play_noise 13 sn 6
+    play_note a1 6
     play_note d2 5
     rest 14
     set_volume 48

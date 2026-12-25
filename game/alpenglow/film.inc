@@ -53,6 +53,7 @@ CE_LIGHT   = CE_LIST | CE_GONE      ; + 1 and 12 words: which cells are light; +
 CE_SONG    = CE_LIGHT + 2           ; and its channels
 CE_SOUND   = CE_LIGHT + 3           ; and which
 CE_PIECE   = CE_LIGHT + 4           ; address, how many, bytes: a piece for the chip's pool
+CE_OWN     = CE_LIGHT + 5           ; how many, cells (row x 16 + column): what stands in the light, behind CE_LIGHT + 1
 CE_NEXT    = $FF
 PIECES     = 4                      ; that many can wait: a picture brings one, late ones their own
 TS_LIT     = (1 << 8) | 3           ; light is added to the floor, to ranges and sky

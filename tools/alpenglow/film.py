@@ -68,8 +68,8 @@ class Film:
         self.bank = self.turn_bank + on(pl["rock"]) + np.where(np.arange(n) % 7 < 3, .8, -.5) * on(pl["tremble"])
         self.blade = np.floor(np.cumsum(on(pl["spin"]))).astype(int) & 3
         self.yaw = on(pl["course"], pl["nose_leads"])
-        climb = np.gradient(self.over) * FPS
-        self.pitch = np.degrees(np.arctan2(climb, np.maximum(self.speed, 8))) + on(pl["pitch"]) + shake
+        self.climb = np.gradient(self.over) * FPS / np.maximum(self.speed, 8)   # px up a px ahead
+        self.pitch = np.degrees(np.arctan(self.climb)) + on(pl["pitch"]) + shake
         # ---- the camera
         self.alt, self.nose, self.bars = on(cam["height"]), on(cam["nose"]), np.round(on(cam["bars"])).astype(int)
         self.taped, self.fire, self.moon = tuple(d["valley"]["recorded"]), on(d["valley"]["fire"]), on(d["light"]["moon"]["line"])
@@ -85,6 +85,7 @@ class Film:
         self.strip_on, self.home_on, self.answer, self.late_light, self.good = (d["light"]["strip"][k] for k in ("on", "home", "answer", "last", "good"))
         self.lit, self.meets, self.gone = h["lit"], h["meets"], h["gone"]
         self.path_reach, self.path_strength = d["light"]["path"]["reach"], d["light"]["path"]["strength"]
+        self.path_narrow = d["light"]["path"]["narrow"]
         self.haze = np.stack([track([[b, c[i]] for b, c in d["light"]["haze"]], self.at) for i in range(3)], 1)
         m = 640                                                                 # what can be seen past the way's ends
         self.x0, self.y0 = (q[0] - np.ceil((q[0] - min(q.min(), c.min()) + m) / 8) * 8 for q, c in ((x, cx), (y, cy)))      # (it stands on a tile's corner)
