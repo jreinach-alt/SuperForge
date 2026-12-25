@@ -24,7 +24,7 @@ def decode(d):
 for arg in sys.argv[1:]:
     b = Path(arg)
     route = (b / "iron_gen/route.bin").read_bytes()
-    rom = (b / "ironworks.sfc").read_bytes()
+    rom = (b / "ironworks_tour.sfc").read_bytes()
     assert rom.count(route) == 1
     tests = bytearray()
     for n in range(48, 1536, 96):

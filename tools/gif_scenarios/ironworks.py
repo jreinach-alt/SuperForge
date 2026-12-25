@@ -1,4 +1,4 @@
-"""ironworks_fps - the first machines of THE FOUNDRY, played.
+"""ironworks - the first machines of THE FOUNDRY, played.
 
 A SuperForge FX ROM: the take needs the emulator core with the chip, which
 record_pres_gif.py binds for it (`make sffx-core`).
@@ -20,7 +20,7 @@ from tools.record_gallery_clip import STEP
 from vendor.mesen_runner import MemoryType
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-ROM = "ironworks_fps"
+ROM = "ironworks"
 SETTLE = 61
 EXACT = True                            # a frame earlier or later is another fight
 CAPTURES = 900                          # a ceiling: the take closes itself

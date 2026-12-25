@@ -1,4 +1,4 @@
-"""iwf_level.py - the two zones of game/ironworks_fps: rooms, openings, props, who stands where.
+"""iwf_level.py - the two zones of game/ironworks: rooms, openings, props, who stands where.
 
 World units, y up, x east, z north; edges on multiples of 8. tools/sffx/fpw.py makes the grids
 from the same calls that make the triangles, so what is seen is what stops a body.

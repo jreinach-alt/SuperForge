@@ -1,4 +1,4 @@
-"""iwf_drive.py - play game/ironworks_fps on the chip-enabled core. A helper for tests/test_ironworks_fps.py
+"""iwf_drive.py - play game/ironworks on the chip-enabled core. A helper for tests/test_ironworks.py
 and tools/iwf_film.py, not a test module: run it only in a process of its own (vendor/sffx_core.py).
 """
 import re
@@ -23,7 +23,7 @@ def symbols(directory):
 
 
 class Game:
-    def __init__(self, rom=ROOT / "build/ironworks_fps.sfc", state=ROOT / "build/iwf", **kw):
+    def __init__(self, rom=ROOT / "build/ironworks.sfc", state=ROOT / "build/iwf", **kw):
         self.m, self.sym = M.Machine(str(rom), **kw), symbols(state)
         self.frames, self.shown, self.on_picture = 0, 0, None
         self.seen_at, self.seen, self.pad = -1, b"", {}

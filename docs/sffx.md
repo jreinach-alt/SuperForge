@@ -20,8 +20,8 @@ Every other game here, and every other number on this page, is the emulator's.
 |---|---|
 | the smallest game, **the one to copy** | `game/sffx_room`, `tools/gen_sffx_room.py`, `tests/test_sffx_room.py` |
 | a larger scene: levels of detail, sprites, a sky, moving parts | `game/sffx_hall`, `tools/gen_sffx_hall.py` |
-| **a whole game on foot**: a level, doors, machines, weapons, a boss, sound (section 9) | `game/ironworks_fps`, `tools/iwf_level.py`, `engine/features/fpw_*` |
-| rooms by the dozen; a fight with a moving enemy, a frame and figures | `game/ironworks`, `game/warden` |
+| **a whole game on foot**: a level, doors, machines, weapons, a boss, sound (section 9) | `game/ironworks`, `tools/iwf_level.py`, `engine/features/fpw_*` |
+| rooms by the dozen; a fight with a moving enemy, a frame and figures | `game/ironworks_tour`, `game/warden` |
 | the cart: header, cart RAM, list builder, start / poll | `engine/features/sffx` |
 | the pictures on the screen, and the pacing | `engine/features/sffx_view` |
 | the same with a frame and a bar of the game's own | `engine/features/sffx_cockpit`, `tools/sffx/cockpit.py` |
@@ -177,7 +177,7 @@ flat colours; cutouts (texel 0 is a hole); camera-facing sprites; light baked in
 directional light; distance fog. All of it depth-tested per pixel and perspective-correct. No
 transparency, no filtering, no mip-maps: keep textures near one texel a pixel or they shimmer.
 `tools/sffx/mip.py` already makes the smaller copies a later chip will pick from, and `dl.material` takes their
-mode byte; today's chip ignores both. `tools/sffx_shimmer.py` measures the shimmer: on `ironworks`' far floors a
+mode byte; today's chip ignores both. `tools/sffx_shimmer.py` measures the shimmer: on `ironworks_tour`'s far floors a
 step of a sixteenth of a unit changes the picture about 30 times more than the floor's movement would.
 
 **Limits a picture** (one place holds the first three: `[sffx]` in `allocator/substrate.toml`, emitted
@@ -206,7 +206,7 @@ runs the chip's built-in program. If you load your own (PROGRAM), it must read S
 otherwise a byte can land after a job that reported no error, and no wait covers that.
 
 **Time.** A picture is up for 33.3 ms, but the chip cannot use all of it: it starts right after a flip, or
-later, and is only looked at twice a display frame. Measured with `ironworks`' ride on a chip slowed down step
+later, and is only looked at twice a display frame. Measured with `ironworks_tour`'s ride on a chip slowed down step
 by step (an emulator build that drops a share of its memory slots; 1,300 display frames each):
 
 | the chip's times: mean, 95 % under, worst | slow pictures as it is | with `SFV_EARLY_GO` (section 4) |
@@ -438,7 +438,7 @@ units from the middle. Meshes reach 32,767 units, and a camera's position has 32
 coordinate a second word, as `sffx_hall` does with `zl` and `zh` (`fly_step`), and test for walls in whole
 units. Do not draw all of it: one list a room or a bay, each behind its CULL (`Mesh.culled`), and the 65816
 CALLs only what can be seen from where the player stands. `sffx_hall` chooses by distance,
-`game/ironworks` draws the room one is in and its neighbours. For a game on foot do not write any of
+`game/ironworks_tour` draws the room one is in and its neighbours. For a game on foot do not write any of
 this yourself: `fpw_world`, `fpw_body` and `fpw_ray` are the walls, the walking and the line of sight, and
 `tools/sffx/fpw.py` works out what can be seen from where (section 9).
 
@@ -556,7 +556,7 @@ Every wait in the ROM:
 
 ## 9. A game on foot
 
-`game/ironworks_fps` is the example: a first-person shooter with machines that hunt the player, doors, a key, a
+`game/ironworks` is the example: a first-person shooter with machines that hunt the player, doors, a key, a
 boss and sound. Three features of it are the kit's, for any game of the kind:
 
 | feature | what |
@@ -573,7 +573,7 @@ u16, units x 32: the high byte of a coordinate is its cell.
 **What can be seen is worked out on the PC, square by square.** This is what makes rooms affordable: the chip draws at most
 128 triangles across one line, and every wall behind a wall counts. `World.view` looks along the grid from everywhere
 in a square of 64 units and says which cells are seen, and through which doors. The generator makes a display list for
-each square and set of open doors; the 65816 looks one up and CALLs it. In `ironworks_fps`, with every door
+each square and set of open doors; the 65816 looks one up and CALLs it. In `ironworks`, with every door
 open: 128 triangles and holes when whole rooms were drawn, 68 on the busiest line this way, and the dearest picture 16.5 ms
 instead of 22. A test counts pixels nothing was drawn on (texel 0) at 300 random places: none.
 
@@ -582,5 +582,5 @@ every other step and go on in between; those nobody sees wait; one short list of
 matrices for doors and turning things in ROM; the high word of the chip's multiplier instead of a shifted product.
 
 **A step may take longer than a display frame.** `scene_mgr` skips its NMI hook in a frame the main loop has not finished, and the
-pictures wait for that hook. `game/ironworks_fps/main.asm` says in every band interrupt that the frame is ready, and waits for the next
+pictures wait for that hook. `game/ironworks/main.asm` says in every band interrupt that the frame is ready, and waits for the next
 display frame by its count.

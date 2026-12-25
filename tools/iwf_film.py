@@ -1,4 +1,4 @@
-"""iwf_film.py - a film of game/ironworks_fps: what the emulator puts out, 30 pictures a second, with the
+"""iwf_film.py - a film of game/ironworks: what the emulator puts out, 30 pictures a second, with the
 cart's own sound.
 
     python3 tools/iwf_film.py OUT.mp4 zone1 | zone2 | all      (environment: vendor/sffx_core.py child_env())

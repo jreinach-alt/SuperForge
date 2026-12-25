@@ -10,7 +10,7 @@ TXT_ATTR = (7 << 10) | (1 << 13)    ; BG3 palette 7 (the text_pal claim), priori
 TXT_COL  = 3
 
 ; WIDTH-RISK: A16/I16 in and out; the sep for the bank byte is undone inside
-.macro HALL_PRINT str, row
+.macro PAGE_PRINT str, row
     lda #.loword(str)
     sta z:ES_TXT_PTR
     sep #$20
@@ -24,9 +24,9 @@ TXT_COL  = 3
 .endmacro
 
 ; "LABEL nnnnn": the number A behind a label
-.macro HALL_NUMBER str, row
+.macro PAGE_NUMBER str, row
     sta z:US_NUM
-    HALL_PRINT str, row
+    PAGE_PRINT str, row
     ldx #(ES_V_TEXT_MAP + (row) * 32 + TXT_COL + 20)
     jsr number
 .endmacro
@@ -73,15 +73,18 @@ enter:
     jsr text_clear_map
     lda #TXT_ATTR
     sta z:ES_TXT_TMP
-    HALL_PRINT s_title, 4
+    PAGE_PRINT s_title, 4
     lda z:ES_SFX_WHY
     beq @result
     cmp #SFFX_WHY_ADAPTER
     beq :+
-    jmp no_chip
-:   HALL_PRINT s_adapter, 9
-    HALL_PRINT s_adapter2, 11
-    HALL_PRINT s_adapter3, 12
+    PAGE_PRINT s_nochip, 9
+    PAGE_PRINT s_nochip2, 11
+    PAGE_PRINT s_nochip3, 12
+    rts
+:   PAGE_PRINT s_adapter, 9
+    PAGE_PRINT s_adapter2, 11
+    PAGE_PRINT s_adapter3, 12
     rts
 @result:
     .a16
@@ -96,32 +99,26 @@ enter:
     ldx #(ES_V_TEXT_MAP + 8 * 32 + TXT_COL)
     jsr text_puts
     lda f:US_RPT_LONG + HR_SHOWN
-    HALL_NUMBER s_shown, 11
+    PAGE_NUMBER s_shown, 11
     lda f:US_RPT_LONG + HR_WORST
     jsr sffx_hundredths
-    HALL_NUMBER s_worst, 12
+    PAGE_NUMBER s_worst, 12
     lda f:US_RPT_LONG + HR_SLOW
-    HALL_NUMBER s_slow, 13
+    PAGE_NUMBER s_slow, 13
     lda f:US_RPT_LONG + HR_LATE
-    HALL_NUMBER s_late, 14
+    PAGE_NUMBER s_late, 14
     lda f:US_RPT_LONG + HR_FAILS
-    HALL_NUMBER s_fails, 15
-    HALL_PRINT s_again, 19
-    rts
-
-; a console, or an emulator, without the chip: what is missing, and what to do about it
-no_chip:
-    .a16
-    .i16
-    HALL_PRINT s_nochip, 9
-    HALL_PRINT s_nochip2, 11
-    HALL_PRINT s_nochip3, 12
-    HALL_PRINT s_nochip4, 14
-    HALL_PRINT s_nochip5, 15
-    HALL_PRINT s_nochip6, 16
-    HALL_PRINT s_nochip7, 17
-    HALL_PRINT s_nochip8, 19
-    HALL_PRINT s_nochip9, 20
+    PAGE_NUMBER s_fails, 15
+    lda f:US_RPT_LONG + HR_NMI
+    PAGE_NUMBER s_nmi, 17
+    lda f:US_RPT_LONG + HR_END
+    PAGE_NUMBER s_end, 18
+    lda f:US_RPT_LONG + HR_DIFF
+    PAGE_NUMBER s_diff, 19
+    lda a:$4210                     ; (NMI is masked in enter: nothing to miss)
+    and #$000F
+    PAGE_NUMBER s_cpu, 20
+    PAGE_PRINT s_again, 22
     rts
 
 ; the first thing that was wrong, as a string's address
@@ -130,25 +127,36 @@ verdict:
     .i16
     ldx #.loword(s_wait)
     lda f:US_RPT_LONG + HR_PROB
-    cmp #fly::SFV_BAD_WAIT
+    cmp #play::SFV_BAD_WAIT
     beq @x
     ldx #.loword(s_error)
-    cmp #fly::SFV_BAD_ERROR
+    cmp #play::SFV_BAD_ERROR
     beq @x
     ldx #.loword(s_list)
-    cmp #fly::SFV_BAD_LIST
+    cmp #play::SFV_BAD_LIST
     beq @x
     ldx #.loword(s_window)
     lda f:US_RPT_LONG + HR_LATE
     ora f:US_RPT_LONG + HR_FAILS
     bne @x
-    ldx #.loword(s_pace)
-    lda f:US_RPT_LONG + HR_SLOW
+    ldx #.loword(s_wrong)
+    lda f:US_RPT_LONG + HR_DIFF
+    beq :+
+    cmp #$FFFF
     bne @x
-    ldx #.loword(s_none)
+:   ldx #.loword(s_none)
     lda f:US_RPT_LONG + HR_SHOWN
     beq @x
+    lsr a                           ; a crowd may hold up a picture now and then: one in 64
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
     ldx #.loword(s_ok)
+    cmp f:US_RPT_LONG + HR_SLOW
+    bcs @x
+    ldx #.loword(s_pace)
 @x:
     .a16
     txa
@@ -220,7 +228,7 @@ tick:
     beq :+
     sep #$20
     .a8
-    SM_SWITCH "STATUS", "FLY"
+    SM_SWITCH "STATUS", "PLAY"
     rep #$20
     .a16
 :   rts
@@ -229,14 +237,8 @@ text_pal:
     .word $0000, $2952, $56B5, $7FFF
 s_title:    .byte "SUPERFORGE FX  IRONWORKS", 0
 s_nochip:   .byte "NO SUPERFORGE FX CHIP", 0
-s_nochip2:  .byte "THIS GAME DRAWS WITH A CHIP", 0
-s_nochip3:  .byte "OF ITS OWN. TO PLAY IT:", 0
-s_nochip4:  .byte "FXPAK PRO: INSTALL THE", 0
-s_nochip5:  .byte "SUPERFORGE FX FIRMWARE AND", 0
-s_nochip6:  .byte "COPY FPGA_SFFX.BI3 TO THE", 0
-s_nochip7:  .byte "CARD'S SD2SNES FOLDER", 0
-s_nochip8:  .byte "EMULATOR: THE ONE THAT COMES", 0
-s_nochip9:  .byte "WITH THE SUPERFORGE KIT", 0
+s_nochip2:  .byte "THIS GAME NEEDS A CARTRIDGE", 0
+s_nochip3:  .byte "WITH THE CHIP TO RUN", 0
 s_adapter:  .byte "MULTIPLAYER ADAPTER FOUND", 0
 s_adapter2: .byte "UNPLUG IT WITH THE POWER", 0
 s_adapter3: .byte "OFF, THEN START AGAIN", 0
@@ -252,5 +254,10 @@ s_worst:    .byte "LONGEST, MS / 100", 0
 s_slow:     .byte "SLOW PICTURES", 0
 s_late:     .byte "LATE UPLOADS", 0
 s_fails:    .byte "SHORT TRANSFERS", 0
-s_again:    .byte "START: FLY AGAIN", 0
+s_nmi:      .byte "NMI LINE, BELOW 233", 0
+s_end:      .byte "LAST LINE, BELOW 36", 0
+s_diff:     .byte "WRONG WORDS", 0
+s_cpu:      .byte "CPU VERSION", 0
+s_wrong:    .byte "PROBLEM: WRONG PICTURE", 0
+s_again:    .byte "START: BACK TO THE TITLE", 0
 .endscope

@@ -1,4 +1,4 @@
-"""iwf_frame.py - the frame round the picture of game/ironworks_fps, and its figures: in a bar of 8
+"""iwf_frame.py - the frame round the picture of game/ironworks, and its figures: in a bar of 8
 lines under the picture (sffx_cockpit, SFV_COCKPIT = 8), or over the picture's last lines (0).
 
 The pillars, the glass and the iron are Warden's (tools/gen_warden_frame.py).

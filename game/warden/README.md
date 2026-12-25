@@ -17,6 +17,6 @@ Use the hall demo toolchain with cc65, Python, NumPy, Pillow, and the emulator c
 
 ## Emulator results
 
-The 512-picture tour fired eight shots and registered two hits. Standing still produced five hits in five shots. Strafing and cover each avoided all three shots. The five scenarios held 30 pictures per second with zero late transfers or dropped triangles. The worst observed render job took 21.00 ms. Logs are in build/warden-tests/<scenario>/. See [Ironworks](../ironworks/README.md) for the larger maps.
+The 512-picture tour fired eight shots and registered two hits. Standing still produced five hits in five shots. Strafing and cover each avoided all three shots. The five scenarios held 30 pictures per second with zero late transfers or dropped triangles. The worst observed render job took 21.00 ms. Logs are in build/warden-tests/<scenario>/. See [Ironworks](../ironworks_tour/README.md) for the larger maps.
 
 The clip is taken off the emulator's screen, 30 pictures per second. Test logs include renderer jobs and sampled game state. A blocked shot is a bolt that struck a grid obstacle or left the arena, including misses hitting a wall. Stale projectile coordinates are unused when shot is zero. Timings are model results using default bus slots. No hardware capture is included.

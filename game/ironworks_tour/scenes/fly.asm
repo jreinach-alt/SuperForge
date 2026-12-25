@@ -1,7 +1,7 @@
 ; =============================================================================
 ; scenes/fly.asm - the flight: pad -> camera -> display list, once a picture
 ; =============================================================================
-; Route poses and collision are generated together by tools/gen_ironworks.py.
+; Route poses and collision are generated together by tools/gen_ironworks_tour.py.
 ; TICK: ok -- movement is per PICTURE (two display frames: 30 a second, 25 on a
 ; PAL console), so a PAL flight is 17% slower: a demo, not a game to be timed.
 .scope fly

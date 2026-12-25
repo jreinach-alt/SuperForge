@@ -12,7 +12,7 @@ SUPERFORGE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SUPERFORGE / "tools"), str(SUPERFORGE / "vendor")]
 import mesen_runner  # noqa: E402,F401  (before numpy: its loader note; the next module may need the core)
 import numpy as np  # noqa: E402
-import gen_ironworks as iron  # noqa: E402
+import gen_ironworks_tour as iron  # noqa: E402
 from sffx import colour, dl, mip  # noqa: E402
 
 
@@ -90,7 +90,7 @@ def test_no_material_of_the_games_has_a_mode_byte(art, tmp_path):
     """Every MATERIAL of the maps' set-up list. A later chip reads that byte, once a game
     turns it on; dl.material refuses it everywhere else."""
     iron.build(tmp_path)
-    b, inc = (tmp_path / "ironworks.bin").read_bytes(), (tmp_path / "ironworks.inc").read_text()
+    b, inc = (tmp_path / "ironworks_tour.bin").read_bytes(), (tmp_path / "ironworks_tour.inc").read_text()
     at = int(inc.split("HALL_SETUP = ")[1].split()[0]) - dl.DATA_AT
     seen = 0
     while b[at] != dl.END:

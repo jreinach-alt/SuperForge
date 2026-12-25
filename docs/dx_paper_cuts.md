@@ -3642,6 +3642,9 @@ tests in 45 minutes. What stood in its way was ours:
 
 ## Ironworks folded in, and its clip (2026-12-25)
 
+(The game was called `ironworks_fps` until the end of this day, and `ironworks` was the ride
+through sixteen rooms, now `ironworks_tour`. Older entries use the old names.)
+
 - **surprise, HIGH: folding early found what the finished lane could not.** The game used
   `.macpack longbranch`; an assembler unpacked without root does not find that file
   (`CC65_HOME` in the Makefile now), and its tests crashed where a tree has no chip
@@ -3655,3 +3658,9 @@ tests in 45 minutes. What stood in its way was ours:
   recorder's random memory shows it.
 - **clunky, LOW: `export X := path    # why` in a Makefile keeps the blanks in X.** The
   comment goes on a line of its own.
+- **surprise, HIGH: the landing check said ALL GREEN without having run the suite.** One lost
+  `$` in the Makefile (`$$blocking` became `$blocking`, an editing tool's replacement string
+  expands `$$`) made the test step skip itself, and a skipped step was not a failure. What
+  gave it away was the time: twenty minutes instead of hours. `make gates` is red now when the
+  suite did not run, and `tests/test_make_gates.py` executes the real recipe with a stand-in
+  for `make`, which takes a second. Read a green verdict's counts, not its colour.

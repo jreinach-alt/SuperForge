@@ -29,9 +29,9 @@
     "rom_md5": "cc753c68584bc91f3b1922461e0698c2",
     "stored_frames": 115
   },
-  "ironworks_fps": {
+  "ironworks": {
     "gif_md5": "8d39c45d725a58c6bba3a45881b313ad",
-    "rom": "ironworks_fps.sfc",
+    "rom": "ironworks.sfc",
     "rom_md5": "ec5b449cb41b3b8faac9591a60850e16",
     "stored_frames": 108
   },

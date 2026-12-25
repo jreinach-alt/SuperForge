@@ -9,7 +9,7 @@ root.mkdir(exist_ok=True, parents=True)
 scores = []
 for name, b in [("Foundry", Path("build/foundry")), ("Undertow", Path("build/undertow"))]:
     folder = b / "final"
-    source = b / "ironworks.sfc"
+    source = b / "ironworks_tour.sfc"
     data = pickle.loads((folder / "run.pickle").read_bytes())
     jobs = list(csv.DictReader((folder / "jobs.csv").open()))
     diag = data["rows"][-1]["diag"]

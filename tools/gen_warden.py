@@ -3,7 +3,7 @@
 import math, os, sys, struct
 from pathlib import Path
 import numpy as np
-import gen_ironworks as rooms
+import gen_ironworks_tour as rooms
 import gen_warden_frame as cockpit
 from sffx import dl
 from sffx.cockpit import words

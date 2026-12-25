@@ -1,4 +1,4 @@
-"""ironworks_fps: the game from power-on to its last page, and what must hold whatever the player does.
+"""ironworks: the game from power-on to its last page, and what must hold whatever the player does.
 
 runtime: ~12 min - a player made of rules finishes it, one who falls first finishes it too, two minutes of random
 buttons, every corner of every room, in child processes (tests/iwf_probe.py). THE EMULATOR ONLY.
@@ -106,13 +106,13 @@ def test_songs_load_whatever_interrupts_the_loader(tmp):
     """The driver's loader runs with a direct page of its own. The twins call it on every line of the screen in turn;
     interrupts that find D moved are counted, and what arrived in the sound processor's RAM is compared with the export. With the band interrupt's fix taken out again it has to go wrong, or this
     test looks at nothing."""
-    r = subprocess.run(["make", "ironworks_fps_twins"], cwd=SUPERFORGE, text=True, capture_output=True)
+    r = subprocess.run(["make", "ironworks_twins"], cwd=SUPERFORGE, text=True, capture_output=True)
     assert r.returncode == 0, r.stderr[-2000:]
-    got = probe(tmp, "loads", 8, IWF_ROM=SUPERFORGE / "build/ironworks_fps_sim.sfc")
+    got = probe(tmp, "loads", 8, IWF_ROM=SUPERFORGE / "build/ironworks_sim.sfc")
     print(f"\n{got['loads']} songs loaded, {got['caught']} interrupts inside the loader, the longest load {got['longest']} display frames")
     assert got["stuck"] == 0 and got["loads"] == 41 and got["caught"] > 200, got
     assert not any(any(w) for w in got["wrong_bytes"]), "bytes of a song or of the instruments arrived wrong"
-    old = probe(tmp, "loads", 9, IWF_ROM=SUPERFORGE / "build/ironworks_fps_simold.sfc")
+    old = probe(tmp, "loads", 9, IWF_ROM=SUPERFORGE / "build/ironworks_simold.sfc")
     assert old["caught"] > 200 and (old["stuck"] or any(any(w) for w in old["wrong_bytes"])), old
 
 

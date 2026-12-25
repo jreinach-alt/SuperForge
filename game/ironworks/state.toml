@@ -1,31 +1,136 @@
-# sffx_hall user game state.
+# Ironworks' own state. A place is u16, world units x 32; a height s16 alike; an angle 65,536 a turn.
 
 [global]
-rpt = "u16[8]"           # the last flight's result, HR_* (fly's exit writes it)
-irqs = "u16@dp"          # IRQ entries, counted by MAIN's vector stub (tests)
+rpt = "u16[11]"          # how the pictures did, HR_*
+irqs = "u16@dp"          # IRQ entries (tests)
+looped = "u16@dp"        # TICK: ok -- which display frame the main loop last began in: compared, never counted
+lost = "u16"             # pictures that lost triangles (SFV_COUNT_LOST)
+opt = "u16[5]"           # skill, turning, bob, run, the aiming mark: OPT_*
+rnd = "u16"
+sim = "u16"              # the test twin's: the line it calls the sound driver on,
+caught = "u16"           #   and interrupts that landed inside the driver's loader
+wilder = "u16"           # a command the band waits for: 1 the first phase, 2 and 3 the second
 
-[scene.fly]
-xh = "u16@dp"
-route = "u16@dp"
-manual = "u16@dp"
+[scene.play]
 armed = "u16@dp"         # 0 until pictures and the band IRQ have been started
-pad = "u16@dp"           # the pad the last picture's step used
-yaw = "u16@dp"           # the camera: angles, 65,536 = a turn...
-pitch = "u16@dp"
-x = "u16@dp"             # ...and its place, world units x 256
-y = "u16@dp"
-zl = "u16@dp"            # z needs 18 bits
-zh = "u16@dp"
-vturn = "u16@dp"         # what it is moving by, a picture
-vlook = "u16@dp"
-vfwd = "u16@dp"
-vside = "u16@dp"
-vrise = "u16@dp"
-s = "u16@dp"             # scratch of the step and the list: sine, cosine...
+pad = "u16@dp"           # held in this step...
+press = "u16@dp"         # ...and gone down since the last
+was = "u16@dp"
+acc = "u16@dp"           # time not yet played, tenths of a step
+lastf = "u16@dp"         # ES_SM_FRAME when it was last counted
+mode = "u16@dp"          # MODE_*
+px = "u16@dp"            # the player: the feet
+py = "u16@dp"
+pz = "u16@dp"
+pvy = "u16@dp"
+pbf = "u16@dp"           # FPW_B_*
+yaw = "u16@dp"
+turn = "u16@dp"          # turning speed
+fwd = "u16@dp"           # what it moves by, ahead and to the right
+side = "u16@dp"
+eye = "u16@dp"           # height of the eye, eased
+bob = "u16@dp"           # the walk's phase
+s = "u16@dp"             # sine and cosine of the yaw
 c = "u16@dp"
-t = "u16@dp"
-k = "u16@dp"             # ...a counter
-drawn = "u16@dp"         # the picture count the text line shows
+t = "u16@dp"             # scratch
+k = "u16@dp"
+n = "u16@dp"
+dx = "u16@dp"
+dz = "u16@dp"
+d = "u16@dp"
+me = "u16@dp"            # the machine being thought about, x 2
+room = "u16@dp"          # the player's
+vis = "u16@dp"           # rooms that can be seen, bits
+here = "u16@dp"          # rooms with the player or a machine that is awake, bits
+open = "u16@dp"          # doors that are not quite shut, bits
+mvx = "u16@dp"           # what the player moved by in the last step
+mvz = "u16@dp"
+steps = "u16@dp"         # steps since the zone began
+drawn = "u16@dp"         # the picture count the figures show
+yy = "u16@dp"            # scratch of the thinking: a heading, a height
+row = "u16@dp"           # a table's row
+
+began = "u16@dp"         # when a measurement did
+took = "u16[4]"          # lines the last picture's steps took, the most; its list's
+sign = "u16"             # the Warden's: a line of text, or 0
+some = "u16"             # not 0 once a number has shown a figure
+left = "u16"             # where its next one goes
+round = "u16"            # the Warden's place on its round, x 256
+rage = "u16"             # 1: its second phase
+full = "u16"             # the health it began with
+aim = "u16[2]"           # where the Warden will shoot
+view = "u16"             # the rows of what is seen from here
+list = "u16"             # bytes of the last list
+zone = "u16"             # 0, 1
+zt = "u16[32]"           # that zone's row of TB_ZONES
+fresh = "u16"            # 1: the next list has to carry the zone's set-up
+glow = "u16"             # steps the picture's border is red
+msg = "u16"              # a line of text, and for how long
+msgt = "u16"
+switch = "u16"           # it has been thrown
+report = "u16"           # 1: leave for the report on how the pictures did
+lead = "u16"             # what comes after the dark: LEAD_*
+over = "u16"             # steps since the mode began
+pick = "u16"             # the line of a menu
+hp = "u16"
+tacks = "u16"
+charges = "u16"
+guns = "u16"             # bit 0 the tacker, bit 1 the breaker
+gun = "u16"              # in the hands: 0, 2
+key = "u16"
+keep = "u16[4]"          # hp, tacks, charges, guns at the zone's beginning
+gt = "u16"               # steps since the last shot
+swap = "u16"             # steps left of changing weapons
+noise = "u16"            # a shot was heard: steps
+ouch = "u16"             # steps until the next cry
+sink = "u16"             # steps until the slime bites again
+time = "u16[2]"          # steps of both zones
+shots = "u16"
+hits = "u16"
+kills = "u16"
+machines = "u16"
+secrets = "u16"
+deaths = "u16"
+
+# the machines, by number x 2
+a_kind = "u16[24]"
+a_state = "u16[24]"      # A_*
+a_x = "u16[24]"
+a_y = "u16[24]"
+a_z = "u16[24]"
+a_vy = "u16[24]"
+a_vx = "u16[24]"         # what it moves by, in the steps in which it does not think
+a_vz = "u16[24]"
+a_yaw = "u16[24]"
+a_hp = "u16[24]"
+a_t = "u16[24]"          # steps in this state
+a_cool = "u16[24]"       # steps until it may shoot, or flinch, again
+a_room = "u16[24]"
+a_bit = "u16[24]"        # that room's bit; $FFFF where there is none
+a_see = "u16[24]"        # it sees the player
+a_way = "u16[24]"        # steps left of a detour...
+a_turn = "u16[24]"       # ...and its heading
+a_bf = "u16[24]"         # FPW_B_*
+# what flies
+s_t = "u16[8]"           # steps left; 0 free
+s_x = "u16[8]"
+s_y = "u16[8]"
+s_z = "u16[8]"
+s_vx = "u16[8]"
+s_vy = "u16[8]"
+s_vz = "u16[8]"
+# what flares up: each has its own material
+e_kind = "u16[4]"        # FXK_*, or $FFFF
+e_t = "u16[4]"
+e_x = "u16[4]"
+e_y = "u16[4]"
+e_z = "u16[4]"
+i_on = "u16[24]"         # things still lying there: their room's bit, or 0
+i_was = "u16[24]"        # ...and as the zone had them
+awake = "u16"            # machines that are up
+unseen = "u16"           # steps the falling Warden has looked for a place where it is seen
+refill = "u16"           # steps until the Warden's floor has its ammunition again
+live = "u16[25]"         # the machines that matter now: up and awake, or in a room that is seen; $FFFF
 
 [scene.status]
 num = "u16@dp"           # scratch: the number being printed

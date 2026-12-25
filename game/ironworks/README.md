@@ -1,32 +1,46 @@
-# Ironworks | SuperForge FX
-Two original industrial maps of sixteen rooms each for the SuperForge FX chip (docs/sffx.md): a bench for large scenes, not a game. They run on the emulator core that `make sffx-core` builds and have not run on a console. To begin a game of your own, copy `game/sffx_room` instead.
+# Ironworks, a first-person shooter for the SuperForge FX chip
 
-## Run
-`make ironworks` builds the first map. Each boots directly into a 1,536-picture loop, around 51.2 seconds at 30 Hz. Camera poses are in ROM. The chip draws all pixels from textured triangles on each pass. Both maps are silent.
+One ROM, two zones, about four minutes for a slow test player who knows the way: THE FOUNDRY, ten rooms on foot, and THE CRUCIBLE, where the Warden
+is. Everything in it is made from arithmetic in this repository: level, machines, textures, sound.
 
-Press SELECT during the tour to take over. D-pad up/down flies forward/back, left/right turns, L/R strafes, X/B rises/sinks, Y/A looks up/down. START shows the flight result. Restart the flight from the result screen to resume the tour. This is a free camera with horizontal collision, not a walking player. No enemies, physics, AI or game simulation are timed.
+    make ironworks              build/ironworks.sfc (IWF_BAR=0: no bar under the picture)
 
-## Scope
-Each map has 16 chambers on a 2,048 × 2,048 world grid with a 16-edge circuit plus four cross-links. Original materials include brick, oxidized metal, numbered plates, vents, emissive lamps, crates, caution stripes and sump surfaces. Both maps share architectural modules. Rendering selects the current chamber and direct neighbors with the same geometry and vertex lighting. Beyond that, doors can open onto darkness, and fog now darkens distant openings sooner. Pools are opaque and lighting uses the chip colormap, vertex shading and fog.
+    python3 tools/play.py build/ironworks.sfc       play it, in a window
 
-## Reproduction
-The toolchain is the one `tools/setup.sh` and `make sffx-core` install. The second layout needs its own build directory. Use a fresh directory when changing WORKS.
+It needs the emulator with the chip, `make sffx-core` (docs/sffx.md). Without the chip it says so and touches nothing.
+**It has run in the emulator only**, on no console so far. The part that sends the pictures to the screen follows
+the rule the SNES development manual gives for the oldest SNES processors (docs/01); that too is written after the manual and
+tested in the emulator only.
 
-    OPENBLAS_NUM_THREADS=1 WORKS=0 make ironworks BUILD=build/foundry
-    OPENBLAS_NUM_THREADS=1 WORKS=1 make ironworks BUILD=build/undertow
-    python3 tools/bench_iron.py build/foundry final
-    python3 tools/bench_iron.py build/undertow final
-    python3 tools/bench_iron.py build/foundry pad
-    python3 tools/bench_iron.py build/undertow pad
-    python3 tools/export_iron.py build/release
+**Which bytes.** This tree builds md5 `ec5b449c…`. A first package for a console run, `06d150db…`, is the same
+game with an earlier version of that sending part. No result of a console run is known for either.
 
-## Evidence
-The default NTSC chip model sustained 30 pictures per second. Foundry averaged 18.39 ms and peaked at 22.98 ms. Undertow averaged 18.67 ms and peaked at 23.16 ms. See [Warden](../warden/README.md) for the separate combat test.
+| button | does |
+|---|---|
+| up, down | forward, back |
+| left, right | turn; a tap turns a little |
+| L, R | step aside |
+| B | fire |
+| Y | run while held (or always: options) |
+| X | jump |
+| A | use: the switch, a door that is locked, a wall that is none |
+| SELECT | the other weapon |
+| START | pause: options, and what the buttons do |
 
-Mesen SFFX default bus model, NTSC. Each tour test drives 3,120 display frames including boot and loop rollover. Results use the first 1,536 complete jobs for timing. CSV includes the extra jobs. Clock conversion is 8 MHz × 161 / 15. Across both tests the displayed count advanced once every two display frames after warmup, with zero reported late, slow or failed transfers and zero dropped triangles. Separate pad tests ran 817 display frames per map. Video previews decode shown VRAM tiles and CGRAM from the tour in order, scaled 3× at 30 fps without the separate text overlay. They are not live hardware captures or independent timing evidence.
+Doors open by themselves when somebody stands before them, for the machines too. The brass one wants its key.
 
+| file | what |
+|---|---|
+| `scenes/play.asm` | the frame of it: time -> steps of 1/30 s -> a display list |
+| `modes.asm` | title, play, pause, down, the change of zones, the result |
+| `walk.asm`, `weapon.asm`, `items.asm` | the player: feet, hands, pockets; the doors |
+| `actors.asm`, `warden.asm` | the machines; the boss |
+| `fx.asm` | explosions, shots, sound, messages |
+| `draw.asm`, `figures.asm` | the display list; the bar |
+| `../../tools/iwf_level.py` | THE LEVEL: rooms, openings, boxes, who stands where. Start here |
+| `../../tools/iwf_art.py`, `iwf_frame.py`, `iwf_sound/` | meshes and textures; the frame; sound and music |
+| `../../tools/gen_iwf.py` | puts it all together |
+| `../../engine/features/fpw_world`, `fpw_body`, `fpw_ray` | what any first-person game can use: docs/sffx.md, section 9 |
 
-## Lighting revision
-One shared mesh per chamber now keeps fixtures, floor panels and lighting interpolation identical across thresholds. Post trim uses a texture in place of extra geometry. The fog range is 350 to 544 units and the lowest shade row meets the black background. The floor uses a 2×2 grid in standard rooms, the ceiling a single quad. These are fixed costs, independent of the viewer's room.
-
-After rebuilding, run python3 tools/check_iron_seams.py build/foundry build/undertow from the SDK checkout. This creates diagnostic ROMs in the seam subfolders only, leaving playable files intact. Each pair crosses a room boundary by 1/256 world unit with camera angles and lamp animation held constant. We count pixels with absolute change of at least 32/255 in any RGB channel from the displayed VRAM and palette. Across 16 doors per map, Foundry went from 84,270 to 882 such pixel changes, Undertow from 85,917 to 919. This measures discontinuities in the sampled views, including changes from fog, geometry and shading. The controller tests hit 111 active triangles on Foundry and 125 on Undertow, close to the 128 per line limit. No physical FPGA run is included.
+`tests/iwf_drive.py` has a player made of rules that walks, fights and finishes the game on the pad alone;
+`tests/test_ironworks.py` lets it, and `tools/iwf_film.py` films it with the cart's own sound.

@@ -1,4 +1,4 @@
-"""iwf_probe.py - what tests/test_ironworks_fps.py lets the emulator do, one scenario a process.
+"""iwf_probe.py - what tests/test_ironworks.py lets the emulator do, one scenario a process.
 
     python3 tests/iwf_probe.py SCENARIO OUT.json [NUMBER]       (environment: sffx_core.child_env(), SFX_LOG)
 

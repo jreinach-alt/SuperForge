@@ -1,9 +1,9 @@
-"""iwf_standin.py - plain boxes for whatever iwf_art.py does not have (game/ironworks_fps)."""
+"""iwf_standin.py - plain boxes for whatever iwf_art.py does not have (game/ironworks)."""
 import math
 
 import numpy as np
 
-import gen_ironworks
+import gen_ironworks_tour
 
 rng = np.random.default_rng(5)
 
@@ -25,7 +25,7 @@ def _disc(colours, size=64, ragged=0.0):
 
 
 def _textures():
-    t = gen_ironworks.textures()
+    t = gen_ironworks_tour.textures()
     out = dict(floor_plate=t[0], wall_brick=t[1], wall_panel=t[2], wall_plate=t[3], hazard=t[4], ceiling=t[5], floor_grate=t[6],
                crate=t[7], lamp=t[9], wall_rib=t[28], concrete=t[29], girder=t[31])
     y, x = np.mgrid[:128, :128]

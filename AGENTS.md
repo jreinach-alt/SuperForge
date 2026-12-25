@@ -214,7 +214,7 @@ python3 -m pytest tests/ -q -n 3 --dist loadfile   # parallel, pytest-xdist  (me
                              #        fp-labels sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo \
                              #        alpenglow gsu_copytest msu1_demo stomper \
                              #        msu1_fmv_demo last_light gsu_msu_proof \
-                             #        sffx_room sffx_hall sffx_first ironworks warden ironworks_fps \
+                             #        sffx_room sffx_hall sffx_first ironworks ironworks_tour warden \
                              #        scroll_run brawler \
                              #        split_h_matrix_demo \
                              #        split_h_persp3_demo split_v_demo \

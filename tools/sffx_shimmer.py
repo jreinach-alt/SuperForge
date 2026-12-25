@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""sffx_shimmer.py - how much far surfaces of ironworks shimmer (docs/sffx.md, section 5).
+"""sffx_shimmer.py - how much far surfaces of ironworks_tour shimmer (docs/sffx.md, section 5).
 
-    python3 tools/sffx_shimmer.py BUILD [OUT]        BUILD: a build directory of ironworks
+    python3 tools/sffx_shimmer.py BUILD [OUT]        BUILD: a build directory of ironworks_tour
 
 From the middle of every room it looks through every one of its doors, straight and 20
 degrees to the side, takes a step forward too small to see, and counts what changed: two
@@ -56,7 +56,7 @@ def main(build, out=None):
         for _, x, z, yaw in look:           # an even picture and the next: the same lamps
             keys += key(x, z, yaw) + key(x + step * math.sin(yaw), z + step * math.cos(yaw), yaw)
     route = (build / "iron_gen/route.bin").read_bytes()
-    rom = (build / "ironworks.sfc").read_bytes()
+    rom = (build / "ironworks_tour.sfc").read_bytes()
     assert rom.count(route) == 1 and len(keys) <= len(route)
     work = build / "shimmer"
     work.mkdir(exist_ok=True)

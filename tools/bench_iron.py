@@ -25,7 +25,7 @@ script = (
     ]
 )
 spec = dict(
-    rom=str((b / "ironworks.sfc").resolve()),
+    rom=str((b / "ironworks_tour.sfc").resolve()),
     map=str(b / "iron"),
     out=str(folder),
     script=script,

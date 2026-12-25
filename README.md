@@ -12,11 +12,11 @@ those ideas into real, playable Super Nintendo games.
 
 ## SuperForge FX: a 3D chip of our own
 
-<img src="docs/img/gif_ironworks_fps.gif" width="512" alt="Ironworks: machines come down a tunnel at the player, who shoots two of them; the third gets close enough to strike">
+<img src="docs/img/gif_ironworks.gif" width="512" alt="Ironworks: machines come down a tunnel at the player, who shoots two of them; the third gets close enough to strike">
 
 ***Ironworks**, a first-person shooter in two zones, with sound: machines that hunt
 you, two weapons, a key, a boss. The chip draws every picture as you play
-([its page](game/ironworks_fps/README.md)).*
+([its page](game/ironworks/README.md)).*
 
 In the 1990s a cartridge could carry a processor of its own. We designed one for
 the SNES, and a kit to make games for it.
@@ -30,8 +30,8 @@ the SNES, and a kit to make games for it.
   second, none late. The games for it have run in the emulator only. The FPGA core
   for the cart is not published yet.
 - **How to try it.** `make sffx-core` builds the emulator (once, about 5 minutes on
-  an idle machine with eight cores), `make ironworks_fps` builds the game, and
-  `python3 tools/play.py build/ironworks_fps.sfc` opens it in a window.
+  an idle machine with eight cores), `make ironworks` builds the game, and
+  `python3 tools/play.py build/ironworks.sfc` opens it in a window.
 - **How to make your own.** `make sffx_room` builds a small game that is there to be
   copied, and [`docs/sffx.md`](docs/sffx.md) takes you from there to a game of your own. Your agent can start from this: *"Make me a small 3D game on
   SuperForge FX."*
@@ -384,7 +384,7 @@ with the release and are not in git; `make last-light-content` renders them agai
 
 | chip | demos | what they show |
 |---|---|---|
-| **SuperForge FX** | `ironworks_fps`, `sffx_room`, `sffx_hall`, `ironworks`, `warden` | a first-person shooter in two zones with sound, a small complete game to copy, a hall of pillars, flames and stained glass to fly through, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
+| **SuperForge FX** | `ironworks`, `sffx_room`, `sffx_hall`, `ironworks_tour`, `warden` | a first-person shooter in two zones with sound, a small complete game to copy, a hall of pillars, flames and stained glass to fly through, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
 | **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
 | **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
 | **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |

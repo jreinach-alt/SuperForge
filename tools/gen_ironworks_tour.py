@@ -382,7 +382,7 @@ def build(dest, encounter=None):
             )
     (dest / "route.bin").write_bytes(keys)
     (dest / "walk.bin").write_bytes(grid.tobytes())
-    (dest / "ironworks.bin").write_bytes(image.b)
+    (dest / "ironworks_tour.bin").write_bytes(image.b)
     inc = [f"HALL_{k} = {v}" for k, v in ptr.items()]
     inc += [
         ".macro HALL_BAY_TABLES",
@@ -396,7 +396,7 @@ def build(dest, encounter=None):
             TURN=560, LOOK=288, SPEED=1400, RISE=700, LOOK_MAX=7168, YMIN=4608, YMAX=27648
         ).items()
     ]
-    (dest / "ironworks.inc").write_text("\n".join(inc) + "\n")
+    (dest / "ironworks_tour.inc").write_text("\n".join(inc) + "\n")
 
 
 if __name__ == "__main__":
