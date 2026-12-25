@@ -187,7 +187,7 @@ The honest list. Each entry is a flat no, with the nearest thing that works.
   chip on the cartridge can. **SuperForge FX**, this project's own, draws textured,
   depth-buffered rooms and objects at 30 pictures a second (`game/sffx_room`,
   [`sffx.md`](sffx.md)); its games run in the emulator core you build here, since
-  the core for a real cart is not published yet. The original
+  the core for a real cart, and the cart firmware that knows it, are not published yet. The original
   SuperFX draws a few flat-shaded solids (`game/gsu_demo`,
   `game/gsu_m7_demo`), or a planned scene of them at 30 pictures a second
   (`game/alpenglow`; [`chips.md`](chips.md)). Without the chip, nearest

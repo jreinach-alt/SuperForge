@@ -1,14 +1,14 @@
 {
   "alpenglow": {
-    "gif_md5": "ed403eeab29991ec03af446bdc25fb31",
+    "gif_md5": "ab4189ea6eb2f0972c58ceb3e0ab6089",
     "rom": "alpenglow.sfc",
-    "rom_md5": "aa7ed94adc2936024d0ea277e694eb4a",
+    "rom_md5": "40b0fce2392ff6c7c14f0e3c6af883f4",
     "stored_frames": 140
   },
   "alpenglow_arch": {
-    "gif_md5": "230aaf87c440baf298c7a5c580f8a4c6",
+    "gif_md5": "a7d3549050b6c056bf7899c84814388b",
     "rom": "alpenglow.sfc",
-    "rom_md5": "aa7ed94adc2936024d0ea277e694eb4a",
+    "rom_md5": "40b0fce2392ff6c7c14f0e3c6af883f4",
     "stored_frames": 140
   },
   "aurora": {
@@ -30,10 +30,10 @@
     "stored_frames": 115
   },
   "ironworks": {
-    "gif_md5": "8d39c45d725a58c6bba3a45881b313ad",
+    "gif_md5": "930a684b70ccc45402a9c92affc4e76d",
     "rom": "ironworks.sfc",
-    "rom_md5": "ec5b449cb41b3b8faac9591a60850e16",
-    "stored_frames": 108
+    "rom_md5": "eb9ab8f9696e03677fc8508af616e59d",
+    "stored_frames": 102
   },
   "lakeside": {
     "gif_md5": "8775cfcfe4a75b5f4ee5983f2a3d3831",
@@ -98,7 +98,7 @@
   "sffx_hall": {
     "gif_md5": "d109d9dea5f4e14148fc97f73c7d774e",
     "rom": "sffx_hall.sfc",
-    "rom_md5": "2355fc85224828845e10b2a119a523f6",
+    "rom_md5": "5166b907e1cc48b919f97e9fa6a458e1",
     "stored_frames": 131
   },
   "smelter": {

@@ -8,8 +8,9 @@ what to draw; it draws textured, lit, depth-buffered triangles into cart RAM, a 
 sits on the cartridge, as the coprocessors of the 1990s did.
 
 **Where it runs.** In the emulator core you build from this repository, one command. And on
-an FXPak Pro flash cart, where the chip is a core for the cart's FPGA. **That core is not
-published yet**, so for now you play what you make in the emulator.
+an FXPak Pro flash cart, where the chip is a core for the cart's FPGA. **That takes our core and a
+firmware for the cart that knows it, and neither is published yet**, so for now you play what you
+make in the emulator.
 
 **What has run on a console.** Two ROMs, on one 1992 NTSC SNES (CPU version 2) with an FXPak Pro
 (Rev D):
@@ -19,8 +20,8 @@ published yet**, so for now you play what you make in the emulator.
 - `ironworks` on 2026-12-25, played for about eight minutes: PLAYED OK, 14,649 pictures, longest
   24.56 ms, 1 slow, 0 uploads late, 0 wrong words in the last picture.
 
-**Both were builds from before the last change to the display code** (`cdd2f36e…`, `06d150db…`): they
-still made the black bands with HDMA. What this tree builds (`ironworks`: `ec5b449c…`) has run in the
+**Both were earlier builds** (`cdd2f36e…`, `06d150db…`): they had the chip's old cart type (section 2) and
+still made the black bands with HDMA. What this tree builds (`ironworks`: `eb9ab8f9…`) has run in the
 emulator only. Every other game here, and every other number on this page, is the emulator's.
 
 | piece | where |
@@ -143,7 +144,8 @@ without `sffx_view` and `sffx_cockpit`, or into the picture.
 chip's own**: map mode $20, type $F4 ($F5 is kept for carts with a battery), sub-type $53 at $FFBF, game code "SFXD" at
 $FFB2, 128 KB of expansion RAM. A cart is ours only if all of that agrees; the allocator writes it. Our first ROMs
 said $17 or $18, which is another chip's type: they do not start the chip any more, build them again. On the
-FXPak Pro the chip's core is the file `/sd2snes/fpga_sffx.bi3`, and the firmware has to be one that knows the type.
+FXPak Pro the chip's core is the file `/sd2snes/fpga_sffx.bi3`, and the firmware has to be one that knows the type;
+neither is published yet.
 
 **Where nobody knows the type**, another cartridge, older firmware, any other emulator, the ROM runs as a plain LoROM one.
 The game then has to say so: `NO SUPERFORGE FX CHIP`, and what to do about it. `game/sffx_hall/scenes/status.asm`

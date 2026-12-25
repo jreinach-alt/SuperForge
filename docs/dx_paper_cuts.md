@@ -3589,6 +3589,20 @@ frame store on 780 consecutive frames, had no wrong line. Film the screen, not t
 **Random hands can ask for the end — easy, LOW.** They paused, picked GIVE UP and pressed B; the watcher called the report page a
 failure. Replaying the seed and reading the problem flag took a minute. A watcher has to know which ends were asked for.
 
+**The kick pulled the weapon through the near plane — surprise, HIGH.** The owner saw a weapon with sides missing. It was modelled with five
+sides of eight, but that was the smaller half: at every shot the kick brought the breech from 8.9 units to 6.5, the chip cuts at 8, and
+for four pictures one looked through the back into the barrel. No run, film or still of ours had been looked at for it. A model
+in view space belongs so far out that no table of the game takes it nearer (it looks the same: size and distance grow together),
+closed from all sides, and under a test that draws the sides that look away (`tests/iwf_solid.py`).
+
+**A mark on the level line and a shot from the hip meet nowhere — easy, MEDIUM.** The spark lay 8 pixels under the mark at 116 units and 2 at 412.
+A line from the eye through the mark needs no table and is right at every distance. The first try took a ray's step for 32 units
+instead of 16; only the measurement on the screen showed it, the code read well.
+
+**A test that jumps to a place can switch the light off — surprise, MEDIUM.** Poking the change of zones left out the fade before it, the light
+ran past its end, and two minutes of random buttons with the Warden had been played on a black screen: state and list
+were checked, the screen was not. One helper does the jump now, and the watcher looks at the light.
+
 ## The chip work folded into one branch, for the public (2026-12-25)
 
 - **surprise, HIGH: a tool may point at a place nobody else has.** `vendor/sffx_core.py`

@@ -12,7 +12,7 @@ those ideas into real, playable Super Nintendo games.
 
 ## SuperForge FX: a 3D chip of our own
 
-<img src="docs/img/gif_ironworks.gif" width="512" alt="Ironworks: machines come down a tunnel at the player, who shoots two of them; the third gets close enough to strike">
+<img src="docs/img/gif_ironworks.gif" width="512" alt="Ironworks: a machine goes up in flames in front of the player, who takes a hit and then shoots a way past three more to the furnace hall">
 
 ***Ironworks**, a first-person shooter in two zones, with sound: machines that hunt
 you, two weapons, a key, a boss. The chip draws every picture as you play
@@ -27,10 +27,10 @@ the SNES, and a kit to make games for it.
 - **Where it has run.** In our build of the Mesen2 emulator, and on one console, a 1992
   SNES with an FXPak Pro flash cart (Rev D): our test ROM `sffx_first` on 2026-12-24,
   and on 2026-12-25 Ironworks, played for about eight minutes at 30 pictures a second,
-  with no picture sent late. That was the build before this one; the build you get
-  here is the same game with newer display code and has run in the emulator only, as
-  have the other games for the chip ([details](docs/chips.md#what-has-run-on-a-real-console)).
-  The FPGA core for the cart is not published yet.
+  with no picture sent late. Both were earlier builds; what you build here has run in
+  the emulator only ([details](docs/chips.md#what-has-run-on-a-real-console)).
+- **On your own console: not yet.** The chip needs a core of its own for the FXPak Pro
+  and a firmware for the cart that knows it. Neither is published yet.
 - **How to try it.** `make sffx-core` builds the emulator (once, about 5 minutes on
   an idle machine with eight cores), `make ironworks` builds the game, and
   `python3 tools/play.py build/ironworks.sfc` opens it in a window.
@@ -51,9 +51,10 @@ console streams, turns, scrolls and colours them live. In the canyon, for about
 and streamed from the ROM.
 
 `make alpenglow` builds it, and [`docs/alpenglow.md`](docs/alpenglow.md) tells how
-it is made. An earlier cut ran whole on a console and was watched there: 5,079
-pictures, none late. The film as it stands has not run on one yet. (A warning for the
-very first consoles is [below](#enhancement-chips).)
+it is made. The cut just before this one was watched on a console on
+2026-12-25; an earlier one ran there whole, 5,079 pictures, none late. The film as it
+stands differs in the markings of one road and in a painted lane, and has not itself run
+on one. (A warning for the very first consoles is [below](#enhancement-chips).)
 
 ## What your agent gets
 
@@ -396,9 +397,10 @@ Their speeds were measured in the emulator.
 **On real hardware** (one 1992 NTSC SNES with an FXPak Pro flash cart):
 
 - **SuperForge FX**: `sffx_first` ran, 30 pictures a second and none late, and the
-  hall in it was then flown freely with the pad.
-- **ALPENGLOW**: an earlier cut ran whole and was watched, 5,079 pictures, none
-  late. The final film has not run there yet.
+  hall in it was then flown freely with the pad. Ironworks was played for about eight
+  minutes. Both were earlier builds, with the chip's old cart type.
+- **ALPENGLOW**: the cut just before this one was watched; an earlier one ran whole,
+  5,079 pictures, none late. The final film has not itself run there.
 - **NIGHTWHEEL** was watched, and a whole round counted: 2,431 pictures, none late.
   Since then it has had two repairs that only a PAL console would notice.
 - **LAST LIGHT** was watched and heard: picture and sound are right.

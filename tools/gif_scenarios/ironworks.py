@@ -5,9 +5,9 @@ record_pres_gif.py binds for it (`make sffx-core`).
 
 THE TAKE IS A PLAYER WHO READS THE GAME. Title, then straight on along the middle of
 the first rooms, z = 288, where no box stands. Whatever machine sees the player is turned to
-and shot. The clip opens THEN captures after one has come near: it has turned to face the
-player and no muzzle flash hides it, so that the still first frame says what the game is.
-It runs CLIP captures from there.
+and shot. The clip opens THEN captures after one has come near, as it goes up in flames in
+the middle of the picture, so that the still first frame says what the game is. It runs
+CLIP captures from there, as far as the furnace hall.
 
 SCREENSHOTS ONLY, as for every clip. A picture put together from video memory would show a
 band of the next one while the chip's pictures are being sent.
@@ -24,9 +24,9 @@ ROM = "ironworks"
 SETTLE = 61
 EXACT = True                            # a frame earlier or later is another fight
 CAPTURES = 900                          # a ceiling: the take closes itself
-CLIP = 108                              # captures kept: 5.4 s
+CLIP = 102                              # captures kept: 5.1 s
 NEAR = 210                              # world units
-THEN = 14                               # captures from there to the first one kept
+THEN = 32                               # captures from there to the first one kept
 
 W = MemoryType.SnesWorkRam
 TITLE, PLAY = 0, 2                      # MODE_* in game.inc

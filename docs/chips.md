@@ -24,8 +24,10 @@ composing two is refused at build time. MSU-1 exists on flash carts and in emula
 no cartridge from the console's own time carried it. It goes with any of the three.
 
 **Can I play it on hardware?** SuperFX, SA-1 and MSU-1 games run on a flash cart that has
-those cores. SuperForge FX is our own design: its core for the FXPak Pro is not published
-yet, so its games run in the emulator that `make sffx-core` builds.
+those cores. SuperForge FX is our own design. On an FXPak Pro it needs **a core of its own
+(`fpga_sffx.bi3`) and a firmware for the cart that knows it, and neither is published yet**,
+so its games run in the emulator that `make sffx-core` builds. On any other cart, firmware
+or emulator a game for it says NO SUPERFORGE FX CHIP.
 
 **Which game to copy:** `sffx_room` for SuperForge FX, `gsu_demo` for SuperFX, `sa1_demo`
 for SA-1, `msu1_demo` for MSU-1. Each is the smallest that shows a picture made with its chip.
@@ -94,7 +96,7 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | an earlier build ran, and was reported as "worked great". **It had the addressing fault NIGHTWHEEL showed** ([`sa1.md`](sa1.md) §5): on this cart every second image would have been the one before it, which a slow turn hides. The repaired build itself has not run there; its fix is the same shared routine, `sa1_cc1_open`, that NIGHTWHEEL's run confirmed |
 | `sffx_first` | our own core, first build | ran (2026-12-24): its flight through the hall at 30 pictures a second, none late; then flown freely with the pad, slowest picture 21.45 ms. Its last screen was not recorded. The cart is an FXPak Pro Rev D |
-| `ironworks`, **the build before this one** (md5 `06d150db…`) | our own core, a later build with 128 slots | ran (2026-12-25): its last page said PLAYED OK. 14,649 pictures, about eight minutes at 30 a second; longest 24.56 ms, 1 slow, 0 uploads late, 0 wrong words in the last picture. The uploads ended on the lines the emulator gives for that build, 227 and 33. **The build of this tree, `ec5b449c…`, has not run there**: it is the same game with newer display code |
+| `ironworks`, **an earlier build** (md5 `06d150db…`) | our own core, a later build with 128 slots | ran (2026-12-25): its last page said PLAYED OK. 14,649 pictures, about eight minutes at 30 a second; longest 24.56 ms, 1 slow, 0 uploads late, 0 wrong words in the last picture. The uploads ended on the lines the emulator gives for that build, 227 and 33. **The build of this tree, `eb9ab8f9…`, has not run there.** The one that did had the chip's old cart type, its black bands made with HDMA, the aiming mark a little higher and older models of the weapons |
 | `gsu_msu_proof` | sd2snes+ 3.0.1 | its result screen said PLAYED OK, with the solids at 60 pictures a second, the music and the data file right. **The film at its end was visibly wrong** (colours, streaks), which none of its counters saw; the cause is not known. Do not play `msu1_fmv2` film on a SuperFX cart |
 | `nightwheel` | sd2snes+ 3.0.1 | **watched: the picture is right.** Also read back (2026-12-24): one whole round, 2,431 pictures, none late, no wrong tile, and the emulator's own pixels at all 12 places looked at ([`nightwheel.md`](nightwheel.md) §6). The build read back was the one before today's; today's differs only on a PAL console (when it takes the chip for stopped, and the rate of three sounds). The first build had drawn wheel, pinion and moon broken up; the fault and its cure are confirmed (§10) |
 | `alpenglow` | sd2snes+ 3.0.1 | **the final film has not itself run there; the cut just before it was watched** (2026-12-25), and a flicker seen on an earlier cut is gone. The final one differs only in a road's lane lines and a painted lane. The earlier cut ran whole and was read back (2026-12-24): 5,079 of 5,079 pictures, none late. The chip's speed agreed with our simulation of it, and a probe read all of a 2 MB image right ([`alpenglow.md`](alpenglow.md) §1, §4, §5) |
@@ -117,9 +119,10 @@ the console still did.)
 Two limits on that table:
 
 - **Which builds.** For `alpenglow` and `nightwheel` see their rows. `last_light`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
-  build today to the bytes that ran. `sffx_first` ran as md5 `cdd2f36e…`; since then the
-  interrupts of the SuperForge FX games set the D register themselves, a repair it did not
-  need, having no sound driver. For `ironworks` see its row. The others ran as earlier builds.
+  build today to the bytes that ran. `sffx_first` ran as md5 `cdd2f36e…`, with the
+  chip's old cart type `$17`, and `ironworks` as `06d150db…`, with the same. Neither of those files
+  starts the chip in today's emulator: a cart of ours is type `$F4` now
+  ([`sffx.md`](sffx.md) §2). Their display code has changed too. The others ran as earlier builds.
   `msu1_fmv_demo` has since gained `apu_unmute`; the SA-1 ROMs have the
   addressing fix; they and `msu1_demo` have the engine's newer per-frame HDMA
   code. Those builds were checked in the emulator only.
