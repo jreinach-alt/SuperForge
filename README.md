@@ -24,11 +24,13 @@ the SNES, and a kit to make games for it.
 - **What it draws.** Textured, lit, depth-buffered triangles: 224 x 144 pixels in
   256 colours, 30 pictures a second, up to 368 triangles in a picture. The
   console's own processor runs the game and hands the chip a list.
-- **Where it has run.** In our build of the Mesen2 emulator, and once on a console:
-  on 2026-12-24 our test ROM `sffx_first` ran on a 1992 SNES with an FXPak Pro
-  flash cart (Rev D): a flight through a hall of pillars and flames, 30 pictures a
-  second, none late. The games for it have run in the emulator only. The FPGA core
-  for the cart is not published yet.
+- **Where it has run.** In our build of the Mesen2 emulator, and on one console, a 1992
+  SNES with an FXPak Pro flash cart (Rev D): our test ROM `sffx_first` on 2026-12-24,
+  and on 2026-12-25 Ironworks, played for about eight minutes at 30 pictures a second,
+  with no picture sent late. That was the build before this one; the build you get
+  here is the same game with newer display code and has run in the emulator only, as
+  have the other games for the chip ([details](docs/chips.md#what-has-run-on-a-real-console)).
+  The FPGA core for the cart is not published yet.
 - **How to try it.** `make sffx-core` builds the emulator (once, about 5 minutes on
   an idle machine with eight cores), `make ironworks` builds the game, and
   `python3 tools/play.py build/ironworks.sfc` opens it in a window.

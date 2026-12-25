@@ -8,12 +8,21 @@ is. Everything in it is made from arithmetic in this repository: level, machines
     python3 tools/play.py build/ironworks.sfc       play it, in a window
 
 It needs the emulator with the chip, `make sffx-core` (docs/sffx.md). Without the chip it says so and touches nothing.
-**It has run in the emulator only**, on no console so far. The part that sends the pictures to the screen follows
-the rule the SNES development manual gives for the oldest SNES processors (docs/01); that too is written after the manual and
-tested in the emulator only.
+**On a console.** The build before this one, md5 `06d150db…`, was played on 2026-12-25 on a 1992 NTSC SNES (CPU version 2) with
+an FXPak Pro and our FPGA core, which is not published yet. Its last page said PLAYED OK:
 
-**Which bytes.** This tree builds md5 `ec5b449c…`. A first package for a console run, `06d150db…`, is the same
-game with an earlier version of that sending part. No result of a console run is known for either.
+| | |
+|---|---|
+| pictures | 14,649, about eight minutes at 30 a second |
+| longest picture | 24.56 ms |
+| slow pictures | 1 |
+| late uploads | 0 |
+| wrong words in the last picture | 0 |
+| upload lines | 227 and 33, as in the emulator |
+
+**This tree builds `ec5b449c…`, and that build has run in the emulator only.** It is the same game; the part that sends the
+pictures to the screen is newer. It follows the rule the SNES development manual gives for the oldest SNES processors
+(CPU version 1, docs/01): written after the manual, tested in the emulator only.
 
 | button | does |
 |---|---|

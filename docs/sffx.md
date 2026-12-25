@@ -11,10 +11,17 @@ sits on the cartridge, as the coprocessors of the 1990s did.
 an FXPak Pro flash cart, where the chip is a core for the cart's FPGA. **That core is not
 published yet**, so for now you play what you make in the emulator.
 
-**What has run on a console.** One ROM, on 2026-12-24: `sffx_first` (section 8), which flies
-through the lantern hall of `sffx_hall`, on a 1992 NTSC SNES with an FXPak Pro (Rev D). 30
-pictures a second, none late, and then flown freely with the pad; slowest picture 21.45 ms.
-Every other game here, and every other number on this page, is the emulator's.
+**What has run on a console.** Two ROMs, on one 1992 NTSC SNES (CPU version 2) with an FXPak Pro
+(Rev D):
+
+- `sffx_first` (section 8) on 2026-12-24, which flies through the lantern hall of `sffx_hall`: 30
+  pictures a second, none late, and then flown freely with the pad; slowest picture 21.45 ms;
+- `ironworks` on 2026-12-25, played for about eight minutes: PLAYED OK, 14,649 pictures, longest
+  24.56 ms, 1 slow, 0 uploads late, 0 wrong words in the last picture.
+
+**Both were builds from before the last change to the display code** (`cdd2f36e…`, `06d150db…`): they
+still made the black bands with HDMA. What this tree builds (`ironworks`: `ec5b449c…`) has run in the
+emulator only. Every other game here, and every other number on this page, is the emulator's.
 
 | piece | where |
 |---|---|
@@ -482,7 +489,7 @@ video memory reads it at the first stop after `ES_SFV_SHOWN` has gone up, as `te
 
 ## 7. What is open
 
-- On hardware: one ROM has run once, on one console and one cart (above). Its power draw has not been
+- On hardware: two ROMs have run, on one console and one cart (above); today's display code has not. Its power draw has not been
   measured, and no PAL console has run anything.
 - Whether the console leaves the chip memory accesses during DMA (the table in section 3).
 - PAL runs by construction (25 pictures a second) and has not been measured.
@@ -492,7 +499,8 @@ video memory reads it at the first stop after `ES_SFV_SHOWN` has gone up, as `te
   cart RAM for the save, the frame stores included, and so it writes the card all through play. Until the save
   can be limited to the first 32 KB, carts are $F4 and the allocator refuses `battery = true`
   (`save_works` in `allocator/substrate.toml`).
-- No sound has been played while pictures render, neither SPC nor MSU-1.
+- MSU-1 sound has not been played while pictures render. The console's own sound has, in `ironworks`;
+  how it sounded on the console was not written down.
 
 ## 8. The first run on a console: `sffx_first`
 
