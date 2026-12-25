@@ -59,6 +59,12 @@ exit:
     sta f:US_RPT_LONG + HR_NMI
     lda f:ES_SFV_DIAG_LONG + SFV_D_END + 4
     sta f:US_RPT_LONG + HR_END
+    lda f:ES_SFV_DIAG_LONG + SFV_D_PART2
+    sta f:US_RPT_LONG + HR_PART2
+    lda f:ES_SFV_DIAG_LONG + SFV_D_GATE
+    sta f:US_RPT_LONG + HR_GATE
+    jsr sfv_verify
+    sta f:US_RPT_LONG + HR_DIFF
     jmp sfv_disarm
 
 tick:

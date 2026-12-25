@@ -87,7 +87,7 @@ def main():
     seconds = time.perf_counter() - t0
     end = dict(first_ram=first, cart_ram=m.read_region(MT.SnesSaveRam) if spec.get("cart_ram") else b"",
                text=m.read_bytes(MT.SnesVideoRam, 2 * sym["ES_V_TEXT_MAP"], 2048),
-               rpt=m.read_bytes(MT.SnesWorkRam, sym["US_RPT"], 16),
+               rpt=m.read_bytes(MT.SnesWorkRam, sym["US_RPT"], sym["US_RPT_SIZE"]),
                hud=m.read_bytes(MT.SnesVideoRam, 2 * sym["ES_V_SFV_MAP_TEXT"], 2048))
     (out / "run.pickle").write_bytes(pickle.dumps(dict(lists=lists, shown=shown, rows=rows, end=end, frames=n,
                                                        seconds=seconds)))

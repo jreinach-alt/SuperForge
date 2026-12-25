@@ -280,9 +280,14 @@ gives them out and none is 5. For the game that means:
   nothing in your hook; count, and return.
 - **Nothing may hold the interrupt up** for more than a line: no `sei`, no DMA of your own in play.
 - What comes too late is not sent, and the same picture goes again: 30 a second becomes less, the picture is never
-  torn. `ES_SFV_DIAG + SFV_D_END + 0` is the worst line on which the chain went on behind the NMI, below 231, and
-  `+ 4` the worst on which its last write was over, below 36. Put both on a result page: they are what a console can
-  tell you that an emulator cannot.
+  torn.
+
+*For the result page*, because a console can tell you what an emulator cannot. In `ES_SFV_DIAG`, all at worst since
+`sfv_start`: `SFV_D_END + 0`, the line on which the chain went on behind the NMI, below 231; `SFV_D_PART2`, the line
+that part ended on, below 262; `SFV_D_END + 4`, the line on which the last write was over, below 36; `SFV_D_GATE`, frames
+whose letterbox did not come, 0. At scene exit, before `sfv_disarm`, `jsr sfv_verify` reads the last picture back
+out of VRAM and CGRAM and returns in A how many of its 16,384 words are not what the chip drew. `warden` shows all of
+them.
 
 Measured with `warden` in the emulator, the worst of each run; no console has run it yet:
 
@@ -292,8 +297,12 @@ Measured with `warden` in the emulator, the worst of each run; no console has ru
 | 495 pictures with a sound driver, a song and an effect every 16 frames | 227 | 33 | none late, all equal |
 | the chip slowed to a mean of 31.1 ms | 227 | 33 | none late, none slow |
 | the interrupt, or the NMI, held up by 0 to 1.7 lines | 229 | 35 | none late |
-| both at once, up to 2.5 lines | 230 | 36 | a third sent again, none torn |
+| both at once, up to 2.5 lines | 230 | 36 | some sent again, none torn |
 | up to 3.4 lines | 231 | 36 | most sent again, none torn |
+
+And with an emulator made slower on purpose: every interrupt entered a line later, or every transfer started 600
+master clocks later, or every transfer 2 % slower, is still 30 whole pictures a second. A transfer 4 % slower is no
+picture at all, here and in `sffx_view`; every interrupt a line later stops `sffx_view` but not this.
 
 So two lines of delay fit, together, in all. A copy of all sprites in the hook (544 bytes, 3.5 lines) does not. On a
 PAL console there are 50 lines more, and 25 pictures a second (498 checked, all equal). The 65816 has about 122 lines of a display frame to

@@ -141,7 +141,7 @@ bytes = 2                # the live rows wait for the next chain
 
 [[claims.wram]]
 name = "sfv_diag"
-bytes = 28               # SFV_D_* (sffx_view.asm)
+bytes = 30               # SFV_D_* (sffx_view.asm)
 
 [[claims.wram]]
 name = "sfv_text"

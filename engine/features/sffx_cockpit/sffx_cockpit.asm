@@ -40,8 +40,13 @@
 ; ES_SFV_DIAG says how close it is, at worst since sfv_start. SFV_D_END + 0: the line the
 ; second part started on. It must stay under SFV_C_NMI. With an empty hook it is 227; what a
 ; game does in its hook moves it. SFV_D_END + 4: the line on which the last write was over. It
-; must stay under SFV_TOP: the letterbox opens at the end of the line before that. With an
-; empty hook it is 33 or 34 of 36. Two lines of delay fit, wherever they come from.
+; must stay under SFV_TOP: the letterbox opens at the end of that line. With an
+; empty hook it is 33 of 36. Two lines of delay fit, wherever they come from. SFV_D_PART2:
+; the line the second part ended on, under 262. SFV_D_GATE: frames whose letterbox did not
+; come. And sfv_verify reads a picture back.
+;
+; A version 1 processor can crash when a DMA ends right before an HDMA; three of these end
+; on lines that have one (so do sffx_view's). The version is $4210's low four bits.
 .ifndef SFV_COCKPIT
 .error "sffx_cockpit: define SFV_COCKPIT = 8 or 0 in main.asm, outside every scope"
 .endif
@@ -109,7 +114,8 @@ sfv_chain:
     beq @rts
     jsr sfv_rows_arm
     jsr sfv_black
-    jmp sfv_rows_go
+    jsr sfv_rows_go
+    stz z:ES_SFV_TEXTON                 ; (all the black is before them)
 @rts:
     .a16
     rts
@@ -182,43 +188,71 @@ sfv_chain:
     bcc :+
     sta f:ES_SFV_DIAG_LONG + SFV_D_END
 :   cmp #SFV_C_NMI
-    bcs @late
+    bcs @passed
     sbc #225                            ; C is 0: less 226
     asl a
     tax
     lda f:sfv_c_part2, x
     tay                                 ; Y = part 2's bytes
     SFV_FIRE
-    bne @short
+    bne @failed
+    jsr sfv_vcount                      ; it has to end before line 0, or VRAM did not
+    cmp #SFV_V_BOTTOM                   ;   take all of it. The count of bytes left would
+    bcc @passed                         ;   not say so
+    cmp f:ES_SFV_DIAG_LONG + SFV_D_PART2
+    bcc :+
+    sta f:ES_SFV_DIAG_LONG + SFV_D_PART2
+    ; ---- what is left, reckoned while there is nothing else to do ------------------------
+:   sty z:ES_SFV_WIN
+    ldx z:ES_SFV_PHASE
+    lda f:sfv_c_rest, x
+    sec
+    sbc z:ES_SFV_WIN
+    tay
+    lda #2                              ; sfv_note_end: the top's deadline
+    sta z:ES_SFV_WIN
     ; ---- line 0 ------------------------------------------------------------------------
 :   jsr sfv_vcount
     cmp #SFV_V_BOTTOM
     bcs :-
-    cmp #1
-    bcc :-
+    ; Is the screen black? A console may drop HDMA for a whole frame when a DMA ends right
+    ; before line 0's set-up (the version 2 processor's fault); then nothing is. The
+    ; channel's place in its table says it: behind the first entry
+    lda a:SFV_GATE_REGS + 8
+    cmp #(.loword(ES_BB_TABLE) + 3)
+    beq :+
+    ldx #SFV_D_GATE
+    jsr sfv_count
+    bra @late
+:   sep #$20
+    .a8
+:   lda a:$2137                         ; the count's low byte alone: line 0 is all it can
+    lda a:$213F                         ;   be mistaken for, and this sees line 1 begin a
+    lda a:$213D                         ;   quarter of a line sooner than sfv_vcount
+    beq :-
+    rep #$20
+    .a16
+    and #$00FF
 .ifdef SFV_LATE_SIM
     jsr sfv_late_sim
     jsr sfv_vcount
 .endif
     cmp #SFV_C_TOP
     bcs @late
-    sty z:ES_SFV_WIN
     ldx z:ES_SFV_PHASE
-    lda f:sfv_c_rest, x
-    sec
-    sbc z:ES_SFV_WIN
-    ldy #2                              ; sfv_note_end: the top's deadline
-    sty z:ES_SFV_WIN
-    cpx #0
     bne @shared
+    tya
     SFV_FIRE
     bne @short
     lda z:ES_SFV_TEXTON
     beq :+
     jsr sfv_rows_go
+    lda a:SFV_BC_REGS + 5
+    bne @short
 :   jsr sfv_vcount
     jsr sfv_note_end
-    bcs @late
+    bcs @late                           ; (and the rows go again with it)
+    stz z:ES_SFV_TEXTON
     lda #2
     sta z:ES_SFV_PHASE
     rts
@@ -231,6 +265,7 @@ sfv_chain:
     jmp sfv_again
 @shared:
     .a16
+    tya
     SFV_FIRE
     bne @short
     jsr sfv_vcount
@@ -297,10 +332,10 @@ sfv_rows_arm:
     rep #$20
     .a16
     rts
+; ...they are off the list once they are known to have got through
 sfv_rows_go:
     .a16
     .i16
-    stz z:ES_SFV_TEXTON
     lda #(ES_V_SFV_MAP_TEXT + (SFV_ROW0 + SFV_HUD_FIRST) * 32)
     sta a:$2116
     sep #$20
@@ -309,6 +344,99 @@ sfv_rows_go:
     sta a:$420B
     rep #$20
     .a16
+    rts
+
+; --- sfv_verify: is the picture on screen the one the chip drew? --------------------------
+; Reads the 504 tiles and the palette back out of VRAM and CGRAM and compares them with the
+; frame store. No guard and no counter can see a byte the console dropped; this does. For a
+; result page: ask at scene exit, before sfv_disarm. About a third of a second.
+; CONTRACT sfv_verify
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      A = words that differ, 0: none; $FFFF: cannot say (nothing shown yet, or a
+;             newer picture was begun)
+;   clobbers: A, X, Y, N, Z, C
+;   assumes:  scene exit (forced blank, NMI and IRQ masked), and that no list was
+;             submitted for the last six display frames (a fade out is longer)
+;   tail:     rts
+sfv_verify:
+    .a16
+    .i16
+    lda z:ES_SFV_SHOWN
+    beq @cannot
+    cmp z:ES_SFV_GO
+    bne @cannot
+    lda z:ES_SFV_PHASE
+    bpl @cannot
+    stz z:ES_SFV_WIN
+    dec z:ES_SFV_SHOWN                  ; (sfv_source names the next one's)
+    jsr sfv_source
+    inc z:ES_SFV_SHOWN
+    sta z:ES_SFX_PTR
+    sty z:ES_SFX_PTR + 2
+    sep #$20
+    .a8
+    lda #$80
+    sta a:$2115
+    rep #$20
+    .a16
+.ifdef SFV_SIM_DIRT                     ; a test build: one wrong word
+    lda #(ES_V_SFV_CHR_Z + 32)
+    sta a:$2116
+    lda #$5AA5
+    sta a:$2118
+.endif
+    lda f:sfv_excl_tab, x
+    ldx #(SFV_X_TILES * 32)
+    ldy #0
+    jsr @words
+    lda #ES_V_SFV_CHR_Z
+    ldx #(SFV_Z_TILES * 32)
+    jsr @words
+    ; ---- the palette lies behind them ---------------------------------------------------
+    ldx #SFV_PAL_BYTES
+    sep #$20
+    .a8
+    stz a:$2121
+@colour:
+    .a8
+    lda a:$213B
+    xba
+    lda a:$213B
+    and #$7F                            ; (bit 7 is the bus's)
+    xba
+    rep #$20
+    .a16
+    cmp [ES_SFX_PTR], y
+    beq :+
+    inc z:ES_SFV_WIN
+:   sep #$20
+    .a8
+    iny
+    iny
+    dex
+    dex
+    bne @colour
+    rep #$20
+    .a16
+    lda z:ES_SFV_WIN
+    rts
+@cannot:
+    .a16
+    lda #$FFFF
+    rts
+@words:                                 ; X words from VRAM word A, the store from Y on
+    .a16
+    sta a:$2116
+    lda a:$2139                         ; the first read is the one before
+:   lda a:$2139
+    cmp [ES_SFX_PTR], y
+    beq :+
+    inc z:ES_SFV_WIN
+:   iny
+    iny
+    dex
+    bne :--
     rts
 
 .if .defined(SFV_SIM_IRQ) .or .defined(SFV_SIM_NMI)

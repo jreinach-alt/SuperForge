@@ -24,7 +24,10 @@ HR_ERROR = 12                       ; the chip's error code
 HR_REFUSED = 14                     ; the test twin's refused stores
 HR_NMI   = 16                       ; the line the chain went on behind the NMI, at worst
 HR_END   = 18                       ; the line its last write was over, at worst
-HR_WORDS = 10
+HR_PART2 = 20                       ; the line part 2 of the upload was over, at worst
+HR_GATE  = 22                       ; times the letterbox did not come
+HR_DIFF  = 24                       ; words on screen that are not the chip's; $FFFF: not asked
+HR_WORDS = 13
 
 HALL_W = 224
 HALL_H = 144

@@ -3490,3 +3490,12 @@ like a broken upload (a worst line of 25,108). A line number above 261 means the
 **Power-on RAM looks like a running game — surprise, LOW.** The probe takes "armed" for true when the word is not 0. With
 a sound driver in the boot code the game's own clearing comes frames later, and the probe read noise as
 pictures. It now wants a count below 2 first.
+
+**"The transfer moved all its bytes" is not "VRAM has them" — surprise, HIGH.** A reader who had not seen the design and
+went by the hardware documents alone found two holes no run had shown: a part that runs into line 0, and a
+console that drops the letterbox's HDMA for a frame. In both the byte count reads 0 and the picture is
+damaged. Hence `SFV_D_PART2`, `SFV_D_GATE` and `sfv_verify`, which looks at VRAM itself.
+
+**A slowed emulator that was not slowed — clunky, MEDIUM.** `child_env()` turns SF_SFFX_CORE into the name the harness
+reads; set after that call it does nothing, and a sweep of eleven delays gave eleven equal lines. Equal numbers
+across a sweep mean the knob is not connected.

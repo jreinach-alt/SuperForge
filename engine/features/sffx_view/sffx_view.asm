@@ -118,7 +118,16 @@ SFV_D_RATE     = 20                            ; flips in the last second
 SFV_D_RCOUNT   = 22                            ; ...in this one
 SFV_D_RLEFT    = 24                            ; TICK: ok -- frames left of it, as SFV_D_RATE
 SFV_D_HZ       = 26                            ; 60 or 50
+.ifdef SFV_COCKPIT
+SFV_D_PART2    = SFV_D_END + 2                 ; the latest line part 2 ended on
+SFV_D_GATE     = 28                            ; times the letterbox did not come
+SFV_GATE_REGS  = $4300 + ES_H_BB_GATE_CH * 16
+.endif
+.ifdef SFV_COCKPIT
+SFV_DIAG_BYTES = 30
+.else
 SFV_DIAG_BYTES = 28
+.endif
 
 .assert ES_SFV_DIAG_SIZE >= SFV_DIAG_BYTES, error, "sffx_view: diag claim size"
 .assert ES_X_SFX_FRAMES_BUF_BYTES >= SFV_PIX_BYTES + SFV_PAL_BYTES, error, "sffx_view: a picture fits a frame store"
@@ -1113,6 +1122,9 @@ sfv_zero:
     dex
     dex
     bpl :-
+.ifdef SFV_COCKPIT
+    sta f:ES_SFV_DIAG_LONG + SFV_D_GATE
+.endif
     rts
 
 ; CONTRACT sfv_start
