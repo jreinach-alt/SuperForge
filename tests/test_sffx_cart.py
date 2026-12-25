@@ -297,3 +297,11 @@ def test_the_harness_refuses_a_core_without_the_chip(tmp_path, monkeypatch):
     monkeypatch.setenv("SF_SFFX_CORE", str(plain))
     with pytest.raises(sffx_core.SffxCoreError, match="without the SuperForge FX chip"):
         sffx_core.core_path()
+
+
+def test_a_test_asks_for_the_core_through_sffx_need():
+    """There the lack of it is a skip; asked for directly it is four red tests for everybody who
+    has not run `make sffx-core`, or has no vendor/sffx_chip (twice on 2026-12-25)."""
+    direct = [p.name for p in sorted((SUPERFORGE / "tests").glob("test_*.py"))
+              if p.name != Path(__file__).name and "env=sffx_core." in p.read_text()]
+    assert direct == [], f"use sffx_need.child_env: {direct}"

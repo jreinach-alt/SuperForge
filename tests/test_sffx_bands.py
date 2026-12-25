@@ -19,7 +19,7 @@ import pytest
 
 SUPERFORGE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SUPERFORGE / "vendor"))
-import sffx_core  # noqa: E402
+import sffx_need  # noqa: E402
 
 INIDISP, MDMAEN, HDMAEN = 0x2100, 0x420B, 0x420C
 VBLANK = range(225, 262)
@@ -31,7 +31,7 @@ VBLANK = range(225, 262)
 def test_no_hdma_and_a_blank_screen_at_every_transfer(rom, first, below):
     subprocess.run(["make", rom], cwd=SUPERFORGE, check=True, capture_output=True)
     r = subprocess.run([sys.executable, "tests/sffx_band_probe.py", f"build/{rom}.sfc", "400"], cwd=SUPERFORGE,
-                       capture_output=True, text=True, env=sffx_core.child_env())
+                       capture_output=True, text=True, env=sffx_need.child_env())
     assert r.returncode == 0, r.stderr[-1500:]
     events = json.loads(r.stdout)
     frames = {f for *_, f in events}
@@ -60,7 +60,7 @@ def test_every_screen_is_one_whole_picture(rom, args):
     late, none dim. Off the screen; the upload's other checks look at video memory."""
     subprocess.run(["make", rom], cwd=SUPERFORGE, check=True, capture_output=True)
     r = subprocess.run([sys.executable, "tests/sffx_screen_probe.py", f"build/{rom}.sfc", *map(str, args), "360"], cwd=SUPERFORGE,
-                       capture_output=True, text=True, env=sffx_core.child_env())
+                       capture_output=True, text=True, env=sffx_need.child_env())
     assert r.returncode == 0, r.stderr[-1500:]
     got = json.loads(r.stdout)
     frames = got["frames"]
