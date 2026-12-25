@@ -12,6 +12,7 @@ corners     into every corner of every room, running
 loads N     N rounds of every song the game loads: title, zone 1, the quiet before the Warden, his, again after a
             fall; for the twins that call the driver on every line of the screen (IWF_ROM names one)
 clock       steps of the world in 600 display frames (SF_REGION=pal: of 1/50 s)
+aim         a shot's spark against the aiming mark on real screenshots, four distances, both weapons
 sights      that what is played is seen: a shot, a machine, the figures, a hit
 """
 import json
@@ -67,6 +68,8 @@ class Watched(Bot):
         if self.m.read_byte(MT.SnesWorkRam, self.sym["ES_SM_CTL"]):
             self.fault("the game has left, and nobody asked for it")
         mode, zone = self.u16("US_MODE"), self.u16("US_ZONE")
+        if self.u16("ES_FADE_CTL") & 255 > 15:
+            self.fault("the light has run over its end: a black screen")
         if mode not in (2, 6):
             return
         stands, world = self.stands[zone], self.worlds[zone]
@@ -138,7 +141,7 @@ def finish(g, _n):
     g.press("start")
     g.run(120)
     page = bytes(b & 255 for b in g.m.read_bytes(MT.SnesVideoRam, 2 * g.sym["ES_V_TEXT_MAP"], 2048)[::2])
-    words = [g.m.read_u16(MT.SnesWorkRam, g.sym["US_RPT"] + 2 * i) for i in range(13)]
+    words = [g.m.read_u16(MT.SnesWorkRam, g.sym["US_RPT"] + 2 * i) for i in range(11)]
     out.update(report=words, scene=g.m.read_byte(MT.SnesWorkRam, g.sym["ES_SM_CTL"]), page_tiles=len(set(page)))
     g.press("start")
     g.run(150)
@@ -196,7 +199,7 @@ def hands(g, n):
     begin(g)
     zone = 1 if n % 5 == 4 else 0                          # 4: with the Warden; 3: beside the lift, again and again
     if zone:
-        g.poke("US_LEAD", 4), g.poke("US_OVER", 0), g.poke("US_MODE", 8)
+        g.leave(4)
         g.run(80)
     world, stands = g.worlds[zone], g.stands[zone]
     cells = np.argwhere(stands & (world.flags & (EXIT | DOOR) == 0))
@@ -215,7 +218,7 @@ def hands(g, n):
                 g.poke("US_SWITCH", 1), g.poke("US_KEY", 1)
                 g.put(440, 1090, 270, 0)
             elif now == 1 and g.u16("US_STEPS") > 600:       # twenty seconds there, then the title and the first zone
-                g.poke("US_LEAD", 0), g.poke("US_OVER", 0), g.poke("US_MODE", 8)
+                g.leave(0)
                 g.run(100)
         pad = [b for b, p in dict(up=0.62, down=0.08, l=0.12, r=0.12, y=0.4, b=0.4, a=0.12, x=0.12, select=0.03, start=0.01).items() if rng.random() < p]
         turn = rng.random()
@@ -324,8 +327,7 @@ def loads(g, n):
         out.append([what, "NEVER", song(), state(), g.u16("US_MODE")])
         return False
 
-    def leave(lead):
-        g.poke("US_LEAD", lead), g.poke("US_OVER", 0), g.poke("US_MODE", 8)
+    leave = g.leave
 
     ok = ends(3, "title")
     for k in range(n):
@@ -355,6 +357,68 @@ def clock(g, _n):
     was, slow = g.u16("US_STEPS"), g.diag()[5]
     g.run(600)
     return dict(steps=g.u16("US_STEPS") - was, slow_here=g.diag()[5] - slow, rate=g.diag()[10])
+
+
+def aim(g, _n):
+    """Twice the same shot, once with its spark taken away: what differs on the screen is the spark."""
+    begin(g)
+    walls = {116: (332, 164, 90), 212: (236, 164, 90), 284: (220, 164, 0), 412: (612, 260, 90)}
+
+    def ready(place, gun, mark=1):
+        g.run(4)                                    # the trigger is let go
+        for i in range(24):
+            g.poke("US_A_STATE", 0, 2 * i)
+        for i in range(4):
+            g.poke("US_E_KIND", 0xFFFF, 2 * i)
+        for name, v in dict(US_GUNS=3, US_GUN=2 * gun, US_CHARGES=20, US_TACKS=90, US_GT=60, US_SWAP=0, US_HP=100, US_STEPS=1000).items():
+            g.poke(name, v)
+        g.m.write_bytes(MT.SnesWorkRam, g.sym["US_OPT"] + 8, bytes((mark, 0)))
+        g.put(*place, 0)
+
+    def picture_comes():
+        n = g.u16("ES_SFV_SHOWN")
+        while g.u16("ES_SFV_SHOWN") == n:
+            g.run(1)
+
+    def shot(place, gun, spark, late):
+        ready(place, gun)
+        g.run(20 + 2 * late)
+        picture_comes()
+        g.poke("US_STEPS", 1000)
+        g.run(2, "b")
+        g.pad = {}                                  # (the screenshots hold what was held last)
+        out = []
+        for _ in range(8):
+            if not spark:
+                for i in range(4):
+                    g.poke("US_E_KIND", 0xFFFF, 2 * i)
+            out.append(g.screen())
+        return out
+
+    def middle(differs):
+        differs[:50], differs[112:], differs[:, :102], differs[:, 122:] = False, False, False, False
+        ys, xs = np.nonzero(differs)
+        return ((xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2, len(xs)) if len(xs) else None
+
+    out = {}
+    for gun in (0, 1):
+        for far, place in walls.items():
+            pics = []
+            for mark in (1, 0):
+                ready(place, gun, mark)
+                g.run(20)
+                picture_comes()
+                g.poke("US_STEPS", 1000)
+                g.run(4)
+                pics.append(g.screen())
+            mark = middle((pics[0] != pics[1]).any(2))
+            off = []
+            for late in range(3):
+                seen = [middle((a != b).any(2)) for a, b in zip(shot(place, gun, True, late), shot(place, gun, False, late))]
+                best = max((s for s in seen if s), key=lambda s: s[2], default=None)
+                off.append(best and [best[0] - mark[0], best[1] - mark[1]])
+            out[f"{('tacker', 'breaker')[gun]} {far}"] = dict(mark=mark[:2], spark=off)
+    return dict(aim=out)
 
 
 def sights(g, _n):

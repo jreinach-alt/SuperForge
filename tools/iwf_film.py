@@ -79,7 +79,7 @@ def main():
             g.run(100)
         g.run(150)
     else:
-        g.poke("US_GUNS", 3), g.poke("US_CHARGES", 24), g.poke("US_TACKS", 90), g.poke("US_LEAD", 4), g.poke("US_OVER", 0), g.poke("US_MODE", 8)
+        g.poke("US_GUNS", 3), g.poke("US_CHARGES", 24), g.poke("US_TACKS", 90), g.leave(4)
         g.run(80)
     if what != "zone1":
         print("the Warden", iwf_drive.play_warden(g), g.frames)

@@ -105,7 +105,7 @@ shot_made:
     sta a:US_NOISE
     rts
 
-; the player's place in the ray's words, at the height of the hands
+; the player's place in the ray's words, at the height of the hands: what a machine is hit by
 shot_from:
     .a16
     .i16
@@ -243,12 +243,21 @@ shoot_line:
     stz z:US_N
     jmp shoot_wall
 
-; US_N = an angle off the middle: a spark where that line ends
+; US_N = an angle off the middle: a spark where that line ends. It runs from the eye through the
+; aiming mark, so the spark lies on the mark however far the wall is; a pixel of scatter round it
 shoot_wall:
     .a16
     .i16
     jsr shot_from
-    lda z:US_YAW
+    jsr eye_height                  ; as the picture has it, with the walk's bob
+    lda z:US_K
+    sta z:FPW_Y
+    jsr random
+    and #127
+    sec
+    sbc #64
+    clc
+    adc z:US_YAW
     clc
     adc z:US_N
     pha                             ; WIDTH-RISK: A16 push, A16 pull
@@ -264,9 +273,9 @@ shoot_wall:
     .endrepeat
     sta z:FPW_RZ
     jsr random
-    and #15
+    and #7
     sec
-    sbc #8
+    sbc #(IW_MARK_FALL + 4)
     sta z:FPW_RY
     lda #64
     jsr fpw_ray_go

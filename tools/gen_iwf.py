@@ -36,8 +36,12 @@ DOOR_STEP = 9                                                 # game.inc: FPW_DO
 ENEMY, ENEMY2, GUN_T, GUN_B, SHEET = 21, 22, 23, 24, 25    # material slots behind the world's
 FX0, FX_SLOTS = 26, 6
 CUT = dl.CUTOUT
-GUN_SCALE, FAR_Z = 16, 130                                  # view-space models are drawn at 1/16
+EYE_SCALE, FAR_Z = 16, 130                                  # text and the mark hang 130 / 16 units before the eye
+GUN_SCALE = 32 / 3                                          # the weapons: far enough that no kick takes them through the
+SWAY = 1.5                                                  # chip's near plane, 8 units; draw.asm's kick and sway are for it
 TEXT_SCALE = 64
+MARK_DOWN = 8                                               # pixels: the aiming mark under the level of the eye. At 200 units
+                                                            # it lies on a machine's middle, 47 over the floor
 FX = ["flash_t", "flash_b", "spark0", "spark1", "spark2", "oil0", "oil1", "bolt", "orb", "burst0", "burst1", "burst2", "burst3"]
 # half width, height, how far its foot lies below the point it marks (world units; the flashes: view units x 16)
 FX_SIZE = dict(flash_t=(30, 60), flash_b=(54, 108), spark0=(7, 14), spark1=(9, 18), spark2=(10, 20), oil0=(9, 18), oil1=(13, 26),
@@ -139,7 +143,7 @@ def poses(image, model, texture_slot):
 
 def text_list(image, slot, s, t, w, h=10, scale=1, centre=True):
     """A line of text for the view-space matrix at 1 / TEXT_SCALE: its middle top at the origin."""
-    k = FAR_Z / 140 * (TEXT_SCALE / GUN_SCALE) * scale
+    k = FAR_Z / 140 * (TEXT_SCALE / EYE_SCALE) * scale
     m = dl.Mesh()
     x0 = -w / 2 if centre else 0
     m.quad((x0 * k, 0, 0), (w * k, 0, 0), (0, -h * k, 0), (w - 1 / 32, h - 1 / 32), slot, lambda p: 255, (1, 1), (s, t))
@@ -315,6 +319,7 @@ def build(dest):
     for g in ("tacker", "breaker"):
         x, y, z = art.POINTS[g]["muzzle"]
         eq.update({f"MUZZLE_{g.upper()}_{a}": round(v * 256 / GUN_SCALE) & 0xFFFF for a, v in zip("XYZ", (x, y, z))})
+    eq.update(FLASH_DOWN_TACKER=330, FLASH_DOWN_BREAKER=600)   # the flash's foot under the muzzle, units x 256
     # ---- sprites: records and lists
     # ...in three sizes, so that none stands wider on the screen than MOST pixels to each side of its
     # middle: the whole one from FX_NEAR on, half of it from half that distance, else a quarter
@@ -347,17 +352,19 @@ def build(dest):
     eq["IDENT"] = image.add(dl.yaw_matrix(0, (0, 0, 0)))
     s, t, w = at["MARK"]
     eq["MARK"] = text_list(image, SHEET, s, t, w)
-    eq["MARK_AT"] = image.add(dl.matrix((256, 0, 0, 0, 256, 0, 0, 0, 256), (0, round(4.5 * FAR_Z / 140 / GUN_SCALE * 256), round(FAR_Z / GUN_SCALE * 256))))
+    eq["MARK_AT"] = image.add(dl.matrix((256, 0, 0, 0, 256, 0, 0, 0, 256), (0, round((4.5 - MARK_DOWN) * FAR_Z / 140 / EYE_SCALE * 256), round(FAR_Z / EYE_SCALE * 256))))
+    eq["MARK_FALL"] = round(512 * MARK_DOWN / 140)            # how far a shot's line goes down in a step of 16 units
+    eq["GUN_SIZE"] = round(16384 / GUN_SCALE)
     eq["VIEW0"] = image.add(dl.view_matrix(0, 0, (0, 0, 0)))
-    eq["TEXT_Z"] = round(FAR_Z / GUN_SCALE * 256)
-    eq["PX"] = round(FAR_Z / GUN_SCALE / 140 * 256 * 16)      # a pixel at the text's distance, units x 4,096
+    eq["TEXT_Z"] = round(FAR_Z / EYE_SCALE * 256)
+    eq["PX"] = round(FAR_Z / EYE_SCALE / 140 * 256 * 16)      # a pixel at the text's distance, units x 4,096
     # ---- sines for the machines, 256 to a turn and a quarter more for the cosine: whole as 1.15, and a
     # quarter of the size as 2.14
     tab.add("SIN15", struct.pack("<320h", *(round(32767 * math.sin(math.tau * i / 256)) for i in range(320))))
     tab.add("SINQ", struct.pack("<320h", *(round(4096 * math.sin(math.tau * i / 256)) for i in range(320))))
     # ---- the Warden's round, 256 places: x and z off the middle of its floor, how high it hovers
     turn = [2 * math.pi * i / 256 for i in range(256)]
-    tab.add("ROUND", b"".join(struct.pack("<3h", *(round(v * 32) for v in (84 * math.sin(2 * a), 92 * math.sin(3 * a + 0.6), 66 + 7 * math.sin(8 * a)))) + bytes(2) for a in turn))
+    tab.add("ROUND", b"".join(struct.pack("<3h", *(round(v * 32) for v in (84 * math.sin(2 * a), 92 * math.sin(3 * a + 0.6), 58 + 7 * math.sin(8 * a)))) + bytes(2) for a in turn))
     # ---- the zones
     for z in (level.foundry(), level.crucible()):
         print(z.name)

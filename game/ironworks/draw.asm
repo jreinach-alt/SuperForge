@@ -499,8 +499,6 @@ actor_pose:
 :   rts
 
 ITEM_FAR   = 370 * UNIT             ; 740 units
-FLASH_DOWN = 220                    ; the flash's foot under the muzzle, units x 256
-FLASH_DOWN_B = 400
 draw_items:
     .a16
     .i16
@@ -798,8 +796,12 @@ draw_hands:
     ASR16
     ASR16
     ASR16
-    ASR16                           ; +-128: half a unit, 5 pixels
+    ASR16                           ; +-128...
     sta z:US_DX
+    ASR16
+    clc
+    adc z:US_DX
+    sta z:US_DX                     ; ...and half as much again: 3/4 of a unit, 5 pixels
     lda z:US_BOB
     asl a
     jsr sffx_sin
@@ -807,6 +809,10 @@ draw_hands:
     .repeat 8
     lsr a
     .endrepeat
+    sta z:US_DZ
+    lsr a
+    clc
+    adc z:US_DZ
     eor #$FFFF
     sta z:US_DZ
 @kick:
@@ -843,7 +849,7 @@ draw_hands:
     sta z:US_DZ
 :   plx
     ; ---- the matrix ----------------------------------------------------------------------
-    lda #(4 << 8)                   ; 1 / 16
+    lda #IW_GUN_SIZE
     jsr mtx_plain
     SFFX_CMD_PTR SFFX_MODEL, 0, 0
     jsr gun_pose                    ; A = which picture
@@ -871,7 +877,7 @@ draw_hands:
     sta z:US_DX
     lda z:US_DZ
     clc
-    adc #.loword(IW_MUZZLE_TACKER_Y - FLASH_DOWN)
+    adc #.loword(IW_MUZZLE_TACKER_Y - IW_FLASH_DOWN_TACKER)
     sta z:US_DZ
     lda z:US_D
     clc
@@ -887,7 +893,7 @@ draw_hands:
     sta z:US_DX
     lda z:US_DZ
     clc
-    adc #.loword(IW_MUZZLE_BREAKER_Y - FLASH_DOWN_B)
+    adc #.loword(IW_MUZZLE_BREAKER_Y - IW_FLASH_DOWN_BREAKER)
     sta z:US_DZ
     lda z:US_D
     clc
@@ -909,9 +915,11 @@ draw_hands:
     rts
 
 KICK_STEPS = 8
-kick_t: .word 230, 130, 60, 20, 0, 0, 0, 0      ; units x 256, by steps since the shot
-kick_b: .word 600, 520, 400, 280, 180, 100, 50, 20
-dips:   .word 0, 200, 420, 700, 1000, 1300, 1000, 700, 420, 200, 60
+; Units x 256, by steps since the shot. The nearest corner of a weapon stays more than 8 units from the eye even
+; at the largest kick, or the chip cuts its back away and one looks into it (tests/iwf_solid.py)
+kick_t: .word 345, 195, 90, 30, 0, 0, 0, 0
+kick_b: .word 900, 780, 600, 420, 270, 150, 75, 30
+dips:   .word 0, 300, 630, 1050, 1500, 1950, 1500, 1050, 630, 300, 90
 
 ; A = the size (1.0 = 64 << 8); US_DX, US_DZ, US_D = right, up, ahead, units x 256, signed ->
 ; a matrix that does not turn. X kept
@@ -1235,7 +1243,7 @@ text_pause:
     lda #42
     jmp text_cursor_at
 ; how near the pictures' upload comes to its limits, on line A: the line it goes on after the NMI
-; (231 is too late) and the line it is done on (36 is). For a photograph of a console
+; (233 is too late) and the line it is done on (36 is). For a photograph of a console
 text_timing:
     .a16
     .i16

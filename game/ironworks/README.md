@@ -8,8 +8,10 @@ is. Everything in it is made from arithmetic in this repository: level, machines
     python3 tools/play.py build/ironworks.sfc       play it, in a window
 
 It needs the emulator with the chip, `make sffx-core` (docs/sffx.md). Without the chip it says so and touches nothing.
-**On a console.** The build before this one, md5 `06d150db…`, was played on 2026-12-25 on a 1992 NTSC SNES (CPU version 2) with
-an FXPak Pro and our FPGA core, which is not published yet. Its last page said PLAYED OK:
+
+**On a console** it needs an FXPak Pro with our core for the chip and a cart firmware that knows it. Neither is published yet.
+An earlier build, md5 `06d150db…`, was played on 2026-12-25 on a 1992 NTSC SNES (CPU version 2) with
+an FXPak Pro. Its last page said PLAYED OK:
 
 | | |
 |---|---|
@@ -18,10 +20,11 @@ an FXPak Pro and our FPGA core, which is not published yet. Its last page said P
 | slow pictures | 1 |
 | late uploads | 0 |
 | wrong words in the last picture | 0 |
-| upload lines | 227 and 33, as in the emulator |
+| upload lines | 227 and 33, as that build has them in the emulator |
 
-**This tree builds `ec5b449c…`, and that build has run in the emulator only.** It is the same game; the part that sends the
-pictures to the screen is newer. It follows the rule the SNES development manual gives for the oldest SNES processors
+**This tree builds `eb9ab8f9…`, and that build has run in the emulator only.** The one that was played had the chip's old
+cart type, black bands made with HDMA, the aiming mark a little higher and older models of the weapons. The part that
+sends the pictures to the screen follows the rule the SNES development manual gives for the oldest SNES processors
 (CPU version 1, docs/01): written after the manual, tested in the emulator only.
 
 | button | does |

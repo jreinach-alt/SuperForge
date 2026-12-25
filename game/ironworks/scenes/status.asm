@@ -78,10 +78,7 @@ enter:
     beq @result
     cmp #SFFX_WHY_ADAPTER
     beq :+
-    PAGE_PRINT s_nochip, 9
-    PAGE_PRINT s_nochip2, 11
-    PAGE_PRINT s_nochip3, 12
-    rts
+    jmp no_chip
 :   PAGE_PRINT s_adapter, 9
     PAGE_PRINT s_adapter2, 11
     PAGE_PRINT s_adapter3, 12
@@ -119,6 +116,21 @@ enter:
     and #$000F
     PAGE_NUMBER s_cpu, 20
     PAGE_PRINT s_again, 22
+    rts
+
+; a console, or an emulator, without the chip: what is missing, and what to do about it
+no_chip:
+    .a16
+    .i16
+    PAGE_PRINT s_nochip, 9
+    PAGE_PRINT s_nochip2, 11
+    PAGE_PRINT s_nochip3, 12
+    PAGE_PRINT s_nochip4, 14
+    PAGE_PRINT s_nochip5, 15
+    PAGE_PRINT s_nochip6, 16
+    PAGE_PRINT s_nochip7, 17
+    PAGE_PRINT s_nochip8, 19
+    PAGE_PRINT s_nochip9, 20
     rts
 
 ; the first thing that was wrong, as a string's address
@@ -237,8 +249,14 @@ text_pal:
     .word $0000, $2952, $56B5, $7FFF
 s_title:    .byte "SUPERFORGE FX  IRONWORKS", 0
 s_nochip:   .byte "NO SUPERFORGE FX CHIP", 0
-s_nochip2:  .byte "THIS GAME NEEDS A CARTRIDGE", 0
-s_nochip3:  .byte "WITH THE CHIP TO RUN", 0
+s_nochip2:  .byte "THIS GAME DRAWS WITH A CHIP", 0
+s_nochip3:  .byte "OF ITS OWN. TO PLAY IT:", 0
+s_nochip4:  .byte "FXPAK PRO: INSTALL THE", 0
+s_nochip5:  .byte "SUPERFORGE FX FIRMWARE AND", 0
+s_nochip6:  .byte "COPY FPGA_SFFX.BI3 TO THE", 0
+s_nochip7:  .byte "CARD'S SD2SNES FOLDER", 0
+s_nochip8:  .byte "EMULATOR: THE ONE THAT COMES", 0
+s_nochip9:  .byte "WITH THE SUPERFORGE KIT", 0
 s_adapter:  .byte "MULTIPLAYER ADAPTER FOUND", 0
 s_adapter2: .byte "UNPLUG IT WITH THE POWER", 0
 s_adapter3: .byte "OFF, THEN START AGAIN", 0

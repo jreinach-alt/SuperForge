@@ -116,6 +116,27 @@ def test_songs_load_whatever_interrupts_the_loader(tmp):
     assert old["caught"] > 200 and (old["stuck"] or any(any(w) for w in old["wrong_bytes"])), old
 
 
+def test_a_shot_goes_where_the_mark_points(tmp):
+    """The spark of a shot at a wall lies on the aiming mark at every distance: on real screenshots."""
+    for what, got in play(tmp, "aim")["aim"].items():
+        print(what, got)
+        assert got["mark"] == [112, 80], "the mark is not where the ray goes: 8 pixels under the level of the eye"
+        assert all(got["spark"]), f"{what}: no spark to be seen"
+        assert all(abs(x) <= 4 and abs(y) <= 4 for x, y in got["spark"]), (what, got)      # (it scatters by a pixel or two)
+
+
+def test_nobody_sees_into_a_weapon():
+    """Both weapons in every pose, wherever kick, sway and the change put them, and turned 12 degrees more each way; the
+    things to pick up from all round. No pixel may show a side that looks away, and none come so near that the chip's
+    near plane takes its back off (it did, at every shot of the breaker)."""
+    import iwf_solid
+    for gun in ("tacker", "breaker"):
+        assert iwf_solid.nearest(gun) > iwf_solid.NEAR + 1
+        holes = iwf_solid.survey(gun)
+        assert all(n == 0 for n, *_ in holes.values()), (gun, holes)
+    assert all(n == 0 for n, *_ in iwf_solid.things().values())
+
+
 def test_what_is_played_is_seen(tmp):
     got = play(tmp, "sights")
     assert got["shots"] >= 1 and got["shot"] > 600, "a shot does not show"

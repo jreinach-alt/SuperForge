@@ -205,6 +205,41 @@ class Solid:
             self.face(b, disc, end, d, glow)
         return self
 
+    def block(self, near, far, piece, ends=None):
+        """Closed: two outlines with the same corners in the same turn, and what lies between them. Bent sides are
+        folded along a diagonal. ends: the piece of the two outlines."""
+        near, far = np.array(near, float), np.array(far, float)
+        mid, n = (near.mean(0) + far.mean(0)) / 2, len(near)
+        disc = [(.5 + .5 * math.sin(2 * math.pi * (i + .5) / n) * 1.41, .5 - .5 * math.cos(2 * math.pi * (i + .5) / n) * 1.41) for i in range(n)]
+        sides = [(near, disc, ends or piece), (far, disc, ends or piece)]
+        sides += [((near[i], near[(i + 1) % n], far[(i + 1) % n], far[i]), ((0, 0), (1, 0), (1, 1), (0, 1)), piece) for i in range(n)]
+        for p, uv, look in sides:
+            p = np.array(p)
+            k = np.cross(p[1] - p[0], p[2] - p[0])
+            bent = len(p) == 4 and abs((p[3] - p[0]) @ k) > .8 * np.linalg.norm(k)
+            for part in ((0, 1, 2), (0, 2, 3)) if bent else (range(len(p)),):
+                self.face([p[i] for i in part], [uv[i] for i in part], look, p.mean(0) - mid)
+        return self
+
+    def mouth(self, p0, p1, outer, inner, deep, n, rim, dark, turn=.5, glow=False):
+        """What closes a barrel at p1, seen from before it: a rim from outer to inner, a throat that narrows
+        to deep at p0, its ground. dark: a round piece; the throat takes its colours from the middle of it."""
+        p0, p1 = np.array(p0, float), np.array(p1, float)
+        d = (p1 - p0) / np.linalg.norm(p1 - p0)
+        e = np.array((0, 0, 1.0)) if abs(d[2]) < .9 else np.array((0, 1.0, 0))
+        e = e - d * (e @ d)
+        e /= np.linalg.norm(e)
+        f = np.cross(d, e)
+        way = [(math.cos(t), math.sin(t)) for t in (2 * math.pi * (i + turn) / n for i in range(n))]
+        ring = lambda c, r: [c + r * (x * e + y * f) for x, y in way]
+        on = lambda r: [(.5 + r * y, .5 - r * x) for x, y in way]
+        a, b, c = ring(p1, outer), ring(p1, inner), ring(p0, deep)
+        for i in range(n):
+            j = (i + 1) % n
+            self.face([a[i], a[j], b[j], b[i]], [(0, 1), (1, 1), (1, .85), (0, .85)], rim, d, glow)
+            self.face([b[i], b[j], c[j], c[i]], [on(.34)[i], on(.34)[j], on(.16)[j], on(.16)[i]], dark, p1 - (b[i] + b[j]) / 2)
+        return self.face(c, on(.16), dark, d)
+
     def turn(self, axis, degrees, about=(0, 0, 0)):
         R, o = rot(axis, degrees), np.array(about, float)
         for f in self.faces:
@@ -335,31 +370,40 @@ def paint_tacker():
 
 
 def tacker(back=0, hot=False):
-    """back: 0 at rest .. 1 the barrel driven home."""
+    """back: 0 at rest .. 1 the barrel driven home. Closed from every side: tests/iwf_solid.py looks."""
     n = lambda: Solid("tacker")
-    s = n()                                         # the case: seen from behind, above and its left
-    s.box((-12, -16, 0), (12, 8, 40), dict(left="side", back="back"))
+    s = n()                                         # the case: a block with one edge taken off
+    s.box((-12, -16, 0), (12, 8, 40), dict(left="side", back="back", bottom="side"))
+    s.face([(12, 14, 0), (12, 14, 40), (12, -16, 40), (12, -16, 0), (12, 8, 0)], [(0, 0), (1, 0), (1, 1), (0, 1), (0, .2)], "side", (1, 0, 0))  # (a corner where the back has one)
     s.plate((-12, 8, 40), (-6, 14, 40), (-6, 14, 0), (-12, 8, 0), "top", (-1, 1, 0), uv=(0, 0, .35, 1))
     s.plate((-6, 14, 40), (12, 14, 40), (12, 14, 0), (-6, 14, 0), "top", (0, 1, 0))
     s.face([(-6, 14, 0), (12, 14, 0), (12, 8, 0), (-12, 8, 0)], [(.2, 0), (1, 0), (1, .3), (0, .3)], "back", (0, 0, -1))
+    s.face([(-6, 14, 40), (12, 14, 40), (12, -16, 40), (-12, -16, 40), (-12, 8, 40)], [(.2, 0), (1, 0), (1, 1), (0, 1), (0, .2)], "back", (0, 0, 1))
     slide, glow = 26 * back, hot
-    s.tube((0, 2, 38), (0, 2, 104 - slide), 10, 9, 6, "coil_hot" if hot else "coil", only=(3, 4, 5, 0), turn=.5, glow=glow)
-    s.tube((0, 2, 96 - slide), (0, 2, 118 - slide), 14, 12, 6, "collar", cap="ring", only=(3, 4, 5, 0), turn=.5)
-    g = n().tube((0, 24, 6), (0, 24, 7), 11, 11, 6, "gauge", cap="gauge_low" if back > .4 else "gauge", only=())
+    s.tube((0, 2, 38), (0, 2, 104 - slide), 10, 9, 6, "coil_hot" if hot else "coil", turn=.5, glow=glow)
+    s.tube((0, 2, 96 - slide), (0, 2, 118 - slide), 14, 12, 6, "collar", cap="ring", turn=.5)
+    s.mouth((0, 2, 108 - slide), (0, 2, 118 - slide), 12, 8, 6, 6, "collar", "ring")
+    face = "gauge_low" if back > .4 else "gauge"
+    g = n().tube((0, 24, 5), (0, 24, 9), 11, 11, 6, "collar", cap=face, end="back")
     s.add(g.turn((1, 0, 0), 20, (0, 14, 6)).move(2, -2, 0))
-    s.tube((-17, -9, 12), (-17, -9, 66), 8, 8, 6, "bottle", only=(3, 4, 5), turn=.5)
-    s.plate((-27, -2, 34), (-11, -2, 34), (-13, -4, 4), (-33, -4, 4), "glove", (0, 1, 0))            # a glove round the bottle
-    s.plate((-27, -2, 34), (-33, -4, 4), (-46, -40, -4), (-38, -36, 28), "glove", (-1, .3, 0), uv=(0, 0, 1, 1))
+    s.tube((-17, -9, 12), (-17, -9, 66), 8, 8, 6, "bottle", cap="ring", end="ring", turn=.5)
+    s.block([(-27, -2, 34), (-11, -2, 34), (-13, -4, 4), (-33, -4, 4)], [(-29, -15, 34), (-13, -15, 34), (-14, -17, 4), (-34, -17, 4)], "glove")    # a glove round the bottle
+    s.block([(-27, -2, 34), (-33, -4, 4), (-46, -40, -4), (-38, -36, 28)], [(-15, -8, 34), (-19, -10, 4), (-30, -43, -4), (-22, -39, 28)], "glove")
     return s.turn((0, 1, 0), -14).turn((1, 0, 0), -9).move(56, -62, 138)
+
+
+def muzzle(gun):
+    """The middle of its farthest ring."""
+    p = np.vstack([f.p for f in gun.faces])
+    end = p[p[:, 2] > p[:, 2].max() - 8]
+    return tuple(int(round(c)) for c in (end.min(0) + end.max(0)) / 2)
 
 
 def make_tacker():
     paint_tacker()
     sun = np.array((-.5, .8, -.35)) / math.sqrt(.5 ** 2 + .8 ** 2 + .35 ** 2)       # a gun is lit from behind the eye
     model("tacker", dict(idle=tacker(), fire0=tacker(1, True), fire1=tacker(.5)), 1, sun, 1.12)
-    tip = tacker().faces                             # the collar's far ring
-    end = np.mean([p for f in tip for p in f.p if p[2] > max(q[2] for g in tip for q in g.p) - 6], 0)
-    POINTS["tacker"] = dict(muzzle=tuple(int(round(c)) for c in end))
+    POINTS["tacker"] = dict(muzzle=muzzle(tacker()))
 
 
 # ---- the stoker: a furnace on two short legs -----------------------------------------------------------------
@@ -1171,26 +1215,28 @@ def paint_breaker():
 
 def breaker(tip=0, back=0, hot=False, chamber="empty", hand=None):
     """tip: degrees the barrel hangs open on its hinge. hand: where the left glove is, 0 at the
-    barrel .. 1 at the open breech."""
+    barrel .. 1 at the open breech. Closed from every side: tests/iwf_solid.py looks."""
     n = lambda: Solid("breaker")
-    s = n()                                         # the breech block
-    s.box((-15, -20, 0), (15, 8, 40), dict(left="side", back="back"))
+    s = n()                                         # the breech block, one edge taken off
+    s.box((-15, -20, 0), (15, 8, 40), dict(left="side", back="back", bottom="side"))
+    s.face([(15, 15, 0), (15, 15, 40), (15, -20, 40), (15, -20, 0), (15, 8, 0)], [(0, 0), (1, 0), (1, 1), (0, 1), (0, .2)], "side", (1, 0, 0))
     s.plate((-15, 8, 40), (-8, 15, 40), (-8, 15, 0), (-15, 8, 0), "top", (-1, 1, 0), uv=(0, 0, .35, 1))
     s.plate((-8, 15, 40), (15, 15, 40), (15, 15, 0), (-8, 15, 0), "top", (0, 1, 0))
     s.face([(-8, 15, 0), (15, 15, 0), (15, 8, 0), (-15, 8, 0)], [(.2, 0), (1, 0), (1, .3), (0, .3)], "back", (0, 0, -1))
-    cock = n().box((-3, 13, 2), (4, 25, 10), dict(back="tube", left="tube", top="bell"), top=(1, .6))
+    s.face([(-8, 15, 40), (15, 15, 40), (15, -20, 40), (-15, -20, 40), (-15, 8, 40)], [(.2, 0), (1, 0), (1, 1), (0, 1), (0, .2)], "back", (0, 0, 1))
+    cock = n().box((-3, 13, 2), (4, 25, 10), dict(back="tube", left="tube", right="tube", front="tube", top="bell", bottom="bell"), top=(1, .6))
     s.add(cock.turn((1, 0, 0), (-34 if hot else 0) + (30 if tip else 0), (0, 14, 6)))
-    b = n()
-    side = (1, 2, 3, 4, 5) if tip > 30 else (4, 5, 6, 7, 0)     # hanging open it shows its underside
-    b.tube((0, 0, 40), (0, 0, 92), 15, 14, 8, "tube_hot" if hot else "tube", only=side, turn=.5, cap=chamber)
-    b.tube((0, 0, 90), (0, 0, 112), 15, 23, 8, "bell_hot" if hot else "bell", only=side, turn=.5, glow=hot)
+    b = n()                                         # the barrel: tube, bell and throat are one skin
+    b.tube((0, 0, 40), (0, 0, 90), 15, 14, 8, "tube_hot" if hot else "tube", cap=chamber if tip else None)     # (shut, its end is in the breech)
+    b.tube((0, 0, 90), (0, 0, 112), 14, 23, 8, "bell_hot" if hot else "bell", glow=hot)
+    b.mouth((0, 0, 94), (0, 0, 112), 23, 20, 9, 8, "bell_hot" if hot else "bell", "empty", glow=hot)
     s.add(b.turn((1, 0, 0), tip, (0, -16, 68)).move(0, 0, -back))
-    g = n()
-    g.plate((-26, -4, 24), (-10, 4, 24), (-10, 2, -4), (-30, -8, -4), "glove", (-.4, 1, 0))
-    g.plate((-26, -4, 24), (-30, -8, -4), (-44, -52, -10), (-38, -46, 20), "glove", (-1, .3, 0))
+    g = n()                                         # the left hand under the barrel, and its arm
+    g.block([(-26, -4, 24), (-10, 4, 24), (-10, 2, -4), (-30, -8, -4)], [(-22, -16, 24), (-6, -18, 24), (-6, -20, -4), (-26, -20, -4)], "glove")
+    g.block([(-26, -4, 24), (-30, -8, -4), (-44, -52, -10), (-38, -46, 20)], [(-12, -14, 24), (-14, -18, -4), (-28, -57, -10), (-22, -51, 20)], "glove")
     at = 0 if hand is None else hand
     s.add(g.move(0 + 12 * at, -8 + 16 * at, 58 - 36 * at))
-    s.plate((13, -10, 6), (-7, -14, 2), (-2, -52, -4), (22, -52, 0), "glove", (0, .2, -1))
+    s.block([(13, -10, 6), (-7, -14, 2), (-2, -52, -4), (22, -52, 0)], [(13, -12, 22), (-7, -16, 18), (-2, -54, 12), (22, -54, 16)], "glove")      # the right one on the grip
     return s.turn((0, 1, 0), -13).turn((1, 0, 0), -7).move(52, -66, 142)
 
 
@@ -1199,9 +1245,7 @@ def make_breaker():
     sun = np.array((-.5, .8, -.35)) / math.sqrt(.5 ** 2 + .8 ** 2 + .35 ** 2)
     model("breaker", dict(idle=breaker(), fire0=breaker(back=12, hot=True), fire1=breaker(back=5), load0=breaker(tip=56, chamber="empty", hand=.35),
                           load1=breaker(tip=56, chamber="charged", hand=1), load2=breaker(tip=12, chamber="charged", hand=.3)), 1, sun, 1.12)
-    far = max(q[2] for f in breaker().faces for q in f.p)
-    end = np.mean([q for f in breaker().faces for q in f.p if q[2] > far - 8], 0)
-    POINTS["breaker"] = dict(muzzle=tuple(int(round(c)) for c in end))
+    POINTS["breaker"] = dict(muzzle=muzzle(breaker()))
 
 
 # ---- the Warden -----------------------------------------------------------------------------------------------------------
@@ -1438,20 +1482,25 @@ def make_items():
     paint_items()
     I = lambda: Solid("items")
     one = lambda name, s: model(name, dict(idle=s))
-    one("health", I().tube((0, 20, 0), (0, 0, 0), 7, 7, 6, "can", cap="can_top"))
-    one("health_big", I().tube((0, 24, 0), (0, 0, 0), 12, 13, 6, "can", cap="can_top"))
-    four = lambda a, b: dict(front=a, back=a, left=a, right=a, top=b)
+    one("health", I().tube((0, 20, 0), (0, 0, 0), 7, 7, 6, "can", cap="can_top", end="can_top"))
+    one("health_big", I().tube((0, 24, 0), (0, 0, 0), 12, 13, 6, "can", cap="can_top", end="can_top"))
+    four = lambda a, b: dict(front=a, back=a, left=a, right=a, top=b, bottom=b)
     one("tacks", I().box((-9, 0, -6), (9, 16, 6), four("tacks", "tacks_top"), top=.92))
     one("charges", I().box((-10, 0, -6), (10, 19, 6), four("charges", "charges_top"), top=.96))
     key, wheel = I(), I()                           # a valve key: a handwheel on a shaft with a square foot
     for z, look in ((1.2, 1), (-1.2, -1)):
         ring = [(12 * math.sin(i * math.pi / 3), 12 * math.cos(i * math.pi / 3), z) for i in range(6)]
         wheel.face(ring, [(.5 + a / 24, .5 - b / 24) for a, b, _ in ring], "wheel", (0, 0, look))
-    key.add(wheel.move(0, 16, 0)).tube((0, 10, 0), (0, 0, 0), 3, 4, 4, "shaft")
+    ring = [(12 * math.sin(i * math.pi / 3), 12 * math.cos(i * math.pi / 3)) for i in range(6)]
+    for i, (a, b) in enumerate(ring):               # its rim: the wheel's own light edge
+        c, e = ring[(i + 1) % 6]
+        wheel.face([(a, b, 1.2), (c, e, 1.2), (c, e, -1.2), (a, b, -1.2)], [(.3, .07), (.7, .07), (.7, .04), (.3, .04)], "wheel", (a + c, b + e, 0))
+    key.add(wheel.move(0, 16, 0)).tube((0, 10, 0), (0, 0, 0), 3, 4, 4, "shaft", cap="shaft", end="shaft")
     for f in key.faces:                             # brass that is meant to be found
         f.glow = True
     one("key", key)
-    one("breaker_item", I().tube((-20, 12, 0), (8, 13, 0), 6.5, 5, 4, "gun").tube((7, 13, 0), (21, 14, 0), 5, 9.5, 4, "bell"))
+    one("breaker_item", I().tube((-20, 12, 0), (7, 13, 0), 6.5, 5, 4, "gun", cap="gun").tube((7, 13, 0), (21, 14, 0), 5, 9.5, 4, "bell")
+        .mouth((11, 13.3, 0), (21, 14, 0), 9.5, 7.5, 4, 4, "bell", "charges"))
     one("barrel", Solid("barrel").tube((0, 40, 0), (0, 0, 0), 14, 14, 7, "side", cap="top", wrap=7))
 
 
@@ -1478,7 +1527,7 @@ for _make in (make_tacker, make_stoker, make_riveter, make_world, make_effects, 
 
 # ---- what the builder may ask of it ------------------------------------------------------------------------------
 
-BUDGET = dict(tacker=44, breaker=52, stoker=64, stoker_far=20, riveter=60, riveter_far=20, warden=220, barrel=20)
+BUDGET = dict(tacker=140, breaker=145, health=20, health_big=20, key=32, breaker_item=36, stoker=64, stoker_far=20, riveter=60, riveter_far=20, warden=220, barrel=20)
 
 
 def check():

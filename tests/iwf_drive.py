@@ -85,6 +85,11 @@ class Game:
         if yaw is not None:
             self.poke("US_YAW", round(yaw * 65536 / 360))
 
+    def leave(self, lead):
+        """Off to another place, as when the game sends one there (US_LEAD): it has gone dark first, or the light that
+        comes up in the new place starts from full and runs over the top, to a black screen."""
+        self.poke("US_LEAD", lead), self.poke("US_OVER", 0), self.poke("ES_FADE_CTL", 0), self.poke("US_MODE", 8)
+
     def settle(self):
         """Video memory holds the picture on the screen whole only until the next one's upload is half done: by the end
         of every second display frame the tiles both buffers share are partly the next one's (the console shows none
@@ -92,6 +97,19 @@ class Game:
         if self.u16("ES_SFV_PHASE") == 2:
             self.m.advance(1, self.pad)
             self.frames += 1
+
+    def screen(self):
+        """One display frame on, and what the emulator puts out in it: the picture alone, 144 x 224 RGB."""
+        from PIL import Image
+        import tempfile
+        advance, pad = self.m.advance, dict(self.pad)
+        self.m.advance = lambda n=1, _pad=None: advance(n, pad)      # with the player's buttons, not none
+        with tempfile.TemporaryDirectory() as d:
+            self.m.take_screenshot(d + "/screen.png")
+            out = np.asarray(Image.open(d + "/screen.png").convert("RGB"))[43:187, 16:240].copy()
+        self.m.advance = advance
+        self.frames += 1
+        return out
 
     def texels(self):
         """The picture on the screen as colour numbers, 144 x 224, from VRAM. 0: nothing was drawn there."""
