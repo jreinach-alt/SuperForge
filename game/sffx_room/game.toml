@@ -1,0 +1,31 @@
+# sffx_room - THE GEM ROOM: the smallest 3D game on the SuperForge FX chip, and the one
+# to copy for a new one (docs/sffx.md, "First picture").
+#
+# One walled room with a block in the middle. Walk to the gem, touch it, and it is
+# somewhere else; the tenth ends the game. 65816 code: one step and one display list a
+# picture (scenes/play.asm). The world: tools/gen_sffx_room.py.
+#
+#   up / down   walk      left / right  turn      L / R  sidestep      START  give up
+#
+# TWO SCENES: `play`, and `status` - the result, and at boot instead of the game when the
+# chip is missing or a multiplayer adapter is plugged in.
+cart = "sffx"
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr"]
+
+[[scene]]
+id = "play"
+features = ["sffx_view"]
+
+[[scene]]
+id = "status"
+features = ["bg_text", "backdrop"]
+
+[[edge]]
+from = "play"
+to = "status"
+style = "fade"
+
+[[edge]]
+from = "status"
+to = "play"
+style = "fade"

@@ -206,6 +206,12 @@ elif [ -f "$MESEN_CACHED" ]; then
 else
     echo "  No cached or built MesenCore.so found. Building from source (~10 min)..."
 
+    # Mesen2 is C++ and its makefile wants clang by default
+    if ! (command -v clang++ && command -v make && command -v git) >/dev/null 2>&1; then
+        echo "  Installing clang, make, git..."
+        apt_update_best_effort
+        retry_cmd "install clang" sudo apt-get install -y -qq clang make git
+    fi
     if ! dpkg -s libsdl2-dev >/dev/null 2>&1; then
         echo "  Installing SDL2 build dependencies..."
         apt_update_best_effort
@@ -383,4 +389,7 @@ if [ "$FAIL" -gt 0 ]; then
 fi
 
 echo "Toolchain is ready. Next: make microzero && python3 -m pytest tests/ -q"
+if [ -f "$REPO_ROOT/vendor/sffx_chip/build.sh" ]; then
+    echo "For 3D games on the SuperForge FX chip, also: make sffx-core   (docs/sffx.md)"
+fi
 exit 0

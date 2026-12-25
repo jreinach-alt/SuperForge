@@ -1,24 +1,65 @@
 # The SuperForge FX chip, for game authors
 
-**This chip exists only in our emulator so far.** It is a coprocessor design for the FPGA of
-an FXPak Pro. No hardware runs it, no console has played any of this, and every number below
-was read from an emulator core we wrote ourselves. A game made with it today runs in that core
-and nowhere else; everywhere else it shows its refusal screen.
+SuperForge FX is this project's own 3D chip for the SNES. A game hands it a short list of
+what to draw; it draws textured, lit, depth-buffered triangles into cart RAM, a picture of
+224 x 144 in 256 colours, 30 times a second. The console itself is unmodified: the chip
+sits on the cartridge, as the coprocessors of the 1990s did.
 
-What it gives a game: a 224 x 144 picture in 256 colours, 30 times a second, of a textured, lit,
-depth-buffered 3D world, on an otherwise ordinary cart. The 65816 writes a short *display list*
-a picture; the chip does the rest. `make sffx_hall` builds the example: a nave of lanterns the
-player flies through (`game/sffx_hall`).
+**Where it runs.** In the emulator core you build from this repository, one command. And on
+an FXPak Pro flash cart, where the chip is a core for the cart's FPGA. **That core is not
+published yet**, so for now you play what you make in the emulator.
+
+**What has run on a console.** One ROM, on 2026-12-24: `sffx_first` (section 8), which flies
+through the lantern hall of `sffx_hall`, on a 1992 NTSC SNES with an FXPak Pro (Rev D). 30
+pictures a second, none late, and then flown freely with the pad; slowest picture 21.45 ms.
+Every other game here, and every other number on this page, is the emulator's.
 
 | piece | where |
 |---|---|
+| the smallest game, **the one to copy** | `game/sffx_room`, `tools/gen_sffx_room.py`, `tests/test_sffx_room.py` |
+| a larger scene: levels of detail, sprites, a sky, moving parts | `game/sffx_hall`, `tools/gen_sffx_hall.py` |
+| rooms by the dozen; a fight with a moving enemy, a frame and figures | `game/ironworks`, `game/warden` |
 | the cart: header, cart RAM, list builder, start / poll | `engine/features/sffx` |
 | the pictures on the screen, and the pacing | `engine/features/sffx_view` |
 | the same with a frame and a bar of the game's own | `engine/features/sffx_cockpit`, `tools/sffx/cockpit.py` |
 | meshes, textures, images, the same lists on the PC | `tools/sffx/dl.py`, `tools/sffx/colour.py` |
 | the linker config, the image's last step | `vendor/rom/sffx.cfg`, `tools/sffx/finish.py` |
-| which emulator core to use | `vendor/sffx_core.py` |
-| the chip's own specifications | its repository: SPEC_DL (display list), SPEC_GP, SPEC_PIXEL |
+| which emulator core is used | `vendor/sffx_core.py`; `python3 vendor/sffx_core.py` prints it |
+| the emulated chip, its reference model, its specifications (GPL, see its README) | `vendor/sffx_chip` |
+
+## 0. First picture
+
+From a fresh clone. Building the emulator is the only slow step (minutes on an idle machine,
+the better part of an hour on a busy one), and it is needed once.
+
+```bash
+bash tools/setup.sh                              # the toolchain, if you have not yet
+make sffx-core                                   # the emulator core with the chip
+make sffx_room                                   # the smallest game -> build/sffx_room.sfc
+python3 tools/shot_sffx.py build/sffx_room.sfc out.png --frame 120
+python3 tools/shot_sffx.py build/sffx_room.sfc out2.png --frame 240 --hold up --hold right
+python3 -m pytest tests/test_sffx_room.py -q     # the whole game played and checked
+```
+
+`out.png` shows a brick room, a block and a gem. **Change one thing:** in
+`tools/gen_sffx_room.py` make the gem bigger (`9` and `15` in `world()`), or the light
+warmer (`shade()`), `make sffx_room`, and take the picture again. The test still passes:
+it compares with what the generator now says.
+
+**A game of your own** starts as a copy:
+
+```bash
+python3 tools/sffx/new_game.py mygame "MY GAME"   # the game, its world, its test, its make target
+make mygame                                      # another ROM with the same content
+make rail-registered                             # every list that must know a game knows it
+python3 -m pytest tests/test_mygame.py -q
+```
+
+Now change it. In this order: the world (`world()` in the generator, section 5), what moves (`build`
+in `scenes/play.asm`, section 4), the rules of the game (`step`, ordinary 65816 code), and
+its state (`state.toml`: add a line, use it as `US_NAME`). The test's `pilot` plays by the room's
+rules, so it changes with `step`; the tests that compare pictures do not. Leave `status.asm`'s
+first half alone: it is what a player without the chip sees.
 
 ## 1. Rules you must not break
 
@@ -143,7 +184,7 @@ otherwise a byte can land after a job that reported no error, and no wait covers
 
 **Time.** A picture is up for 33.3 ms, but the chip cannot use all of it: it starts right after a flip, or
 later, and is only looked at twice a display frame. Measured with `ironworks`' ride on a chip slowed down step
-by step (a private emulator build that drops a share of its memory slots; 1,300 display frames each):
+by step (an emulator build that drops a share of its memory slots; 1,300 display frames each):
 
 | the chip's times: mean, 95 % under, worst | slow pictures as it is | with `SFV_EARLY_GO` (section 4) |
 |---|---|---|
@@ -171,7 +212,7 @@ vertices in the fullest pictures), by the chip's own clock counter:
 | two a bus cycle | `SFX_SLOTS_PER_CYCLE=2` | 12.1 ms | 16.6 | 19.2 | 0 |
 | one a bus cycle, none during DMA | `SFX_SLOTS_PER_CYCLE=1 SFX_SLOTS_DMA=0` | 22.0 ms | 27.5 | 34.8 | 44 |
 
-Which row is true is a question for the console. **Plan for 24 ms in the second row** and there is some
+Which row is true on a cartridge has not been measured. **Plan for 24 ms in the second row** and there is some
 room for the last. The cheapest pictures of that flight, a wall close up with about ten triangles, took
 9.4 ms in the first row; the rest is what visible pixels and triangles add. The line over the demo's picture shows every picture's real cost.
 
@@ -357,8 +398,11 @@ can fly the game, read its lists out of cart RAM and compare every byte.
 One process binds one emulator core. Both harness interfaces refuse a chip cart on a core without the
 chip, naming what to do; without that check the game would only show its refusal screen.
 
-    SF_SFFX_CORE   the chip-enabled MesenCore.so (built by mesen/apply.sh in the chip's repository)
-    SF_SFFX_REF    a checkout of that repository, for tests that compare pictures
+    make sffx-core   builds the core with the chip, or says that it is there
+    SF_SFFX_CORE     another core to use instead (vendor/sffx_core.py)
+
+`tests/sffx_need.py` gives a test that core and the reference model, and skips the test, with the
+command to run, when nobody has built it. `make gates` builds it first and lets nothing skip.
 
 The core has to know revision 2 of the chip's contract; an older one is refused. `SFX_LOG=FILE` makes it
 append a line a job: clocks, triangles, the busiest scanline, `error`, `busy_writes`. Delete the file
@@ -366,10 +410,10 @@ first, and assert that `error` and `busy_writes` are 0 in every line. `early_wri
 after ABORT or an error that was cut short gets a line of its own. `SFX_SLOTS=none` gives the chip no
 memory, so that a job ends with error 6: the way to see your game's answer to a broken chip.
 
-Start a child process with `sffx_core.child_env()` as its environment, as `tests/test_sffx_hall.py` does
-with `tests/sffx_probe.py`. Worth asserting in any game: the lists against your own oracle; VRAM and
-CGRAM against the reference model for a few pictures; no late window and no slow picture over a long
-flight; the refusal screen on a cart without the chip. `build/sffx_hall_late.sfc` is the demo with
+Start a child process with `sffx_core.child_env()` as its environment, as `tests/test_sffx_room.py` does
+with `tests/sffx_probe.py`. Worth asserting in any game: the game played through from outside, by a pilot in
+Python; VRAM and CGRAM against the reference model for a few pictures; no late window and no slow picture
+over a long flight; the refusal screen on a cart without the chip. `build/sffx_hall_late.sfc` is the demo with
 planted late windows: it proves the guards, and is not for playing. Nor are `sffx_hall_wait.sfc` and
 `sffx_hall_nowait.sfc`: the first writes cart RAM in the next instruction after each wait, the second
 does so with the wait taken out, which the emulator has to report.
@@ -386,7 +430,8 @@ video memory reads it at the first stop after `ES_SFV_SHOWN` has gone up, as `te
 
 ## 7. What is open
 
-- Everything about hardware: the chip, its timing on the bus, its power draw.
+- On hardware: one ROM has run once, on one console and one cart (above). Its power draw has not been
+  measured, and no PAL console has run anything.
 - Whether the console leaves the chip memory accesses during DMA (the table in section 3).
 - PAL runs by construction (25 pictures a second) and has not been measured.
 - Only the 224 x 144 mode has presentation code. The chip's 60-a-second modes and its Mode 7 tables
@@ -401,8 +446,8 @@ video memory reads it at the first stop after `ES_SFV_SHOWN` has gone up, as `te
 
 `make sffx_first` builds the ROM for the chip's first run on real hardware. One launch, no buttons,
 about 31 seconds, eight stages; the first one that fails ends the run (one exception below), and the screen that stays up
-says PLAYED OK or PROBLEM and which stage. Nothing is saved, so that screen is the record. The run
-itself needs a card-ready core and the owner's go-ahead; the ROM comes with a README of its own.
+says PLAYED OK or PROBLEM and which stage. Nothing is saved, so that screen is the record. After PLAYED OK
+START opens the hall for free flight. It ran on a console on 2026-12-24 (top of this page).
 
 | stage | what it does | time |
 |---|---|---|

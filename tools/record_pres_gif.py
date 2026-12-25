@@ -38,6 +38,8 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -46,6 +48,14 @@ from PIL import Image, ImageSequence
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# A SuperForge FX rail needs the emulator core with the chip, and a process binds one core
+# when the harness is imported, so it is chosen here. The chip's core plays every other
+# cartridge as the plain one does, but `--all` still keeps to one kind a process.
+SFFX_RAILS = ("sffx_hall",)
+if set(sys.argv[1:]) & set(SFFX_RAILS):
+    from vendor import sffx_core
+    os.environ["SF_MESEN_CORE"] = sffx_core.core_path()
 
 from tools.record_gallery_clip import record_clip, DURATION_MS  # noqa: E402
 from tools.gif_seam import seam  # noqa: E402
@@ -60,7 +70,7 @@ from tools.gif_seam import seam  # noqa: E402
 RAILS = ("mode7_flight", "m7_oshoot", "split_v_fight",
          "mode7_explore", "meteor_event", "boss_saucer", "railshooter",
          "racer", "split_h_2p_demo", "lakeside", "heathaze", "smelter",
-         "mill", "mill_direct", "aurora")
+         "mill", "mill_direct", "aurora", "alpenglow", "alpenglow_arch", "nightwheel")
 
 
 def _stats(path):
@@ -269,6 +279,9 @@ def main():
             bless(r, a.bless.strip())
         return
     total = sum(record(r, a.out, a.proofs, a.raw_dir) for r in rails)
+    if a.all:
+        extra = [v for o, v in (("--proofs", a.proofs), ("--raw-dir", a.raw_dir)) if v for v in (o, v)]
+        subprocess.run([sys.executable, __file__, *SFFX_RAILS, "--out", a.out, *extra], check=True)
     if len(rails) > 1:
         print(f"\n{len(rails)} GIFs, {total / 1e6:.2f} MB total")
 

@@ -292,7 +292,7 @@ def test_the_harness_refuses_a_core_without_the_chip(tmp_path, monkeypatch):
         sffx_core.require(rom, plain)
     assert sffx_core.child_env()["SF_MESEN_CORE"] == str(chip)
     monkeypatch.setenv("SF_SFFX_CORE", str(tmp_path / "absent.so"))
-    with pytest.raises(sffx_core.SffxCoreError, match="does not exist.*apply.sh"):
+    with pytest.raises(sffx_core.SffxCoreError, match="does not exist.*make sffx-core"):
         sffx_core.require(rom, plain)
     monkeypatch.setenv("SF_SFFX_CORE", str(plain))
     with pytest.raises(sffx_core.SffxCoreError, match="without the SuperForge FX chip"):

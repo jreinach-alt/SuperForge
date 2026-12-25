@@ -1,5 +1,5 @@
 # sffx - the SuperForge FX cartridge: textured, lit, depth-buffered 3D from a
-# display list (docs/sffx.md). THE CHIP EXISTS ONLY IN OUR EMULATOR SO FAR.
+# display list (docs/sffx.md). To run it: `make sffx-core`.
 #
 # Composing this feature MAKES THE ROM A SUPERFORGE FX CART: `cart = "sffx"` is
 # what the allocator reads (allocate.resolve_cart). It emits the header bytes the

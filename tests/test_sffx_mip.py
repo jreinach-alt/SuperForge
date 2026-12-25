@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 SUPERFORGE = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SUPERFORGE / "tools"))
+sys.path[:0] = [str(SUPERFORGE / "tools"), str(SUPERFORGE / "vendor")]
+import mesen_runner  # noqa: E402,F401  (before numpy: its loader note; the next module may need the core)
 import numpy as np  # noqa: E402
 import gen_ironworks as iron  # noqa: E402
 from sffx import colour, dl, mip  # noqa: E402

@@ -28,8 +28,8 @@ FLY = ("yaw", "pitch", "x", "y", "zl", "zh", "vturn", "vlook", "vfwd", "vside", 
 
 def symbols(directory) -> dict:
     out = {}
-    for inc in ("engine_state_fly.inc", "engine_state_globals.inc", "engine_state_status.inc"):
-        for name, v in re.findall(r"^(\w+) = (\$?[0-9A-Fa-f]+)\b", (Path(directory) / inc).read_text(), re.M):
+    for inc in sorted(Path(directory).glob("engine_state_*.inc")):
+        for name, v in re.findall(r"^(\w+) = (\$?[0-9A-Fa-f]+)\b", inc.read_text(), re.M):
             out.setdefault(name, int(v[1:], 16) if v[0] == "$" else int(v))
     return out
 
@@ -54,7 +54,7 @@ def main():
             if n == 1 and spec.get("cart_ram"):
                 first = m.read_region(MT.SnesSaveRam)
             cur = m.read_byte(MT.SnesWorkRam, sym["ES_SM_CTL"])
-            row = dict(frame=m.ppu_frame_count(), scene=cur, irqs=u16("US_IRQS"), why=u16("ES_SFX_WHY"))
+            row = dict(frame=m.ppu_frame_count(), scene=cur, irqs=u16("US_IRQS") if "US_IRQS" in sym else 0, why=u16("ES_SFX_WHY"))
             if cur == 0 and not row["why"] and u16("US_ARMED") and (
                     lists or u16("ES_SFV_GO") + u16("ES_SFV_READY") < 2):             # not power-on RAM
                 row.update({k: u16("ES_SFV_" + k.upper()) for k in ("go", "ready", "done", "shown", "prob")})

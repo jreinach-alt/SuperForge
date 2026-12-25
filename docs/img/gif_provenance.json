@@ -59,6 +59,12 @@
     "rom_md5": "2577645132f964c8945acd22d330b92c",
     "stored_frames": 129
   },
+  "nightwheel": {
+    "gif_md5": "87acc728a5de42aa19f69301885cac0b",
+    "rom": "nightwheel.sfc",
+    "rom_md5": "b0244342ff9f30300cd718be4da33934",
+    "stored_frames": 130
+  },
   "racer": {
     "gif_md5": "c86f098206be22de3391a0835b603ee9",
     "rom": "racer.sfc",
@@ -70,6 +76,12 @@
     "rom": "railshooter.sfc",
     "rom_md5": "72f4d727596cba2cc1c57df824a9ec3b",
     "stored_frames": 257
+  },
+  "sffx_hall": {
+    "gif_md5": "0626de0f0a88bdb61370c92398b38e8f",
+    "rom": "sffx_hall.sfc",
+    "rom_md5": "89fb9350dc8850a0da5be5325445dd4d",
+    "stored_frames": 131
   },
   "smelter": {
     "gif_md5": "b278530489bbd82b3702d7e423b8ff41",

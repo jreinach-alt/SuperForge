@@ -249,8 +249,8 @@ cart_type_battery = 0x15        # $FFD6: ROM + GSU + RAM + battery — chosen
 # the 65816 keeps its ROM — and its NMI — while the GSU draws.
 
 [sffx]                          # the SuperForge FX cartridge (docs/sffx.md): our
-                                # own coprocessor core. NO HARDWARE EXISTS YET:
-                                # it runs in a private emulator build only.
+                                # own coprocessor core. To run a ROM for it:
+                                # make sffx-core.
                                 # Consulted when the composition's cart is
                                 # "sffx" (engine/features/sffx declares it).
 ram_bytes = 0x20000             # cart RAM both sides reach: $70:0000-$71:FFFF

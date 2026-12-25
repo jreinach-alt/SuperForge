@@ -1,5 +1,5 @@
 # sffx_hall - the lantern nave, flown live: the SuperForge FX chip's first game
-# scene (docs/sffx.md). THE CHIP EXISTS ONLY IN OUR EMULATOR SO FAR.
+# scene (docs/sffx.md). A larger example than game/sffx_room.
 #
 # The camera is the player's, so no picture can have been drawn beforehand: the
 # 65816 turns pad, position and angles into a display list 30 times a second, the

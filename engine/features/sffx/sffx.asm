@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sffx.asm - the SuperForge FX chip: find it, start it, ask it, feed it
 ; =============================================================================
-; docs/sffx.md is the guide. NO HARDWARE EXISTS: this has run in our emulator.
+; docs/sffx.md is the guide. sffx_first has run on a console.
 ;
 ; ONE JOB AT A TIME, AND NOBODY WAITS. sffx_start hands the chip a display list
 ; and returns; sffx_poll says whether it has finished. A caller bounds the wait

@@ -783,7 +783,13 @@ faster, but it needs its own channel and has not been tried on a console.
   $5000; 12,432 words free. `film`: 29,216 of 32,768 words. All of WRAM bank $7F
   is this ROM's load buffer.
 
-### 9.3 What a console could do differently
+### 9.3 On a console, and what a console could do differently
+
+It ran on a 1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1 and ended on PLAYED OK: solids
+at 60 pictures a second, the music, and every word of the data file right. **The film at its
+end was visibly wrong** (colours, full-width streaks) while every counter was clean and the
+emulator shows it right. The cause is not known, so do not ship `msu1_fmv2` on a SuperFX
+cart. The lesson for a test ROM: read the picture back, do not count pictures.
 
 - The busy flags are real there: a seek takes milliseconds (`msu1_data_ready`
   polls once a frame; nothing is dropped, the load just starts later) and a

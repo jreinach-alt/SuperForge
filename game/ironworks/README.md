@@ -1,19 +1,16 @@
-# Ironworks v2 • SuperForge FX
-Two original industrial test levels for the SuperForge FX core on FXPak Pro Mk. III. These ROMs need your custom core. The normal stock GSU/FX3 core will not render them. No cartridge or firmware changes are included.
+# Ironworks | SuperForge FX
+Two original industrial maps of sixteen rooms each for the SuperForge FX chip (docs/sffx.md): a bench for large scenes, not a game. They run on the emulator core that `make sffx-core` builds and have not run on a console. To begin a game of your own, copy `game/sffx_room` instead.
 
 ## Run
-Use the same custom core and NTSC console setup as your SuperForge FX first run. Choose either SFC. Each boots directly into a 1,536-picture loop, around 51.2 seconds at 30 Hz. Camera poses are in ROM. The chip draws all pixels from textured triangles on each pass. Both maps are silent.
+`make ironworks` builds the first map. Each boots directly into a 1,536-picture loop, around 51.2 seconds at 30 Hz. Camera poses are in ROM. The chip draws all pixels from textured triangles on each pass. Both maps are silent.
 
 Press SELECT during the tour to take over. D-pad up/down flies forward/back, left/right turns, L/R strafes, X/B rises/sinks, Y/A looks up/down. START shows the flight result. Restart the flight from the result screen to resume the tour. This is a free camera with horizontal collision, not a walking player. No enemies, physics, AI or game simulation are timed.
 
-## Hardware comparison
-Record the display for one full loop before taking control. Check the HUD after its first second. 30/S is the flip count, MAX is the highest chip time, L00 means no late uploads. Photograph the START result with picture count, maximum, late, slow and failed transfers. Watch the doorway transitions at 1.6 and 4.8 seconds, then every 3.2 seconds. Try looking diagonally through a portal from the edge and turning close to a column. Any geometry drop, recurring hitch or failed transfer merits investigation even with a 30/S reading.
-
 ## Scope
-Each map has 16 chambers on a 2,048 × 2,048 world grid with a 16-edge circuit plus four cross-links. Original materials include brick, oxidized metal, numbered plates, vents, emissive lamps, crates, caution stripes and sump surfaces. Both maps share architectural modules. They are scale proxies, not measured copies of a retail map. Rendering selects the current chamber and direct neighbors with the same geometry and vertex lighting. Beyond that, doors can open onto darkness, and fog now darkens distant openings sooner. Pools are opaque and lighting uses the chip colormap, vertex shading and fog.
+Each map has 16 chambers on a 2,048 × 2,048 world grid with a 16-edge circuit plus four cross-links. Original materials include brick, oxidized metal, numbered plates, vents, emissive lamps, crates, caution stripes and sump surfaces. Both maps share architectural modules. Rendering selects the current chamber and direct neighbors with the same geometry and vertex lighting. Beyond that, doors can open onto darkness, and fog now darkens distant openings sooner. Pools are opaque and lighting uses the chip colormap, vertex shading and fog.
 
 ## Reproduction
-Use the same cc65, Python, Pillow, numpy, vendor/sffx_core.py and Mesen SFFX setup as the hall demo. The second layout needs its own build directory. Use a fresh directory when changing WORKS.
+The toolchain is the one `tools/setup.sh` and `make sffx-core` install. The second layout needs its own build directory. Use a fresh directory when changing WORKS.
 
     OPENBLAS_NUM_THREADS=1 WORKS=0 make ironworks BUILD=build/foundry
     OPENBLAS_NUM_THREADS=1 WORKS=1 make ironworks BUILD=build/undertow

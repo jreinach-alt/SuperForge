@@ -3536,3 +3536,28 @@ was missing and not what to do; now it names the file and the folder.
 
 **One more line of text broke a branch — clunky, LOW.** `HALL_PRINT` is 20 bytes of code a line, and six more of them put
 a `beq` out of range. A table of strings and one loop would not have.
+
+## The chip work folded into one branch, for the public (2026-12-25)
+
+- **surprise, HIGH: a tool may point at a place nobody else has.** `vendor/sffx_core.py`
+  looked for its emulator under a home directory and told the reader to run a script in
+  "the chip's repository", which no clone has. Every test was green, because the machine
+  they ran on had both. Read each error message as a stranger: does the command in it exist
+  in a clone?
+- **surprise, MEDIUM: a guide written for the first run goes stale on the day of the run.**
+  Eleven files said "no hardware exists" the day after `sffx_first` ran on a console. A
+  status belongs in one place (docs/chips.md); everything else should link to it.
+- **clunky, MEDIUM: totals again.** Moving from 53 to 59 rails touched README, AGENTS,
+  JAM, design and the envelope by hand, seven numbers in the envelope alone. No gate reads
+  them; a generated line, as docs/09 has, would end it.
+- **surprise, LOW: a screenshot spends a frame, and a scripted pad then arrives a frame
+  late.** The new game's test drifted off its plan at the picture it photographed. The
+  photograph now comes from a run of its own.
+- **clunky, LOW: resolving list conflicts by hand.** Four Makefile lists, AGENTS' block and
+  the `.PHONY` line conflict in every merge of two lanes that each add a rail. The union of
+  the words is always the answer; one name a line would let git find it.
+- **easy, HIGH: the reference model as the judge of a new game.** `sffx_room`'s pictures
+  were right the first time it ran, and its test could say so byte for byte, because the
+  model draws any list. A new game needs no expected images.
+- **clunky, MEDIUM: a cold build of the emulator took 46 minutes** with two jobs on a busy
+  eight-core machine. It is needed once; `make sffx-core` says whether it is needed again.

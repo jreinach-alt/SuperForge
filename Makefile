@@ -48,7 +48,7 @@ LD65    := ld65
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	last_light last-light-content \
-	sffx_hall sffx_first gsu_demo gsu_m7_demo alpenglow gsu_copytest mtap-probe stomper scroll_run brawler \
+	sffx_room sffx_hall sffx_first gsu_demo gsu_m7_demo alpenglow gsu_copytest mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
 	split_h_demo shd-autodemo shp-assets split_h_persp_demo shp-autodemo \
@@ -1154,8 +1154,65 @@ msu1-content: $(BUILD)/msu1_demo.sfc $(BUILD)/mode7_flight.sfc \
 		$(BUILD)/railshooter.sfc
 	$(PY) tools/gen_msu1_content.py --rom $(BUILD)/msu1_demo.sfc
 
+# ---- the emulator core with the SuperForge FX chip (vendor/sffx_chip, GPL) ----
+# Everything for the chip BUILDS without it; running a ROM needs it. Without the
+# folder this says so and is no failure: the chip's tests then skip.
+.PHONY: sffx-core sffx-chip-test
+SFFX_CHIP := vendor/sffx_chip
+sffx-core:
+	@if [ -f $(SFFX_CHIP)/build.sh ]; then bash $(SFFX_CHIP)/build.sh --if-needed; \
+	 else echo "sffx-core: $(SFFX_CHIP) is not in this tree; the SuperForge FX tests will skip"; fi
+
+# The emulated chip against its reference model. Not in `make gates`: run it after a
+# change in $(SFFX_CHIP).
+sffx-chip-test: sffx-core
+	cd $(SFFX_CHIP) && SFX_MESEN_CORE="$$(python3 $(CURDIR)/vendor/sffx_core.py)" \
+		$(PY) -m pytest tests -q -c /dev/null --rootdir=. -p no:cacheprovider
+
+# ---- sffx_room: the smallest 3D game on the SuperForge FX chip (docs/sffx.md) ----
+# The one to COPY. Its chip data is one blob from tools/gen_sffx_room.py, linked at
+# image offset $080000 (sffx.cfg's CHIP segment); finish.py sizes the image.
+SFXR      := game/sffx_room
+SFXR_MAP  := $(BUILD)/sfxr
+SFXR_GEN  := $(BUILD)/sfxr_gen
+SFXR_ASM  := $(SFXR)/main.asm $(wildcard $(SFXR)/scenes/*.asm) \
+             $(wildcard engine/features/*/*.asm)
+SFXR_INC  := -I $(SFXR_MAP) -I $(SFXR_GEN) -I $(VROM) -I $(SFXR) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/irq -I engine/features/tap_check \
+		-I engine/features/sffx -I engine/features/sffx_view
+
+$(SFXR_MAP)/engine_state_globals.inc $(SFXR_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(SFXR)/game.toml \
+		$(SFXR)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SFXR) --features-dir engine/features \
+		--out $(SFXR_MAP)
+
+$(SFXR_GEN)/sffx_room.bin $(SFXR_GEN)/sffx_room.inc $(SFXR_GEN)/sffx_sin.inc &: \
+		tools/gen_sffx_room.py tools/sffx/dl.py tools/sffx/colour.py | $(BUILD)
+	$(PY) tools/gen_sffx_room.py $(SFXR_GEN)
+	$(PY) tools/sffx/dl.py sin $(SFXR_GEN)/sffx_sin.inc
+
+$(BUILD)/sffx_room.sfc: $(SFXR_ASM) $(SFXR)/room.inc \
+		$(SFXR_MAP)/engine_state_globals.inc \
+		$(SFXR_GEN)/sffx_room.bin $(SFXR_GEN)/sffx_room.inc \
+		$(SFXR_GEN)/sffx_sin.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sffx.cfg tools/sffx/finish.py | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SFXR_MAP)/symbol_map.json $(SFXR_ASM)
+	$(CA65) $(SFXR_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFXR_GEN) \
+		-o $(BUILD)/sffx_room.o $(SFXR)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/sffx_room.lbl -o $@ $(BUILD)/sffx_room.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+sffx_room: $(BUILD)/sffx_room.sfc
+
 # ---- sffx_hall: textured 3D flown live on the SuperForge FX chip (docs/sffx.md)
-# NO HARDWARE EXISTS: the chip is in a private emulator core (vendor/sffx_core.py).
+# To run it: `make sffx-core` (vendor/sffx_core.py), or a cartridge with the chip.
 # The chip data is one blob from tools/gen_sffx_hall.py, linked at image offset
 # $080000 (sffx.cfg's CHIP segment); finish.py sizes the image.
 SFXH      := game/sffx_hall
@@ -4381,7 +4438,7 @@ gates: | $(BUILD)
 	run msu1_demo; \
 	run msu1_fmv_demo; run last_light; \
 	run gsu_demo; run gsu_m7_demo; run alpenglow; run gsu_copytest; \
-	run sffx_hall; run sffx_first; run ironworks; run warden; \
+	run sffx_room; run sffx_hall; run sffx_first; run ironworks; run warden; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -4395,15 +4452,19 @@ gates: | $(BUILD)
 	run seam_irq_trial; run sit-origin; run sit-mistime; \
 	run split_h_irq_grad_demo; run shg-nograd; run shg-origin; \
 	run probe-objview; \
+	run sffx-core; \
+	if [ -f vendor/sffx_chip/build.sh ]; then export SF_SFFX_REQUIRED=1; fi; \
 	if [ -z "$$blocking" ]; then run test; else \
 	  printf '  %-12s %-8s (earlier gate failed: %s)\n' test skipped "$$blocking" \
 	    >> $(BUILD)/gates_summary.txt; fi; \
+	if [ -z "$$first" ] && ! grep -q '^  test  *ok ' $(BUILD)/gates_summary.txt; then \
+	  first="test, which never ran"; overall=1; fi; \
 	printf '\n---- make gates summary (the documented gate block) ----\n'; \
 	cat $(BUILD)/gates_summary.txt; \
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof sffx_hall sffx_first ironworks warden \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof sffx_room sffx_hall sffx_first ironworks warden \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4580,7 +4641,7 @@ test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
 	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1-busysim \
-	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof sffx_hall sffx_first ironworks warden \
+	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof sffx_room sffx_hall sffx_first ironworks warden \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \

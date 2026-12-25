@@ -1,0 +1,21 @@
+# sffx_room's own state. Add a line here and use it as US_<NAME>: the allocator finds the place.
+
+[global]
+rpt = "u16[8]"           # what the game leaves for the result screen, RR_* (room.inc)
+
+[scene.play]
+armed = "u16@dp"         # 0 until pictures and the band interrupt have been started
+pad = "u16@dp"           # the pad this picture's step uses
+yaw = "u16@dp"           # where the player looks: 65,536 = a turn, 0 = along +z
+x = "u16@dp"             # where they stand, world units x 256, signed
+z = "u16@dp"
+fwd = "u16@dp"           # scratch of the step: the way forward, the way aside,
+side = "u16@dp"
+s = "u16@dp"             # sine and cosine of yaw
+c = "u16@dp"
+gems = "u16@dp"          # gems taken
+place = "u16@dp"         # where the gem is: an index into gem_places
+drawn = "u16@dp"         # the number the text line shows, + 1
+
+[scene.status]
+unused = "u16@dp"        # (this scene needs nothing; a scene of yours will)

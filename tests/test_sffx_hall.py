@@ -3,10 +3,10 @@
 runtime: ~5 min - a dozen emulator runs in child processes, then the Python
 reference model draws about 20 pictures again (2 s each on an idle machine).
 
-docs/sffx.md. THE CHIP EXISTS ONLY IN AN EMULATOR: the runs need the chip-enabled
-core (vendor/sffx_core.py) and the pictures the chip's reference model
-(SF_SFFX_REF, a checkout of its repository). Either missing is a failure that
-says so, not a skip.
+docs/sffx.md. The runs need the emulator core with the chip (`make sffx-core`) and
+the pictures the chip's reference model (vendor/sffx_chip/ref). Without them the
+tests that need them skip and say so (tests/sffx_need.py). What is measured here is
+the emulator, not a console.
 
 What the assertions read: every display list as the 65816 left it in cart RAM,
 against the same arithmetic in tools/gen_sffx_hall.py; VRAM and CGRAM on the
@@ -14,7 +14,6 @@ display frame a picture went up, against what the reference model draws from
 those bytes; the two tilemaps for what the player reads; screenshots.
 """
 import csv
-import importlib
 import json
 import os
 import pickle
@@ -30,6 +29,7 @@ sys.path[:0] = [str(SUPERFORGE / "tools"), str(SUPERFORGE / "vendor"), str(SUPER
 import mesen_runner  # noqa: E402,F401  (before numpy: its loader note. The suite's own core)
 import gen_sffx_hall as gen  # noqa: E402
 import sffx_core  # noqa: E402
+import sffx_need  # noqa: E402
 import sffx_probe  # noqa: E402  (its symbols(); its core is only bound in the child)
 from sffx import dl  # noqa: E402
 
@@ -48,17 +48,6 @@ SHOOT = [60, 171, 350]
 STEADY = 40                             # display frames: fade-in and the first pictures
 
 
-def reference():
-    at = os.environ.get("SF_SFFX_REF", "").strip()
-    if not at or not (Path(at) / "ref/chip.py").is_file():
-        pytest.fail("SF_SFFX_REF must name a checkout of the chip's repository (it holds ref/chip.py): "
-                    "the pictures are compared with that reference model")
-    sys.path.insert(0, at)
-    # not a package anybody can install, so not one for tools/python_deps.txt: it
-    # is loaded from the checkout just named, and absent it fails above, in words
-    return importlib.import_module("ref.chip")
-
-
 def fly(tmp, name, rom=ROM, env=None, error="0", planted=False, **spec):
     """error: what every job has to end with. planted: the ROM breaks the wait after
     ABORT and errors on purpose, so early writes are the caller's to look at."""
@@ -67,7 +56,7 @@ def fly(tmp, name, rom=ROM, env=None, error="0", planted=False, **spec):
     log = out / "jobs.csv"
     r = subprocess.run([sys.executable, str(SUPERFORGE / "tests/sffx_probe.py"),
                         json.dumps(dict(rom=str(rom), map=str(MAP), out=str(out), **{"keep": [], **spec}))],
-                       env=sffx_core.child_env(SFX_LOG=log, **(env or {})), capture_output=True, text=True)
+                       env=sffx_need.child_env(SFX_LOG=log, **(env or {})), capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-4000:]
     run = dict(pickle.loads((out / "run.pickle").read_bytes()), out=out,
                jobs=list(csv.DictReader(log.open())) if log.exists() else [])
@@ -119,7 +108,7 @@ def compare_lists(run, world):
 
 
 def compare_pictures(run, world):
-    chip, sym = reference(), sffx_probe.symbols(MAP)
+    chip, sym = sffx_need.reference(), sffx_probe.symbols(MAP)
     c, at = chip.Chip(world.img.rom()), sym["ES_X_SFX_LIST_OFS"]
     peak, run["reference"] = 0, {}
     for n in sorted({0, *run["shown"]}):        # list 0 loads what the chip keeps
@@ -341,7 +330,7 @@ def test_the_wait_in_master_clocks(tmp_path, label, env):
     instruction that may write, off the emulator's master clock."""
     r = subprocess.run([sys.executable, str(SUPERFORGE / "tests/sffx_wait_probe.py"), str(WAIT),
                         str(WAIT.with_suffix(".lbl")), f"sffx_{label}_from", f"sffx_{label}_safe"],
-                       env=sffx_core.child_env(**env), capture_output=True, text=True)
+                       env=sffx_need.child_env(**env), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
     took = json.loads(r.stdout.splitlines()[-1])
     need = sffx_probe.symbols(MAP)["SF_SFFX_ABORT_WAIT"] // 4

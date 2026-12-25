@@ -7,6 +7,12 @@ Observe hardware **ground truth** instead of reasoning from source. A 5-line
 OAM dump beats 500 lines of tracing, and CLAUDE.md rule 1 makes it the rule:
 build → `.sfc` → emulator → read memory → assert. **Measure; never estimate.**
 
+**A SuperForge FX ROM** (`cart = "sffx"`) needs the core with the chip, and a process
+binds one core at import: build it with `make sffx-core`, then run your script with
+`SF_MESEN_CORE="$(python3 vendor/sffx_core.py)"`. For a picture,
+`python3 tools/shot_sffx.py ROM OUT.png --frame N`. `SFX_LOG=FILE` writes a line for every
+picture the chip drew: its time, its triangles, its error (docs/sffx.md section 6).
+
 ## The shape
 
 ```python

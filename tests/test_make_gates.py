@@ -255,6 +255,41 @@ def test_the_gates_skip_decision_ignores_a_measure_only_failure():
         "exemption is measured for measure only")
 
 
+def _run_gates(tmp_path, red=(), makefile=None):
+    """The real recipe, with a stand-in for the `make` it calls: a second, no build, no suite.
+    red: the gates that fail."""
+    stub = tmp_path / "make"
+    stub.write_text("#!/bin/sh\ncase \" %s \" in *\" $1 \"*) exit 3;; esac\nexit 0\n" % " ".join(red))
+    stub.chmod(0o755)
+    r = subprocess.run(["make", "-f", str(makefile or SUPERFORGE / "Makefile"), "gates", f"MAKE={stub}",
+                        f"BUILD={tmp_path / 'build'}"], cwd=SUPERFORGE, capture_output=True, text=True)
+    return r.returncode, r.stdout
+
+
+def test_the_policy_as_executed(tmp_path):
+    """All green runs the suite; a red measure still runs it and is red; any other red skips it."""
+    rc, out = _run_gates(tmp_path)
+    assert rc == 0 and "gates: ALL GREEN" in out and re.search(r"^  test +ok ", out, re.M), out[-2000:]
+    rc, out = _run_gates(tmp_path, red=["measure"])
+    assert rc and "FIRST FAILURE = measure" in out and re.search(r"^  test +ok ", out, re.M), out[-2000:]
+    rc, out = _run_gates(tmp_path, red=["toy"])
+    assert rc and "FIRST FAILURE = toy" in out and re.search(r"^  test +skipped ", out, re.M), out[-2000:]
+    rc, out = _run_gates(tmp_path, red=["test"])
+    assert rc and "FIRST FAILURE = test" in out, out[-2000:]
+
+
+def test_a_suite_that_never_ran_is_not_green(tmp_path):
+    """2026-12-25: an edit lost one `$` of `$$blocking`. Make then compared the word "locking",
+    the suite was skipped, and the landing check said ALL GREEN after twenty minutes."""
+    text = (SUPERFORGE / "Makefile").read_text()
+    good = '[ -z "$$blocking" ]; then run test;'
+    assert text.count(good) == 1
+    planted = tmp_path / "Makefile"
+    planted.write_text(text.replace(good, good.replace("$$", "$")))
+    rc, out = _run_gates(tmp_path, makefile=planted)
+    assert rc and "ALL GREEN" not in out and "never ran" in out, out[-2000:]
+
+
 def _gates_recipe() -> str:
     import re
     text = (SUPERFORGE / "Makefile").read_text()

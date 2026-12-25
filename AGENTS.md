@@ -28,6 +28,24 @@ build-and-test section below is the list). **The gates teach:** run
 memorizing their rules — every refusal names the site, the file or the
 collision, and following the printed list is the intended workflow.
 
+**Which game to copy.** Find the row, copy that game, and read its `game.toml`
+header first: it says what the game is and why it is built so.
+
+| you want | copy | read |
+|---|---|---|
+| a complete small game, several scenes | `game/microzero` | [lesson 4](docs/lessons/04_scaffold_your_game.md) |
+| a 2D platformer · a shooter · a top-down room | `platformer` · `shmup` · `maze` | `docs/capability_envelope.md` part 1 |
+| a Mode 7 flight or race | `mode7_flight` · `racer` | the same |
+| **a 3D game: rooms, corridors, a first-person view, textured objects** | **`game/sffx_room`**, on the SuperForge FX chip | **[`docs/sffx.md`](docs/sffx.md), section 0: first picture, then `python3 tools/sffx/new_game.py NAME`** |
+| solid shapes in flat colours on the original SuperFX | `gsu_demo` | [`docs/gsu.md`](docs/gsu.md) |
+| more CPU for the game's own code, or a bitmap | `sa1_boost_demo` · `sa1_demo` | [`docs/sa1_boost.md`](docs/sa1_boost.md), [`docs/sa1.md`](docs/sa1.md) |
+| recorded music, video | `msu1_demo` · `msu1_fmv_demo` | [`docs/104`](docs/104_msu1.md), [`docs/105`](docs/105_msu1_fmv2.md) |
+
+[`docs/chips.md`](docs/chips.md) says which chip fits which idea and what has run on a
+console. A SuperForge FX ROM runs only on the emulator core of `make sffx-core`
+(vendor/sffx_chip, GPL); every other core shows its "no chip" screen, and the harness
+refuses to load it there, naming the command.
+
 Walking a game idea in from zero? [`docs/lessons/`](docs/lessons/) is the
 five-step arc — see it run → idea vs envelope → small change → scaffold →
 prove the mechanic — and the README's "Try it" section is the same arc as
@@ -109,6 +127,12 @@ make rom-unbacked            # the backing gate: passes iff no_literals refused 
 make width-check             # width-tracking lint, STRICT, zero findings tolerated
                              # (annotations PRESENT and TRUE against same-file
                              #  arrivals, jsr/jsl included — CLAUDE.md rule 6)
+make sffx-core               # the emulator core with the SuperForge FX chip: built from
+                             # vendor/sffx_chip once (minutes), then a check of a second.
+                             # Without it the chip's tests SKIP and say so; `make gates`
+                             # builds it first and lets nothing skip. docs/sffx.md
+make sffx-chip-test          # that emulated chip against its reference model; run it
+                             # after a change in vendor/sffx_chip. Not in `make gates`.
 make time-check              # the TIME-COUPLING lint (docs/45): wall-clock waits
                              # in tests/ + tools/. 0.85 s, baseline currently
                              # EMPTY. Override with
@@ -189,7 +213,8 @@ python3 -m pytest tests/ -q -n 3 --dist loadfile   # parallel, pytest-xdist  (me
                              #        maze jumper patrol sprite_game four_pads \
                              #        fp-labels sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo \
                              #        alpenglow gsu_copytest msu1_demo stomper \
-                             #        msu1_fmv_demo last_light gsu_msu_proof sffx_hall sffx_first ironworks warden \
+                             #        msu1_fmv_demo last_light gsu_msu_proof \
+                             #        sffx_room sffx_hall sffx_first ironworks warden \
                              #        scroll_run brawler \
                              #        split_h_matrix_demo \
                              #        split_h_persp3_demo split_v_demo \
@@ -366,6 +391,8 @@ generator writes the census, never the paragraphs around it.
 | `allocator/pin_budgets.py` | pin/check the measured substrate budgets |
 | `tests/mz_drive.py` | drive microzero deterministically (`brake_to_stop`, `coast_to_stop`, …) |
 | `tools/shot_microzero.py` | capture a frame for visual inspection |
+| `tools/shot_sffx.py ROM OUT.png --frame N --hold up` | the same for any SuperForge FX ROM, on the core with the chip |
+| `tests/sffx_probe.py`, `tests/sffx_need.py` | play a SuperForge FX ROM in a child process and write down what the machine did; get the core and the reference model, or skip with the reason |
 
 **A capability graduating to real work gets its register encodings re-derived
 from Mesen2 source — not from a summary document, and not from `fullsnes`
@@ -624,7 +651,7 @@ The full rule is CLAUDE.md #2. What it means in practice here:
   caller's file. Note the adoption order — `sf_asm.inc` is included once per
   ROM from the rail's `main.asm`, so a macro cannot carry an assertion until
   every rail that expands it includes the header. That include is now on all
-  53 rails, which is what let `TS_STEP` take its own assertion: its 76
+  59 rails, which is what let `TS_STEP` take its own assertion: its 76
   expansion sites across `engine/features/**` and `game/**` are now each
   checked by the assembler in the expanding file, and a wrong arrival stops
   the build naming the expansion line rather than the macro's definition.

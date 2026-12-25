@@ -1,10 +1,10 @@
 """sffx_core.py - which emulator core a SuperForge FX cart needs (docs/sffx.md).
 
-The chip exists only in a private emulator build: a drop-in for the lockstep
-core that also has the coprocessor. The other cores load such a cart as a plain
-one, and a game on it then says "no chip" - a verdict about the core, not about
-the ROM. So both harness interfaces (Machine, MesenRunner) call require() on
-every load, and a cart with the chip on a core without it is an error.
+`make sffx-core` builds it from vendor/sffx_chip: a drop-in for the lockstep core that
+also has the coprocessor. The other cores load such a cart as a plain one, and a game on
+it then says "no chip" - a verdict about the core, not about the ROM. So both harness
+interfaces (Machine, MesenRunner) call require() on every load, and a cart with the chip
+on a core without it is an error.
 
 One process binds one core, at import. A test therefore drives a chip cart in a
 CHILD process, whose environment child_env() makes:
@@ -12,21 +12,30 @@ CHILD process, whose environment child_env() makes:
     subprocess.run([sys.executable, "tests/sffx_probe.py", ...],
                    env=sffx_core.child_env())
 
-SF_SFFX_CORE names the core; without it the well-known place below is tried.
+SF_SFFX_CORE names the core; without it the two places `make sffx-core` writes are tried.
+`python3 vendor/sffx_core.py` prints the one that would be used.
 """
 import mmap
 import os
+import sys
 from pathlib import Path
 
-WELL_KNOWN = Path.home() / "toolchains/mesen-sffx-f4/InteropDLL/obj.linux-x64/MesenCore.so"
+ROOT = Path(__file__).resolve().parent.parent
+PLACES = (Path("/tmp/Mesen2-sffx/InteropDLL/obj.linux-x64/MesenCore.so"),
+          ROOT / "tools" / "Mesen" / "MesenCore-sffx.so")
+CHIP = ROOT / "vendor" / "sffx_chip"    # the chip's sources and its reference model (GPL)
 _MARK = b"SuperForge FX (cart type $F4)"    # in the core's log line: a core that still knows
                                         # the chip under its first cart type is refused too
-_HOW = ("Build it from the chip's repository (bash mesen/apply.sh DST) and set "
-        "SF_SFFX_CORE to DST/InteropDLL/obj.linux-x64/MesenCore.so")
+_HOW = "Run `make sffx-core` (docs/sffx.md, section 0)"
 
 
 class SffxCoreError(RuntimeError):
     pass
+
+
+class SffxCoreAbsent(SffxCoreError):
+    """Nobody built the core, or the chip's folder is not in this tree. Tests skip on
+    this one and on no other (tests/sffx_need.py)."""
 
 
 def is_sffx_rom(path) -> bool:
@@ -53,13 +62,24 @@ def has_chip(core) -> bool:
 def core_path() -> str:
     """The chip-enabled core, or SffxCoreError saying how to get one."""
     named = os.environ.get("SF_SFFX_CORE", "").strip()
-    p = Path(named) if named else WELL_KNOWN
-    if not p.is_file():
-        raise SffxCoreError(f"no SuperForge FX emulator core: {p} does not exist"
-                            f"{' (from SF_SFFX_CORE)' if named else ''}. {_HOW}")
+    if named and not Path(named).is_file():
+        raise SffxCoreError(f"no SuperForge FX emulator core: {named} does not exist (from SF_SFFX_CORE). {_HOW}")
+    p = Path(named) if named else next((p for p in PLACES if p.is_file()), None)
+    if p is None:
+        why = _HOW if (CHIP / "build.sh").is_file() else "vendor/sffx_chip, which builds it, is not in this tree"
+        raise SffxCoreAbsent(f"no SuperForge FX emulator core has been built. {why}")
     if not has_chip(p):
         raise SffxCoreError(f"{p} is an emulator core without the SuperForge FX chip, or with an older contract of it. {_HOW}")
     return str(p)
+
+
+def reference() -> Path:
+    """The directory that holds ref/chip.py, the chip's reference model."""
+    at = Path(os.environ.get("SF_SFFX_REF", "").strip() or CHIP)
+    if not (at / "ref/chip.py").is_file():
+        kind = SffxCoreError if os.environ.get("SF_SFFX_REF", "").strip() else SffxCoreAbsent
+        raise kind(f"no reference model of the SuperForge FX chip: {at} has no ref/chip.py")
+    return at
 
 
 def child_env(**extra) -> dict:
@@ -76,3 +96,10 @@ def require(rom, core) -> None:
             hint = str(e)
         raise SffxCoreError(f"{rom} is a SuperForge FX cart, but this process is bound to {core}, "
                             f"which does not have the chip: the game would only report it missing. {hint}")
+
+
+if __name__ == "__main__":
+    try:
+        print(core_path())
+    except SffxCoreError as e:
+        sys.exit(str(e))

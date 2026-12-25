@@ -4,7 +4,7 @@
 runtime: ~3 min - seven runs of about 10 s of the game in child processes, four builds.
 
 What is read: VRAM and CGRAM of every picture on the frame it went up, the bar's map, the
-game's own state, and the emulator's log of every job. THE EMULATOR ONLY.
+game's own state, and the emulator's log of every job. The emulator, not a console.
 """
 import csv
 import json
@@ -20,7 +20,7 @@ SUPERFORGE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SUPERFORGE / "vendor"), str(SUPERFORGE / "tools"), str(SUPERFORGE / "tests")]
 import mesen_runner  # noqa: E402,F401  (before numpy: its loader note)
 import numpy as np  # noqa: E402
-import sffx_core  # noqa: E402
+import sffx_need  # noqa: E402
 
 BUILD = SUPERFORGE / "build"
 OWN, SHARED = 256, 248                      # sffx_view.asm with SFV_COCKPIT: SFV_X_TILES, SFV_Z_TILES
@@ -36,7 +36,7 @@ def run(tmp, rom, script, env=None, shoot=()):
                 split=(OWN, SHARED), shoot=list(shoot))
     code = f"import sys; sys.argv[1:] = [sys.stdin.read()]; import sffx_probe as p; p.FLY += {STATE}; p.main()"
     r = subprocess.run([sys.executable, "-c", code], input=json.dumps(spec), cwd=SUPERFORGE / "tests", text=True,
-                       capture_output=True, env=sffx_core.child_env(SFX_LOG=tmp / "jobs.csv", **(env or {})))
+                       capture_output=True, env=sffx_need.child_env(SFX_LOG=tmp / "jobs.csv", **(env or {})))
     assert r.returncode == 0, r.stderr[-2000:]
     got = pickle.loads((tmp / "run.pickle").read_bytes())
     got["shot"] = tmp / f"picture{shoot[0]}.png" if shoot else None

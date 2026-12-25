@@ -9,6 +9,11 @@ that "should" reflect it, and never on a schedule set by the host clock. A
 proxy-variable test passes while the feature is silently broken; that is
 **worse than no test**, because whoever ships does so trusting it.
 
+**For the SuperForge FX chip** copy `tests/test_sffx_room.py`: it plays the game in a child
+process on the chip's core, and compares VRAM and CGRAM with the reference model. Get the
+core through `tests/sffx_need.py`, never by hand: it skips with the reason when nobody has
+built it and fails under `make gates`.
+
 ## The harness — `Machine`, and when it is not the answer
 
 `vendor/machine.py` is the lockstep substrate. It is a **pure function of (ROM

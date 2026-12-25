@@ -3,7 +3,7 @@
 runtime: ~25 min - some forty whole runs in child processes, half of them the full
 30 seconds of the ROM.
 
-docs/sffx.md, section 8. THE CHIP EXISTS ONLY IN AN EMULATOR so far. There is one build
+docs/sffx.md, section 8. Everything here runs in the emulator. There is one build
 of this ROM and no test hook in it: each fault is made from outside. It is either in the
 ROM image (a copy with a byte changed, stamped again when the ROM's own sum is not the
 point), or done to the emulated machine while the shipped image runs (cart RAM and ROM
@@ -27,7 +27,7 @@ sys.path[:0] = [str(SUPERFORGE / "tools"), str(SUPERFORGE / "vendor"), str(SUPER
 import mesen_runner  # noqa: E402,F401  (before numpy: its loader note)
 import fix_checksum  # noqa: E402
 import gen_sffx_first as gen  # noqa: E402
-import sffx_core  # noqa: E402
+import sffx_need  # noqa: E402
 import sffx_probe  # noqa: E402
 
 BUILD = SUPERFORGE / "build"
@@ -42,7 +42,7 @@ def run(tmp, rom=ROM, env=None, **spec):
     log = out / "jobs.csv"
     r = subprocess.run([sys.executable, str(SUPERFORGE / "tests/sffx_first_probe.py"),
                         json.dumps(dict(dict(rom=str(rom), map=str(MAP), out=str(out), max=2600), **spec))],
-                       env=sffx_core.child_env(SFX_LOG=log, **(env or {})), capture_output=True, text=True)
+                       env=sffx_need.child_env(SFX_LOG=log, **(env or {})), capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-1000:] + r.stderr[-3000:]
     got = dict(pickle.loads((out / "run.pickle").read_bytes()), out=out,
                jobs=list(csv.DictReader(log.open())) if log.exists() else [])
@@ -546,8 +546,7 @@ def test_there_is_no_test_hook_in_it():
 
 
 def test_the_expected_values_are_the_reference_models(tmp_path, monkeypatch):
-    if not os.environ.get("SF_SFFX_REF", "").strip():
-        pytest.fail("SF_SFFX_REF must name a checkout of the chip's repository")
+    sffx_need.reference_dir()
     monkeypatch.setattr(gen, "EXPECT", tmp_path / "expect.json")
     gen.expect()
     assert json.loads((tmp_path / "expect.json").read_text()) == json.loads(

@@ -10,6 +10,11 @@ enumerate whatever you miss.*
 Fork its shapes rather than inventing your own; its files are commented as
 templates.
 
+**A 3D game starts from `game/sffx_room` instead**, on the SuperForge FX chip:
+`python3 tools/sffx/new_game.py NAME` makes the copy and registers it,
+[`docs/sffx.md`](../sffx.md) section 0 has the steps, and the rest of this lesson
+(state, registration, gates) applies unchanged.
+
 ## 1. The file set
 
 | file | job |

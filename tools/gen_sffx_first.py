@@ -3,10 +3,10 @@
 
     python3 tools/gen_sffx_first.py data OUT_DIR      the build's
     python3 tools/gen_sffx_first.py stamp ROM.sfc     the build's last step
-    SF_SFFX_REF=DIR python3 tools/gen_sffx_first.py expect
+    python3 tools/gen_sffx_first.py expect
 
-The expected values are the chip's reference model's. That model is in the chip's
-repository and is not needed to build: `expect` runs it (about a minute) and writes
+The expected values are the chip's reference model's (vendor/sffx_chip/ref), which
+is not needed to build: `expect` runs it (about a minute) and writes
 game/sffx_first/expect.json, which is committed. It holds a hash of everything the
 values depend on; `data` refuses a file whose hash is another.
 """
@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import os
 import struct
 import sys
 from pathlib import Path
@@ -112,11 +111,10 @@ def inputs_hash(w):
 
 
 def expect():
-    ref = os.environ.get("SF_SFFX_REF", "").strip()
-    if not ref:
-        raise SystemExit("SF_SFFX_REF must name a checkout of the chip's repository")
-    sys.path.insert(0, ref)
-    chip = importlib.import_module("ref.chip")      # a checkout, not an installable package
+    sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "vendor")]
+    import sffx_core
+    sys.path.insert(0, str(sffx_core.reference()))
+    chip = importlib.import_module("ref.chip")      # vendor/sffx_chip, not an installable package
     w = world()
     c = chip.Chip(w.img.rom())
     pal = dl.cmd(dl.PALETTE, v=w.at["pal"])
@@ -173,7 +171,7 @@ def data(out: Path):
     e = json.loads(EXPECT.read_text())
     if e["inputs"] != inputs_hash(w):
         raise SystemExit(f"{EXPECT} is of other pictures than this build draws: run "
-                         f"SF_SFFX_REF=... python3 tools/gen_sffx_first.py expect")
+                         f"python3 tools/gen_sffx_first.py expect")
     (out / "sffx_first.bin").write_bytes(w.img.b)
     (out / "first_exp.bin").write_bytes(blob(e))
     p, steps = pads(), []
