@@ -7,7 +7,7 @@ the plane, and behind them the ground that is streamed and turned.
 """
 from tools.gif_scenarios.alpenglow import FILM, LENGTH, ROM, SETTLE, Piece, picture  # noqa: F401
 
-FROM = picture(max(FILM["valley"]["recorded"][1] + 0.7, 53.1))
+FROM = picture(sum(s["bars"] for s in FILM["scene"][:6]) - 1.6)  # the arch's scene is the seventh
 CAPTURES = FROM * 2 // 3 + LENGTH + 60
 
 

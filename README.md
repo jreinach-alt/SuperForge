@@ -10,6 +10,48 @@ SuperForge is an open-source SNES game development framework built for humans
 creative direction, and let your agent work with a framework designed to turn
 those ideas into real, playable Super Nintendo games.
 
+## SuperForge FX: a 3D chip of our own
+
+<!-- CLIP: the Ironworks game goes here when it lands; the hall then moves to docs/sffx.md -->
+<img src="docs/img/gif_sffx_hall.gif" width="512" alt="sffx_hall: flying through a hall of pillars, flames and stained glass">
+
+*`sffx_hall`, flown with the pad: textured walls, light, flames and a turning
+crystal, drawn as you go. No picture of it was made beforehand.*
+
+In the 1990s a cartridge could carry a processor of its own. We designed one for
+the SNES, and a kit to make games for it.
+
+- **What it draws.** Textured, lit, depth-buffered triangles: 224 x 144 pixels in
+  256 colours, 30 pictures a second, up to 368 triangles in a picture. The
+  console's own processor runs the game and hands the chip a list.
+- **Where it has run.** In our build of the Mesen2 emulator, and once on a console:
+  on 2026-12-24 our test ROM `sffx_first` ran on a 1992 SNES with an FXPak Pro
+  flash cart (Rev D): a flight through a hall of pillars and flames, 30 pictures a
+  second, none late. The games for it have run in the emulator only. The FPGA core
+  for the cart is not published yet.
+- **How to try it.** `make sffx-core` builds the emulator (once, about 5 minutes on
+  an idle machine with eight cores), `make sffx_room` builds a small game, and [`docs/sffx.md`](docs/sffx.md) takes you from there to a game of
+  your own. Your agent can start from this: *"Make me a small 3D game on
+  SuperForge FX."*
+
+## Featured: ALPENGLOW
+
+<img src="docs/img/gif_alpenglow.gif" width="420" alt="ALPENGLOW: a mail plane over the harbour at sunset, met by the lighthouse"> <img src="docs/img/gif_alpenglow_arch.gif" width="420" alt="ALPENGLOW: out of the valley, through the arch, into the moonlight">
+
+A film of 2:49 for the SuperFX, the 3D chip of the original cartridges: a small
+mail plane carries the evening post from a city to a mountain village, from
+sunset to moonlight. The plane, the buildings and the cliffs are solids the chip
+draws live. The ground, the sky and the far peaks were painted in advance; the
+console streams, turns, scrolls and colours them live. In the canyon, for about
+12 seconds, the rock walls and the ground are finished pictures, drawn in advance
+and streamed from the ROM.
+
+`make alpenglow` builds it, and [`docs/alpenglow.md`](docs/alpenglow.md) tells how
+it is made. An earlier cut ran whole on a console and was watched there: 5,079
+pictures, none late. The film as it stands has not run on one yet.
+
+## What your agent gets
+
 You don't need to teach your agent the intricacies of 65816 assembly, manually
 map out the SNES's limited memory, or explain how its graphics hardware works.
 **We've already done the hard work of making the platform understandable to an
@@ -22,10 +64,13 @@ up in 16-bit graphics.
 
 **And this isn't just a proof of concept.** The repository includes 43
 games demonstrating everything from traditional 2D gameplay to Mode 7 flight,
-split-screen effects, and other advanced SNES techniques, and ten more ROMs
-that drive the SuperFX, SA-1 and MSU-1 chips. Each builds into a
-real `.sfc` ROM, with automated tests that boot the game in an emulator and
-verify its output.
+split-screen effects, and other advanced SNES techniques, and sixteen more ROMs
+that drive a chip on the cartridge: SuperFX, SA-1, MSU-1, and one of our own.
+Each builds into a real `.sfc` ROM, with automated tests that boot the game in
+an emulator and verify its output. One game made with the kit has a home of its
+own: [sf-gt](https://github.com/jreinach-alt/sf-gt/releases/latest), a complete
+career racing game for the stock SNES, with an optional MSU-1 build that adds an
+intro film.
 
 Under the hood, SuperForge uses a declarative resource allocator to manage the
 SNES's notoriously constrained hardware. Your agent declares what each game
@@ -36,15 +81,18 @@ your game.
 
 **Your idea. Your art. Your agent. A real Super Nintendo game.**
 
+## The games
+
+`game/` holds **43 games and 16 ROMs for enhancement chips** built this way. Each
+one composes declared features, builds to a ROM of 524,288 bytes (five small games:
+65,536; `alpenglow`, `nightwheel` and the SuperForge FX ROMs: 1 or 2 MB), and ships
+tests that boot that ROM on a cycle-accurate emulator and read the rendered output
+back. The clips further down are theirs; this is one of them:
+
 ![mode7_flight — free flight over a Mode 7 floor](docs/img/gif_mode7_flight.gif)
 
 *`mode7_flight` ("SKY RUNNER") — the d-pad turns, B throttles, L/R climb and
 dive, and altitude drives the perspective scale.*
-
-`game/` holds **43 games and 10 enhancement-chip ROMs** built this way. Each one
-composes declared features, builds to a ROM of 524,288 bytes (five small games:
-65,536; `alpenglow` and `nightwheel`: 2 MB), and ships tests that boot that ROM
-on a cycle-accurate emulator and read the rendered output back.
 
 ## The idea
 
@@ -64,7 +112,7 @@ build proves the declaration.**
   `state.toml`; the machine's real limits live in `allocator/substrate.toml`.
   The main claim classes are `vram`, `wram`, `dp`, `cgram`, `oam`, `hdma`,
   `rom`, `dma`, `dma_init`, `reg`, `spc` and `sram`; the chip boards add
-  `gsu_ram`, `iram`, `bwram` and `msu1` — see `allocator/schemas.py`.
+  `gsu_ram`, `iram`, `bwram`, `msu1` and `sffx_ram` — see `allocator/schemas.py`.
 - `allocator/allocate.py` packs the claims and **emits symbols** into
   `build/*.inc` + `build/symbol_map.json`. Nothing is hand-placed.
 - **An infeasible composition stops the build.** That is the feature, not an
@@ -119,7 +167,7 @@ are in [`reports/gallery_loop_seams.md`](reports/gallery_loop_seams.md).
 
 ### `mode7_flight` — "SKY RUNNER"
 
-The clip at the top of this page is this game.
+The clip above, under "The games", is this game.
 
 Free flight over a Mode 7 perspective floor with **player-driven altitude**.
 The exact pose table for 256 headings × 81 altitudes is 12.7 MB against a
@@ -295,57 +343,57 @@ composing the chip's feature; the allocator then derives the cartridge header,
 hands out the chip's memory, and refuses what the board cannot run. A game that
 does not opt in is an ordinary cart.
 
-### Three showcases, one per chip
+Four chips are supported, and a ROM can use one of the first three. MSU-1 goes with
+any of them.
 
-| | | |
+| chip | what it gives you | start with |
 |---|---|---|
-| ![ALPENGLOW](docs/img/alpenglow.png) | ![NIGHTWHEEL](docs/img/nightwheel.png) | ![LAST LIGHT](docs/img/last_light.png) |
-| **ALPENGLOW**, SuperFX | **NIGHTWHEEL**, SA-1 | **LAST LIGHT**, MSU-1 |
+| **SuperForge FX** | textured, depth-buffered 3D: our own chip (top of this page) | `sffx_room` |
+| **SuperFX** | solid shapes in flat colours, on real cartridges since 1993 | `gsu_demo` |
+| **SA-1** | a second, faster processor for your game code or a bitmap | `sa1_demo` |
+| **MSU-1** | recorded music and video from the flash cart's card | `msu1_demo` |
 
-- **ALPENGLOW** (`make alpenglow`, [`docs/alpenglow.md`](docs/alpenglow.md)). A
-  film of 2:49: a small mail plane carries the evening post from a city to a
-  mountain village. The SuperFX draws the solids live: the plane, the buildings,
-  the cliffs. The ground, the sky and the far peaks were painted in advance; the
-  console streams, turns, scrolls and colours them live. The canyon is the
-  exception: for about 12 seconds its rock walls and its ground are finished
-  pictures, drawn in advance and streamed from the ROM, with the plane drawn
-  live in front of them.
-- **NIGHTWHEEL** (`make nightwheel`, [`docs/nightwheel.md`](docs/nightwheel.md)).
-  A machine that hauls up the moon. The great wheel, its pinion and the moon are
-  turned and scaled live by the SA-1, 30 pictures a second. It plays by itself;
-  touch the pad and you drive it.
-- **LAST LIGHT** (`make last_light`, [`docs/106`](docs/106_last_light.md)). A 70
-  second racing film, rendered in advance on a PC and played by the MSU-1 at 30
-  pictures a second with its own soundtrack. It needs two big files beside the
-  ROM, `last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB). They come with
-  the release and are not in git; `make last-light-content` renders them again.
+### NIGHTWHEEL
+
+![NIGHTWHEEL — a great wheel docks and turns](docs/img/gif_nightwheel.gif)
+
+A machine that hauls up the moon, on the SA-1 (`make nightwheel`,
+[`docs/nightwheel.md`](docs/nightwheel.md)). The great wheel, its pinion and the moon
+are turned and scaled live, 30 pictures a second; the tower round them is stored
+art. It plays by itself; touch the pad and you drive it.
+
+### LAST LIGHT
+
+![LAST LIGHT](docs/img/last_light.png)
+
+A 70 second racing film for the MSU-1 (`make last_light`,
+[`docs/106`](docs/106_last_light.md)). It was rendered in advance on a PC; the console
+plays it at 30 pictures a second with its own soundtrack. It needs two big files
+beside the ROM, `last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB). They come
+with the release and are not in git; `make last-light-content` renders them again.
 
 ### The smaller demos
 
 | chip | demos | what they show |
 |---|---|---|
+| **SuperForge FX** | `sffx_room`, `sffx_hall`, `ironworks`, `warden` | a small complete game, the hall above, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
 | **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
 | **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
 | **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |
 
-None of these is a finished game, and their speeds were measured in the
-emulator.
+Their speeds were measured in the emulator.
 
 **On real hardware** (one 1992 NTSC SNES with an FXPak Pro flash cart):
 
-- **LAST LIGHT** was watched and heard by a person: picture and sound are right.
-- **ALPENGLOW** ran whole: 5,079 of 5,079 pictures, none late.
-- **NIGHTWHEEL** ran a whole round: 2,431 pictures, none late, and at the 12
-  places looked at the emulator's own pixels, wheel, pinion and moon included. An earlier build
-  had drawn those three broken up; the fault and its cure are both confirmed.
-- ALPENGLOW and NIGHTWHEEL were read back from battery RAM, by builds that differ
-  from the ROMs here only in counting and saving; NIGHTWHEEL has since had two
-  repairs that only a PAL console would notice. **Nobody has watched either
-  finished ROM on a television yet.**
-- No PAL console has run any of the three.
-- The smaller demos have all run there, several of them as earlier builds.
-  `sa1_demo` ran with NIGHTWHEEL's fault, unnoticed. Its repaired build has not
-  run there; the repair is in the routine it shares with NIGHTWHEEL.
+- **SuperForge FX**: `sffx_first` ran, 30 pictures a second and none late, and the
+  hall in it was then flown freely with the pad.
+- **ALPENGLOW**: an earlier cut ran whole and was watched, 5,079 pictures, none
+  late. The final film has not run there yet.
+- **NIGHTWHEEL** was watched, and a whole round counted: 2,431 pictures, none late.
+  Since then it has had two repairs that only a PAL console would notice.
+- **LAST LIGHT** was watched and heard: picture and sound are right.
+- The smaller demos for the other three chips have all run there, several of them as
+  earlier builds. No PAL console has run any of this.
 
 [`docs/chips.md`](docs/chips.md) has the exact list, and says which chip to
 reach for.
@@ -361,6 +409,8 @@ bash tools/setup.sh     # ca65/ld65, libSDL2, MesenCore.so, Pillow, numpy, pytes
 make toy                # the allocator end to end + the toy ROM -> 32,768 B
 make microzero          # the smallest complete game             -> 524,288 B
 make mode7_flight       # the showcase game                      -> 524,288 B
+make sffx-core          # the emulator with our 3D chip (minutes, once)
+make sffx_room          # the smallest 3D game for it          -> 1,048,576 B
 make toy-bad            # the collision gate: passes iff the ALLOCATOR refused
 make width-check        # width-tracking lint, strict, zero findings
 python3 -m pytest tests/ -q             # the suite, on the emulator
@@ -475,14 +525,15 @@ and a proof does not.
 
 ```
 allocator/   the declarative allocator + the collision and no-literals gates
-engine/      the 65816 engine — features/ (220 dirs), toy/ (the smallest thing
+engine/      the 65816 engine — features/ (227 dirs), toy/ (the smallest thing
              the allocator can prove) and toy_bad/ (its infeasible twin)
-game/        43 games and 10 chip ROMs — a game.toml, its scenes, and the
+game/        43 games and 16 chip ROMs — a game.toml, its scenes, and the
              game's own state.toml
 tests/       pytest, driving ROMs on the cycle-accurate emulator
 tools/       setup, the linters, asset generators, the render/capture scripts
 vendor/      vendored and self-contained: the emulator harness, fonts, ROM
-             headers, the CPU probes, and the reference sources they measure
+             headers, the CPU probes, the reference sources they measure, and
+             sffx_chip/, the emulated SuperForge FX chip (GPL)
 docs/        the hardware substrate, the feature register, and the gate and
              harness documents
 ```
@@ -510,5 +561,8 @@ support its development at
 ## Licence
 
 SuperForge's first-party code is under the zlib licence — see
-[`LICENSE`](LICENSE). Vendored and generated components carry their own terms,
-recorded per component in [`NOTICE`](NOTICE).
+[`LICENSE`](LICENSE) — with one folder apart: `vendor/sffx_chip/`, the emulated
+SuperForge FX chip, is under the GNU GPL (version 2 or later) because it is built
+into a GPL emulator. No ROM contains anything of it.
+Vendored and generated components carry their own terms, recorded per component
+in [`NOTICE`](NOTICE).

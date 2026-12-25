@@ -1,6 +1,6 @@
-# Enhancement chips: SuperFX, SA-1 and MSU-1
+# Enhancement chips: SuperForge FX, SuperFX, SA-1 and MSU-1
 
-> Status: LIVE. The engine models three cartridge chips. Each has its own
+> Status: LIVE. The engine models four cartridge chips. Each has its own
 > guide; this page says which one to reach for, what every demo is, and what
 > has been run on a real console. Where this page and the tree disagree, the
 > tree wins.
@@ -14,17 +14,25 @@ ROM does not change.
 
 | chip | what it adds | reach for it when | guide |
 |---|---|---|---|
-| **SuperFX** (GSU-2) | a second processor that plots pixels into cart RAM | you want solid 3D shapes | [`gsu.md`](gsu.md) |
+| **SuperForge FX** (our own) | textured, lit, depth-buffered triangles into cart RAM, 224x144 in 256 colours, 30 pictures a second | you want a 3D world: rooms to walk through, a first-person view, textured objects | [`sffx.md`](sffx.md) |
+| **SuperFX** (GSU-2) | a second processor that plots pixels into cart RAM | you want solid 3D shapes in flat colours, or a ROM for the original chip | [`gsu.md`](gsu.md) |
 | **SA-1** | a second, faster 65816, cart RAM, and a bitmap-to-tile converter | your update code does not fit the frame, or you draw into a bitmap | [`sa1.md`](sa1.md), [`sa1_boost.md`](sa1_boost.md) |
 | **MSU-1** | CD-quality music and a 4 GB data file, streamed from the SD card | you want recorded music or full-motion video | [`104`](104_msu1.md), [`105`](105_msu1_fmv2.md), [`106`](106_last_light.md) |
 
-SuperFX and SA-1 are two different boards, and a ROM is one board: composing
-both is refused at build time. MSU-1 exists on flash carts and in emulators;
-no cartridge from the console's own time carried it.
+SuperForge FX, SuperFX and SA-1 are three different boards, and a ROM is one board:
+composing two is refused at build time. MSU-1 exists on flash carts and in emulators;
+no cartridge from the console's own time carried it. It goes with any of the three.
+
+**Can I play it on hardware?** SuperFX, SA-1 and MSU-1 games run on a flash cart that has
+those cores. SuperForge FX is our own design: its core for the FXPak Pro is not published
+yet, so its games run in the emulator that `make sffx-core` builds.
+
+**Which game to copy:** `sffx_room` for SuperForge FX, `gsu_demo` for SuperFX, `sa1_demo`
+for SA-1, `msu1_demo` for MSU-1. Each is the smallest that shows a picture made with its chip.
 
 ## The showcases
 
-One for each chip. None is a game you can finish; NIGHTWHEEL can be played with.
+One for each of the older chips. None is a game you can finish; NIGHTWHEEL can be played with.
 
 | rail | what it is | what is live and what is not | build |
 |---|---|---|---|
@@ -40,9 +48,15 @@ beside the ROM. They come with the release and are not in git.
 
 | rail | what it shows | build |
 |---|---|---|
+| `sffx_room` | SuperForge FX: a small complete game. Walk a room, find ten gems. **The one to copy** | `make sffx-core sffx_room` |
+| `sffx_hall` | SuperForge FX: a nave of lanterns, flown freely | `make sffx_hall` |
+| `ironworks` | SuperForge FX: two maps of sixteen rooms, a camera ride and free flight | `make ironworks` |
+| `warden` | SuperForge FX: a fight with one machine; dodge or take cover | `make warden` |
+| `sffx_first` | not a game: SuperForge FX's test on a console, 31 seconds, a result screen | `make sffx_first` |
 | `gsu_demo` | up to 24 spinning flat-shaded solids on a background layer | `make gsu_demo` |
 | `gsu_m7_demo` | up to 8 solids as sprites over a moving Mode 7 floor | `make gsu_m7_demo` |
 | `gsu_copytest` | not a game: a hardware test (below) | `make gsu_copytest` |
+| `gsu_msu_proof` | not a game: SuperFX and MSU-1 in one ROM, with a result screen | `make gsu_msu_proof gsu-msu-content` |
 | `sa1_demo` | a 128x128 rotozoom drawn by either CPU, so you can compare them | `make sa1_demo` |
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
@@ -78,6 +92,8 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `last_light` | not recorded | **passed**: picture and sound, today's build. Its first build had a picture and no sound, because the console was left muted ([`104`](104_msu1.md) §9) |
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | an earlier build ran, and was reported as "worked great". **It had the addressing fault NIGHTWHEEL showed** ([`sa1.md`](sa1.md) §5): on this cart every second image would have been the one before it, which a slow turn hides. The repaired build itself has not run there; its fix is the same shared routine, `sa1_cc1_open`, that NIGHTWHEEL's run confirmed |
+| `sffx_first` | our own core, first build | ran (2026-12-24): its flight through the hall at 30 pictures a second, none late; then flown freely with the pad, slowest picture 21.45 ms. Its last screen was not recorded. The cart is an FXPak Pro Rev D |
+| `gsu_msu_proof` | sd2snes+ 3.0.1 | its result screen said PLAYED OK, with the solids at 60 pictures a second, the music and the data file right. **The film at its end was visibly wrong** (colours, streaks), which none of its counters saw; the cause is not known. Do not play `msu1_fmv2` film on a SuperFX cart |
 | `nightwheel` | sd2snes+ 3.0.1 | **watched: the picture is right.** Also read back (2026-12-24): one whole round, 2,431 pictures, none late, no wrong tile, and the emulator's own pixels at all 12 places looked at ([`nightwheel.md`](nightwheel.md) §6). The build read back was the one before today's; today's differs only on a PAL console (when it takes the chip for stopped, and the rate of three sounds). The first build had drawn wheel, pinion and moon broken up; the fault and its cure are confirmed (§10) |
 | `alpenglow` | sd2snes+ 3.0.1 | **the final film has not itself run there; the cut just before it was watched** (2026-12-25), and a flicker seen on an earlier cut is gone. The final one differs only in a road's lane lines and a painted lane. The earlier cut ran whole and was read back (2026-12-24): 5,079 of 5,079 pictures, none late. The chip's speed agreed with our simulation of it, and a probe read all of a 2 MB image right ([`alpenglow.md`](alpenglow.md) §1, §4, §5) |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
@@ -85,10 +101,11 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 **Read back:** the ROM was started over the cart's USB link, and its counts came
 back in battery RAM. Those builds differ from the ones they stand for only in
 counting and saving.
+`sffx_hall`, `sffx_room`, `ironworks` and `warden` have run in the emulator only.
 
 Two limits on that table:
 
-- **Which builds.** For `alpenglow` and `nightwheel` see their rows. `last_light`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
+- **Which builds.** For `alpenglow` and `nightwheel` see their rows. `last_light`, `sffx_first`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
   build today to the bytes that ran. The others ran as earlier builds.
   `msu1_fmv_demo` has since gained `apu_unmute`; the SA-1 ROMs have the
   addressing fix; they and `msu1_demo` have the engine's newer per-frame HDMA

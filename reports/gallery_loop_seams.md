@@ -90,6 +90,8 @@ tuning against the palette.
 | `heathaze` | **two phase loops** — the take closes where `ES_HZ_PHASE` has come back twice to the value it opened on, 57 captures apart. Nothing else is in it: the flat control was cut because a second of frozen picture reads as the effect breaking, not as a control | 0.00 | 0.0% | 135.1 | 135.1 | 149,761 |
 | `sffx_hall` | **the fade** — in at boot, out when START ends the flight; the nave is flown one way, so black is the one picture both ends share | 0.00 | 0.0% | 0.0 | 0.0 | 1,812,836 |
 | `nightwheel` | **a cut** — from the wheel at full size back to the small one down the shaft; the show itself comes round only after most of a minute | 20.61 | 24.1% | 50.6 | 65.2 | 860,073 |
+| `alpenglow` | **a cut** — a film does not come back; the take is timed by the film's own timeline, round the bar at which the lighthouse meets the plane | 13.35 | 32.0% | 82.0 | 79.0 | 454,836 |
+| `alpenglow_arch` | **a cut**, as above: from the valley's last rock to the open land | 28.72 | 37.9% | 27.7 | 35.2 | 241,070 |
 
 ## Where the residuals come from
 

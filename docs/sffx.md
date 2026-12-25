@@ -1,5 +1,7 @@
 # The SuperForge FX chip, for game authors
 
+<img src="img/gif_sffx_hall.gif" width="512" alt="sffx_hall: a flight through a hall of pillars, flames and stained glass, drawn by the chip as you go">
+
 SuperForge FX is this project's own 3D chip for the SNES. A game hands it a short list of
 what to draw; it draws textured, lit, depth-buffered triangles into cart RAM, a picture of
 224 x 144 in 256 colours, 30 times a second. The console itself is unmodified: the chip
@@ -29,8 +31,16 @@ Every other game here, and every other number on this page, is the emulator's.
 
 ## 0. First picture
 
-From a fresh clone. Building the emulator is the only slow step (minutes on an idle machine,
-the better part of an hour on a busy one), and it is needed once.
+This is where the steps below end, the first screen of `sffx_room`:
+
+![sffx_room: a brick room, a block in the middle, a green gem](img/sffx_room.png)
+
+**What it costs in time.** The emulator is compiled once: about 25 minutes of processor time.
+On an idle machine with eight cores expect about 5 minutes, with two cores about 15; on a busy
+one it has taken 46. That comes on top of the kit's normal emulator, which `tools/setup.sh`
+builds, because this one is a build of its own. Everything after it takes seconds.
+
+From a fresh clone:
 
 ```bash
 bash tools/setup.sh                              # the toolchain, if you have not yet

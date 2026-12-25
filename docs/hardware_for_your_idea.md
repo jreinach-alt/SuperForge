@@ -184,7 +184,11 @@ The honest list. Each entry is a flat no, with the nearest thing that works.
 
 - **Polygonal 3D on a plain cart.** No polygon hardware exists, and 28–37k CPU
   cycles per frame is orders of magnitude short of rasterizing in software. A
-  SuperFX cart can draw a few flat-shaded solids (`game/gsu_demo`,
+  chip on the cartridge can. **SuperForge FX**, this project's own, draws textured,
+  depth-buffered rooms and objects at 30 pictures a second (`game/sffx_room`,
+  [`sffx.md`](sffx.md)); its games run in the emulator core you build here, since
+  the core for a real cart is not published yet. The original
+  SuperFX draws a few flat-shaded solids (`game/gsu_demo`,
   `game/gsu_m7_demo`), or a planned scene of them at 30 pictures a second
   (`game/alpenglow`; [`chips.md`](chips.md)). Without the chip, nearest
   proven: the Mode 7 plane for the ground (`game/mode7_flight`) and sprite

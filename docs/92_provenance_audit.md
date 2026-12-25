@@ -79,6 +79,7 @@ case, and this audit keeps the two apart.
 | `vendor/rom/` (6) | **first-party** | authored here — LoROM/HiROM headers and linker fragments |
 | `vendor/machine.py`, `vendor/mesen_runner.py` (2) | **first-party** | both are ctypes FFI **clients** of Mesen2 — no Mesen2 code is present in either. Their `MemoryType` enum is a transcription of an upstream enum's numeric values, a fact table |
 | `vendor/mesen_patches/` (6) | **first-party source, GPLv3 combination** | §5.4 |
+| `vendor/sffx_chip/` | **first-party, GPL-2.0-or-later, GPLv3 combination** | the emulated SuperForge FX chip, its reference model, geometry program, assembler and tests, written from the project's own specifications (`vendor/sffx_chip/docs/`). Compared on 2026-12-25 with three source trees of the flash cart's GPL-2 firmware (2,180 files; runs of nine equal words or symbols): only licence lines and language idioms in common. Such a comparison finds copied text; it does not show that nobody had read the firmware. Measured facts about the cartridge (access times, slot patterns) are in it in our own words. `COPYING` is the GPL's text |
 | `tools/mesen_state_offsets.cpp` (1) | **first-party** | a `printf` program; includes Mesen2 headers at build time, is not built by the Makefile, is not linked, contains no Mesen2 code |
 | `tests/fixtures/` | **first-party** | our own lint/gate fixtures. `ref_dusk_grad.bin` is 675 B of COLDATA read off a running reference ROM — data computed by that ROM's own engine from six of its own constants |
 | `.claude/` | **first-party** | authored here |

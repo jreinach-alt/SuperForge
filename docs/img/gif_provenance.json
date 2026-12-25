@@ -1,4 +1,16 @@
 {
+  "alpenglow": {
+    "gif_md5": "ed403eeab29991ec03af446bdc25fb31",
+    "rom": "alpenglow.sfc",
+    "rom_md5": "aa7ed94adc2936024d0ea277e694eb4a",
+    "stored_frames": 140
+  },
+  "alpenglow_arch": {
+    "gif_md5": "230aaf87c440baf298c7a5c580f8a4c6",
+    "rom": "alpenglow.sfc",
+    "rom_md5": "aa7ed94adc2936024d0ea277e694eb4a",
+    "stored_frames": 140
+  },
   "aurora": {
     "gif_md5": "9156c9917fbb033e527a8cf47334790a",
     "rom": "aurora.sfc",
