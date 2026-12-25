@@ -3523,3 +3523,16 @@ is still in VBlank has a high line number. Any "line >= limit" in code that runs
 harness's stop, line 224, where the next upload has begun. An hour of three people's time went into a fault of the
 camera. Proof of a tear is a screenshot. The upload's own check had the same blind spot: it compared video memory at
 the flip and never the screen; now every display frame's screenshot is compared with the whole pictures.
+
+**A borrowed cart type is a claim on somebody else's chip — surprise, MEDIUM.** Our carts carried $17 because the
+cartridge's firmware then loaded a core without a change. It also said "Super FX 3" to every tool that reads a header,
+and kept that chip's own games from running beside ours. The identity is now ours in six bytes that all have to
+agree. Changing it touched the allocator, the emulator, the harness, two specifications and three test files: the
+type should have been one constant from the first day, asked for before the first ROM.
+
+**Old and new must both end in words — easy, MEDIUM.** The change is only safe because a game without its chip says so:
+an old ROM in the new emulator and a new ROM in an old one both stop on the refusal page. That page said what
+was missing and not what to do; now it names the file and the folder.
+
+**One more line of text broke a branch — clunky, LOW.** `HALL_PRINT` is 20 bytes of code a line, and six more of them put
+a `beq` out of range. A table of strings and one loop would not have.

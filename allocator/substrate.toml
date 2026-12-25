@@ -272,8 +272,15 @@ rom_cpu_bank = 0xC0
 data_offset = 0x80000           # image offset where chip data starts: behind
                                 # the 512 KB program (vendor/rom/sffx.cfg)
 map_mode = 0x20                 # $FFD5: LoROM, slow
-cart_type = 0x17                # $FFD6: coprocessor + RAM
-cart_type_battery = 0x18        # ...+ battery: a claim declared battery = true
+cart_type = 0xF4                # $FFD6: a chip of its own + RAM
+cart_type_battery = 0xF5        # ...+ battery: a claim declared battery = true
+                                # ($17 and $18, which our first ROMs carried, are
+                                # another chip's and start ours no more)
+save_works = false              # A battery claim is REFUSED while this is false:
+                                # with $F5 the cartridge's firmware takes all of
+                                # the cart RAM for the save, frame stores too, and
+                                # writes the card all through play. True once the
+                                # firmware keeps to save_bytes (tests set it)
 subtype = 0x53                  # $FFBF: which coprocessor - ours
 xram_size = 7                   # $FFBD: 2^7 KB = 128 KB
 snes_memsel = 0                 # $420D: SLOW ROM ONLY. A FastROM read just

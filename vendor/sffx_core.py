@@ -18,9 +18,9 @@ import mmap
 import os
 from pathlib import Path
 
-WELL_KNOWN = Path.home() / "toolchains/mesen-sffx-m2c/InteropDLL/obj.linux-x64/MesenCore.so"
-_MARK = b"floor-no-dma"                 # a slot pattern of contract revision 2:
-                                        # an older chip core is refused too
+WELL_KNOWN = Path.home() / "toolchains/mesen-sffx-f4/InteropDLL/obj.linux-x64/MesenCore.so"
+_MARK = b"SuperForge FX (cart type $F4)"    # in the core's log line: a core that still knows
+                                        # the chip under its first cart type is refused too
 _HOW = ("Build it from the chip's repository (bash mesen/apply.sh DST) and set "
         "SF_SFFX_CORE to DST/InteropDLL/obj.linux-x64/MesenCore.so")
 
@@ -30,11 +30,13 @@ class SffxCoreError(RuntimeError):
 
 
 def is_sffx_rom(path) -> bool:
-    """The header the chip is recognised by: type $17/$18, sub-type $53."""
+    """The header the chip is recognised by, and ALL of it has to agree: "SFXD", 128 KB of expansion RAM,
+    sub-type $53, slow LoROM, type $F4 or $F5. The types $17 and $18 of our first ROMs are another chip's."""
     with open(path, "rb") as f:
         f.seek(0x7FB0)
         h = f.read(0x30)
-    return len(h) == 0x30 and h[0x2A] == 0x33 and h[0x26] in (0x17, 0x18) and h[0x0F] == 0x53
+    return (len(h) == 0x30 and h[2:6] == b"SFXD" and h[0x0D] == 7 and h[0x0F] == 0x53 and h[0x25] == 0x20
+            and h[0x26] in (0xF4, 0xF5) and h[0x2A] == 0x33)
 
 
 _has: dict = {}

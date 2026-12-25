@@ -50,19 +50,34 @@ def globals_inc(tmp_path, alloc):
 
 def test_header_window_and_chip_data_address(tmp_path):
     text, m = globals_inc(tmp_path, cart(tmp_path))
-    for line in ("SF_CART_SFFX = 1", "SF_HDR_MAP_MODE = $20", "SF_HDR_CART_TYPE = $17", "SF_HDR_SUBTYPE = $53",
+    for line in ("SF_CART_SFFX = 1", "SF_HDR_MAP_MODE = $20", "SF_HDR_CART_TYPE = $F4", "SF_HDR_SUBTYPE = $53",
                  "SF_HDR_XRAM_SIZE = $07", "SF_HDR_MEMSEL = 0", "SF_SFFX_DATA = $080000",
                  "SF_SFFX_DATA_LONG = $C80000", f"SF_SFFX_MAX_TRIANGLES = {X['max_triangles']}"):
         assert line in text, line
     assert [0x7000, 0x73FF] in m["spaces"]["io_allowed"]
 
 
-def test_a_battery_claim_changes_the_cart_type(tmp_path):
+SAVE = ram("sav", "data", bytes=64, battery=True)
+
+
+def test_a_game_cannot_save_yet(tmp_path):
+    """The firmware would write the frame stores to the card all through play: refused, with the reason."""
+    with pytest.raises(AllocationError, match="'sav' .*cannot save yet.*writes the card all through play"):
+        cart(tmp_path, SAVE)
+
+
+@pytest.fixture
+def save_works(monkeypatch):
+    """As it will be once the firmware keeps to the first save_bytes."""
+    monkeypatch.setitem(X, "save_works", True)
+
+
+def test_a_battery_claim_changes_the_cart_type(tmp_path, save_works):
     text, _ = globals_inc(tmp_path, cart(tmp_path, ram("sav", "data", bytes=64, battery=True)))
-    assert "SF_HDR_CART_TYPE = $18" in text
+    assert "SF_HDR_CART_TYPE = $F5" in text
 
 
-def test_placement(tmp_path):
+def test_placement(tmp_path, save_works):
     alloc = cart(tmp_path, ram("fr", "frames"), ram("ls", "list", bytes=2048), ram("big", "data", bytes=30000),
                  ram("tb", "tables", bytes=4096, buffers=2), ram("sav", "data", bytes=512, battery=True))
     p = {q.name: q for q in alloc.globals_map if q.cls == "sffx_ram"}
@@ -81,7 +96,7 @@ def test_placement(tmp_path):
     ([ram("a", "data", bytes=0x8001, battery=True)], "a save covers"),
     ([ram("a", "frames"), ram("b", "frames")], "one pair of frame stores"),
 ])
-def test_what_does_not_fit(tmp_path, bodies, match):
+def test_what_does_not_fit(tmp_path, save_works, bodies, match):
     with pytest.raises(AllocationError, match=match):
         cart(tmp_path, *bodies)
 
@@ -99,7 +114,7 @@ def test_schema_refusals(tmp_path, body, match):
 @pytest.mark.parametrize("name,body,match", [
     ("gs", '[[claims.gsu_ram]]\nname = "i"\nkind = "data"\nbytes = 1024\n', "one coprocessor per cart"),
     ("sa", 'cart = "sa1"\n', "more than one board"),
-    ("sv", '[[claims.sram]]\nname = "s"\nbytes = 64\n', "battery = true"),
+    ("sv", '[[claims.sram]]\nname = "s"\nbytes = 64\n', "cannot save yet"),
     ("mtap", "", "power rule"),
 ])
 def test_what_cannot_sit_beside_it(tmp_path, name, body, match):
@@ -195,7 +210,7 @@ def test_the_gate_itself_refuses_a_fast_memsel(tmp_path, hall_map):
         assert r.returncode == 1 and "[sffx-slowrom]" in r.stderr, r.stderr
 
 
-@pytest.mark.parametrize("kind", [0x17, 0x18])
+@pytest.mark.parametrize("kind", [0xF4, 0xF5])
 def test_a_fastrom_header_is_refused(tmp_path, kind):
     """By finish.py, which every image passes through; the file stays as it was."""
     b = bytearray(0x80000)
@@ -225,7 +240,7 @@ def test_a_12_mb_image_gets_its_checksum(tmp_path):
     """The largest size is no power of two: the last 4 MB count twice."""
     b = bytearray(0x90000)
     b[0x7FC0:0x7FD5] = b"LARGE".ljust(21)
-    b[0x7FBF], b[0x7FD5], b[0x7FD6], b[0x7FDA] = 0x53, 0x20, 0x17, 0x33
+    b[0x7FBF], b[0x7FD5], b[0x7FD6], b[0x7FDA] = 0x53, 0x20, 0xF4, 0x33
     p = tmp_path / "large.sfc"
     p.write_bytes(finish(bytes(b), bytes(4 << 20) + b"\x07" * 1000))
     r = subprocess.run([sys.executable, str(SUPERFORGE / "tools/fix_checksum.py"), str(p)], capture_output=True, text=True)
@@ -242,22 +257,36 @@ def test_an_image_too_large_is_refused():
         finish(bytes(0x80000), bytes((8 << 20) + 1))
 
 
-def fake_rom(tmp_path, kind=0x17, sub=0x53):
+OURS = {0x7FB2: b"SFXD", 0x7FBD: b"\x07", 0x7FBF: b"\x53", 0x7FD5: b"\x20", 0x7FD6: b"\xF4", 0x7FDA: b"\x33"}
+
+
+def fake_rom(tmp_path, **other):
+    """A header of ours, or with one byte of it another: at_7FD6=b"..."."""
     b = bytearray(0x8000)
-    b[0x7FBF], b[0x7FD6], b[0x7FDA] = sub, kind, 0x33
+    for at, v in {**OURS, **{int(k[3:], 16): v for k, v in other.items()}}.items():
+        b[at:at + len(v)] = v
     p = tmp_path / "x.sfc"
     p.write_bytes(b)
     return p
 
 
+def test_a_cart_is_ours_only_if_all_of_its_header_agrees(tmp_path):
+    ours = lambda **k: sffx_core.is_sffx_rom(fake_rom(tmp_path, **k))
+    assert ours() and ours(at_7FD6=b"\xF5")                      # without and with a battery
+    for kind in (0x17, 0x18, 0x15, 0x00, 0xF3, 0xF6):            # $17 and $18: our first ROMs
+        assert not ours(at_7FD6=bytes([kind])), hex(kind)
+    assert not ours(at_7FB2=b"SFGS") and not ours(at_7FBD=b"\x05") and not ours(at_7FBF=b"\x10")
+    assert not ours(at_7FD5=b"\x30") and not ours(at_7FD5=b"\x21") and not ours(at_7FDA=b"\x01")
+
+
 def test_the_harness_refuses_a_core_without_the_chip(tmp_path, monkeypatch):
     plain, chip = tmp_path / "plain.so", tmp_path / "chip.so"
-    plain.write_bytes(b"\x7fELF an older chip core: SFX_SLOTS_DMA")
-    chip.write_bytes(b"\x7fELF ... floor-no-dma ...")
+    plain.write_bytes(b"\x7fELF an older chip core: SuperForge FX, floor-no-dma")
+    chip.write_bytes(b"\x7fELF ... SuperForge FX (cart type $F4) ...")
     rom = fake_rom(tmp_path)
     monkeypatch.setenv("SF_SFFX_CORE", str(chip))
     sffx_core.require(rom, chip)
-    sffx_core.require(fake_rom(tmp_path, sub=0), plain)      # another cart: any core
+    sffx_core.require(fake_rom(tmp_path, at_7FBF=b"\0"), plain)      # another cart: any core
     rom = fake_rom(tmp_path)
     with pytest.raises(sffx_core.SffxCoreError, match="does not have the chip.*" + chip.name):
         sffx_core.require(rom, plain)

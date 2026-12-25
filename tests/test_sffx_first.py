@@ -468,7 +468,7 @@ def test_8_a_rom_byte_changed_during_the_run(tmp_path):
 def test_header():
     b = ROM.read_bytes()
     assert len(b) == 1 << 20
-    assert (b[0x7FD5], b[0x7FD6], b[0x7FBF], b[0x7FBD], b[0x7FD8]) == (0x20, 0x17, 0x53, 7, 0)     # SlowROM, no save
+    assert (b[0x7FD5], b[0x7FD6], b[0x7FBF], b[0x7FBD], b[0x7FD8]) == (0x20, 0xF4, 0x53, 7, 0)     # SlowROM, no save
     assert b[0x7FD7] == 10 and fix_checksum.stored(b) == ((fix_checksum.compute(b) ^ 0xFFFF), fix_checksum.compute(b))
 
 

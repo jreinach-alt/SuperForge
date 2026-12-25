@@ -146,7 +146,7 @@ def _check_rom_size(image: bytes, path: Path) -> None:
     header would be certifying the lie."""
     n = image[OFF_ROMSIZE]
     declared = declared_size(image)
-    if len(image) == 12 << 20 and n == 14 and image[HDR - 1] == 0x53:
+    if len(image) == 12 << 20 and n == 14 and image[HDR - 1] == 0x53 and image[HDR + 0x16] in (0xF4, 0xF5):
         return          # a SuperForge FX image above 8 MB: 12 MB is its largest
                         # size, and the byte can only name the 16 above it
     if declared != len(image):

@@ -395,15 +395,43 @@ def test_start_shows_the_result_and_flies_again(tmp_path):
     assert pictures > 50 and f"{pictures:05d}" in text
 
 
-def test_without_the_chip_it_says_so(tmp_path):
-    plain = tmp_path / "plain.sfc"
-    b = bytearray(ROM.read_bytes())
-    b[0x7FBF] = b[0x7FD6] = 0           # the same program on a cart without the chip
-    plain.write_bytes(b)
-    run = fly(tmp_path, "none", plain, script=[[90, {"start": True}], [10, {}]], shots={"none": 95})
-    assert "NO SUPERFORGE FX CHIP" in status(run)
+def refused(run):
+    """The page for a console without the chip: what is missing, and what to do."""
+    text = status(run)
+    assert "NO SUPERFORGE FX CHIP" in text and "FPGA_SFFX.BI3" in text and "EMULATOR" in text, text
     assert {r["scene"] for r in run["rows"][5:]} == {1} and run["rows"][-1]["irqs"] == 0
     assert run["jobs"] == []
+
+
+NOCHIP = dict(script=[[90, {"start": True}], [10, {}]], shots={"none": 95})
+
+
+@pytest.mark.parametrize("header", [
+    {0x7FD6: 0x17}, {0x7FD6: 0x18},                     # the cart types our first ROMs borrowed: another chip's
+    {0x7FBF: 0, 0x7FD6: 0}, {0x7FB2: ord("X")}])        # no chip; not our game code
+def test_without_the_chip_it_says_so(tmp_path, header):
+    """In the emulator that has the chip: only a cart that is ours in all of its header starts it."""
+    b = bytearray(ROM.read_bytes())
+    for at, v in header.items():
+        b[at] = v
+    plain = tmp_path / "plain.sfc"
+    plain.write_bytes(b)
+    refused(fly(tmp_path, "none", plain, **NOCHIP))
+
+
+def test_an_emulator_that_does_not_know_the_cart_type(tmp_path):
+    """The ROM as it is, in the core every other rail runs in: it takes type $F4 for plain LoROM. (The harness
+    refuses that pairing, rightly; here the refusal is switched off.)"""
+    core = os.environ.get("SF_MESEN_CORE", "")          # the suite's own (tests/conftest.py)
+    if not Path(core).is_file() or sffx_core.has_chip(core):
+        pytest.skip("no emulator core without the chip on this machine")
+    out = tmp_path / "other"
+    spec = dict(rom=str(ROM), map=str(MAP), out=str(out), keep=[], **NOCHIP)
+    code = "import sys, sffx_core; sys.argv[1:] = [sys.stdin.read()]; sffx_core.require = lambda *a: None; import sffx_probe; sffx_probe.main()"
+    r = subprocess.run([sys.executable, "-c", code], input=json.dumps(spec), text=True, capture_output=True, cwd=SUPERFORGE,
+                       env={**os.environ, "SF_MESEN_CORE": core, "PYTHONPATH": f"{SUPERFORGE / 'vendor'}:{SUPERFORGE / 'tests'}"})
+    assert r.returncode == 0, r.stderr[-2000:]
+    refused(dict(pickle.loads((out / "run.pickle").read_bytes()), jobs=[]))
 
 
 def test_beside_a_multiplayer_adapter_the_chip_is_left_alone(tmp_path):

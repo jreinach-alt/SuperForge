@@ -1741,9 +1741,10 @@ def resolve_cart(global_feats, scene_feats) -> str | None:
             for c in f.sram:
                 raise AllocationError(
                     f"CART: {f.name} claims sram '{c.name}' on a SuperForge "
-                    f"FX cart. $70:0000 is the chip's shared RAM there: "
-                    f"declare the save as an sffx_ram data claim with "
-                    f"battery = true.")
+                    f"FX cart. $70:0000 is the chip's shared RAM there. It "
+                    f"will be an sffx_ram data claim with battery = true; "
+                    f"a game for this chip cannot save yet (docs/sffx.md, "
+                    f"section 7).")
         if "mtap" in feats:
             raise AllocationError(
                 "CART: mtap (a four-pad adapter) on a SuperForge FX cart. "
@@ -2015,6 +2016,15 @@ def place_sffx_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]
     if len(frames) > 1:
         raise AllocationError(f"sffx_ram: {frames} all claim the chip's one "
                               f"pair of frame stores")
+    saves = [f"'{c.name}' ({who})" for c, who in claims if c.battery]
+    if saves and not x["save_works"]:
+        raise AllocationError(
+            f"sffx_ram: {', '.join(saves)} asks for a battery, and a game for "
+            f"the SuperForge FX chip cannot save yet. With cart type "
+            f"${x['cart_type_battery']:02X} the cartridge's firmware takes all "
+            f"{x['ram_bytes'] >> 10} KB of cart RAM for the save, the frame "
+            f"stores included, and so writes the card all through play. Drop "
+            f"battery = true (docs/sffx.md, section 7)")
     out = []
     # battery first (the tightest ceiling), then largest first
     for c, who in sorted(claims, key=lambda t: (not t[0].battery,

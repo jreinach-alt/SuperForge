@@ -68,9 +68,17 @@ without `sffx_view` and `sffx_cockpit`, or into the picture.
 
 ## 2. The cart
 
-`cart = "sffx"` in `game.toml` composes the feature; that makes the ROM this cart. The header is map
-mode $20, type $17 ($18 with a battery claim), sub-type $53, 128 KB of expansion RAM. One
-coprocessor a cart: `sa1`, `gsu_ram` and `sram` claims are refused beside it. **The MSU-1 composes**: it
+`cart = "sffx"` in `game.toml` composes the feature; that makes the ROM this cart. **The header is the
+chip's own**: map mode $20, type $F4 ($F5 is kept for carts with a battery), sub-type $53 at $FFBF, game code "SFXD" at
+$FFB2, 128 KB of expansion RAM. A cart is ours only if all of that agrees; the allocator writes it. Our first ROMs
+said $17 or $18, which is another chip's type: they do not start the chip any more, build them again. On the
+FXPak Pro the chip's core is the file `/sd2snes/fpga_sffx.bi3`, and the firmware has to be one that knows the type.
+
+**Where nobody knows the type**, another cartridge, older firmware, any other emulator, the ROM runs as a plain LoROM one.
+The game then has to say so: `NO SUPERFORGE FX CHIP`, and what to do about it. `game/sffx_hall/scenes/status.asm`
+has the page, and section 1 the rule behind it.
+
+One coprocessor a cart: `sa1`, `gsu_ram` and `sram` claims are refused beside it. **The MSU-1 composes**: it
 is no cart board, and the chip's shell keeps it. (The allocator proves the composition; no game has
 played a track while pictures render.)
 
@@ -94,7 +102,7 @@ the image to a power of two and writes the size byte.
 | `frames` | the two frame stores the chip draws into (`sffx` claims them) | $70:8000 and $71:0000, fixed by the chip |
 | `list` | the display list (`sffx` claims it) | anywhere |
 | `tables` | the chip's Mode 7 tables, an HDMA source | not across a bank |
-| `data` | yours; `battery = true` to keep it | battery claims in the first 32 KB |
+| `data` | yours. `battery = true` is refused: **a game for this chip cannot save yet** (section 7) | anywhere; a save will be in the first 32 KB |
 
 Each claim emits `ES_X_name` (with `_BANK`, `_LONG`), its chip offset `_OFS` and its list pointer `_PTR`.
 
@@ -383,6 +391,10 @@ video memory reads it at the first stop after `ES_SFV_SHOWN` has gone up, as `te
 - PAL runs by construction (25 pictures a second) and has not been measured.
 - Only the 224 x 144 mode has presentation code. The chip's 60-a-second modes and its Mode 7 tables
   have none yet.
+- **A game for this chip cannot save yet.** With the battery type $F5 the cartridge's firmware takes all 128 KB of
+  cart RAM for the save, the frame stores included, and so it writes the card all through play. Until the save
+  can be limited to the first 32 KB, carts are $F4 and the allocator refuses `battery = true`
+  (`save_works` in `allocator/substrate.toml`).
 - No sound has been played while pictures render, neither SPC nor MSU-1.
 
 ## 8. The first run on a console: `sffx_first`
