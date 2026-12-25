@@ -72,7 +72,7 @@ def stage(cast):
     G.LISTS, G.MAXDYN, G.MAXRAW, G.MAXGLINT = len(cast.cars) + 3, SLOTS, RAWS, 0
     at = 32 + 6 * RAWS
     G.FI = dict(CAMX=0, CAMY=2, HEAD=4, ALT=6, INV=8, LINES=10, SHIFT=12, REACH=14, LIGHT=16, AMB=22, AIM=24, NDYN=28, NRAW=30, RAWS=32, LIST=at)
-    for i, k in enumerate(("STAT", "NSTAT", "TOP", "BOT", "FULL", "VID", "LEAN", "LEAN2", "LEAN3", "RISE", "PATH", "PATH_X", "PATH_WET", "PATH_T", "PATH_C", "PATH_W", "GLOW")):
+    for i, k in enumerate(("STAT", "NSTAT", "TOP", "BOT", "FULL", "VID", "LEAN", "LEAN2", "LEAN3", "RISE", "PATH", "PATH_X", "PATH_WET", "PATH_T", "PATH_C", "PATH_L", "PATH_K", "GLOW")):
         G.FI[k] = at + 8 * G.LISTS + 2 * i
     G.FI["OWN"] = G.FI["GLOW"] + 26
     G.FI_OBJ = G.FI["OWN"] + 26
@@ -259,16 +259,21 @@ def main():
     wr("film_cam.bin", (r & 0xFFFF).astype("<u2").tobytes().ljust(CAM_BANKS * 32768, b"\0"))
     more = np.zeros((f.n, 8), int)                              # (the light's colours: the lamps' two)
     for p in range(f.n):
-        strong, x, wet, _, _, narrow = who.path(p)
-        more[p] = [*SR.leaning(f.lean[p]), *stg.tilt(p)[:2], strong | (int(f.blade[p]) | int(f.bars[p]) << 2) << 8, x & 1023 | narrow >> 2 << 10, wet]
-    wr("film_more.bin", (more & 0xFFFF).astype("<u2").tobytes().ljust(MORE_BANKS * 32768, b"\0"))
+        strong, x, wet, *_ = who.path(p)
+        more[p] = [*SR.leaning(f.lean[p]), *stg.tilt(p)[:2], strong | (int(f.blade[p]) | int(f.bars[p]) << 2) << 8, x, wet]
+    who.ends(0)
+    pa, pz = min(k for k in who.column if k != "then"), who.column["then"]      # behind it: where the sun's column ends, and how it thins out
+    ends = np.array([who.ends(p) for p in range(pa, pz)])
+    assert who.ends(pa - 1) == (K.ALL, 0) and who.ends(pz) == (16, 0) and more.nbytes // 4 + ends.size * 2 <= MORE_BANKS * 32768 and len(more) * 16 >= 2 * 32768
+    wr("film_more.bin", ((more & 0xFFFF).astype("<u2").tobytes() + ends.astype("<u2").tobytes()).ljust(MORE_BANKS * 32768, b"\0"))
     # ---- the GSU's program data, then the numbers the 65816 shares with all of it
     G.main(out)
     con = (out / "scene_const.gsu").read_text().split("\n") + [f"FS_TAPE = {TAPE_AT}"]
     con = [f"FS_DEEP = {(K.VIEW + SR.NEAR) * 4}" if q.startswith("FS_DEEP") else q for q in con]
     (out / "scene_const.gsu").write_text("\n".join(con))
     inc = {f"FI_{k}": v for k, v in G.FI.items()} | {f"FR_{k}": v for k, v in G.FR.items()}
-    inc |= dict(FI_OBJ=G.FI_OBJ, FI_BYTES=G.FI_BYTES, FI_ROWS=G.ROWS, FI_HIDE=SR.HIDE, FR_BYTES=G.FR_BYTES, FI_VMAP=8 * 768, FI_VTILES=22 * 768, FI_VON=1024,
+    inc |= dict(PATH_FROM=pa, PATH_TO=pz, PATH_ENDS=len(more) * 16 - 2 * 32768, PATH_ALL=K.ALL, PATH_SKY=16,
+                FI_OBJ=G.FI_OBJ, FI_BYTES=G.FI_BYTES, FI_ROWS=G.ROWS, FI_HIDE=SR.HIDE, FR_BYTES=G.FR_BYTES, FI_VMAP=8 * 768, FI_VTILES=22 * 768, FI_VON=1024,
                 FS_SEAM=SR.SEAM, FS_PIVOT=SR.PIVOT, FS_TOPV=TOPV, FS_BOTV=BOTV, FS_TILT=TILT, FS_HAZE_ROWS=HZ.HAZE_ROWS, FS_EYEV=SR.EYE, FS_FOOT=FP.LATE,
                 AG_STEPS=STEPS, AG_INK_PAL=2,
                 FILM_N=f.n, **{f"FILM_S{i}": int(np.argmax(f.scene == i)) for i in range(1, len(f.names))}, GOOD_SHEET=f.picture(K.GOOD_SHEET), GOOD_FROM=f.picture(f.good), GOOD_PACE=K.GOOD_PACE, GOOD_LETTERS=len(S.END_AT), FILM_SLOTS=SLOTS, FILM_LANES=len(who.cars), MOON_FROM=int(np.argmax(f.hour >= 1)) // 40, TAPE_FROM=tape.a, TAPE_N=tape.n, TAPE_STEP=tape.steps()[0], TAPE_SKY=skies, TAPE_LOADS=8 * tape.n, FS_TAPE=TAPE_AT, V_HALF=VA.HALF, V_SOLID=VA.SOLID, BACK_PAL=(tape.b // 40 & 63) * 512 + 64, BACK_PAL_BANK=tape.b // 40 >> 6, LIT_FROM=on.start, LIT_TO=on.stop, FILM_LIFT=K.PL.LIFT, FILM_SUN=K.SUN, FILM_MOON=K.MOON,

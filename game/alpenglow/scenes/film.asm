@@ -386,6 +386,7 @@ state:
     rts
 props:  .word FSJ_MESH_PROP0, FSJ_MESH_PROP1, FSJ_MESH_PROP2, FSJ_MESH_PROP3
 
+PATH_AT = ES_R_FILM_MORE_2_ADDR + PATH_ENDS + (ES_R_FILM_MORE_2_BANK << 16)      ; behind film_more's rows
 ; How the picture leans: film_more's row. A16 I16. Clobbers A, X.
 lean:
     .a16
@@ -440,21 +441,39 @@ lean:
     lda a:CR_PATH + 0, x
     and #$00FF
     sta f:STG + FI_PATH
-    lda a:CR_PATH + 2, x            ; the sun's x, ten bits with a sign, under how wide its light is
-    pha
-    xba
-    and #$00FC
-    sta f:STG + FI_PATH_W
-    pla
-    and #((1 << 10) - 1)
-    cmp #(1 << 9)
-    bcc :+
-    ora #$FC00
-:   sta f:STG + FI_PATH_X
+    lda a:CR_PATH + 2, x
+    sta f:STG + FI_PATH_X
     lda a:CR_PATH + 4, x
     sta f:STG + FI_PATH_WET
     lda z:US_PIC
     sta f:STG + FI_PATH_T
+    phx                             ; where the column ends, and how it thins out: a table of its own while that changes
+    ldy #0
+    sec
+    sbc #PATH_FROM
+    bcc @all
+    cmp #(PATH_TO - PATH_FROM)
+    bcs @off
+    asl a
+    asl a
+    tax
+    lda f:PATH_AT + 2, x
+    tay
+    lda f:PATH_AT, x
+    bra @ends
+@off:
+    .a16
+    lda #PATH_SKY                   ; off the water
+    bra @ends
+@all:
+    .a16
+    lda #PATH_ALL
+@ends:
+    .a16
+    sta f:STG + FI_PATH_L
+    tya
+    sta f:STG + FI_PATH_K
+    plx
     lda #PATH_COLS
     sta f:STG + FI_PATH_C
     lda a:CR_TILT + 0, x

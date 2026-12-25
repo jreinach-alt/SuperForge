@@ -60,13 +60,14 @@ for _k in range(16):
     SHAPES[_k] = np.outer(1 - _a, 1 - _a) * _c[0] + np.outer(1 - _a, _a) * _c[1] + np.outer(_a, 1 - _a) * _c[2] + np.outer(_a, _a) * _c[3]
 
 
-HOUSES = [(170, 58, 0), (385, -62, 1), (500, 56, 2), (580, -58, 0), (660, 58, 1), (770, -84, 3), (850, 58, 2), (930, -58, 1), (1020, 56, 0), (1120, -56, 2),
+HOUSES = [(170, 48, 0), (385, -62, 1), (500, 56, 2), (580, -58, 0), (660, 58, 1), (770, -84, 3), (850, 58, 2), (930, -58, 1), (1020, 56, 0), (1120, -56, 2),
           (620, -150, 1), (710, 122, 0), (820, 128, 1), (880, -146, 0), (985, 118, 2), (1060, -140, 1), (1230, -104, 0), (1330, -76, 1), (1420, -132, 2), (1500, -80, 0), (1560, -140, 1), (1712, -84, 2), (1592, -44, 0)]
-# the village's lane: px behind the door, px to the right of our way. It comes in from the side, passes the first house, crosses
-# under us once, aslant, goes by the church's square and turns off into the street on the left
-LANE = [(18, 46), (110, 30), (190, 27), (300, 6), (420, -22), (560, -24), (690, -34), (800, -30), (930, -26), (1000, -48), (1120, -122)]
+# the village's lane: px behind the door, px to the right of our way. It goes on where the stream of the canyon freezes over, in its
+# bend and its middle; passes the first house, crosses under us once, aslant, goes by the church's square and turns off into the street on the left
+FROZEN = 0, 150                         # px behind the door: the stream becomes the lane, the banks trodden, its ice ever narrower
+LANE = [(0, -2), (60, 10), (120, 16), (190, 16), (300, 2), (420, -22), (560, -24), (690, -34), (800, -30), (930, -26), (1000, -48), (1120, -122)]
 # and its lamps: where somebody wanted one (px behind the door, px beside the lane's middle)
-LAMPS = [(128, 12), (212, 12), (352, -13), (452, 13), (590, 12), (706, 13), (744, -14), (812, -12), (832, 14), (962, 14)]
+LAMPS = [(128, 13), (212, 18), (352, -13), (452, 13), (590, 16), (706, 17), (744, -14), (812, -12), (832, 14), (962, 14)]
 DOOR = 1640                             # px behind the valley's beginning: the ridge with the hole. Behind it lies the snow
 
 
@@ -332,8 +333,14 @@ class Ground:
         t = gx - x0
         run = film.track(LANE, np.clip(t[0], LANE[0][0], LANE[-1][0]))
         off = (gy - y0 - run[None]) / np.sqrt(1 + np.gradient(run, 8.0) ** 2)[None]
-        off[(t < LANE[0][0]) | (t > LANE[-1][0])] = 99
-        self.along(off, 5 - 1.6 * np.clip(self.noise(21, 5) - .55, 0, .5) / .3, "track")      # (narrower where a drift lies over it)
+        off[t > LANE[-1][0]] = 99
+        come = np.clip((t - FROZEN[0]) / (FROZEN[1] - FROZEN[0]), 0, 1)         # 0 the stream .. 1 the lane: one line, its middle and width without a step
+        come = come * come * (3 - 2 * come)
+        off = self.brook * (1 - np.clip(t / 60, 0, 1)) + off * np.clip(t / 60, 0, 1)
+        off[t < -16] = 99
+        self.along(off, 7 - 2 * come - 1.6 * come * np.clip(self.noise(21, 5) - .55, 0, .5) / .3, "track")      # (narrower where a drift lies over it)
+        ice = np.where(t < FROZEN[1], off, 99)
+        self.along(ice, np.maximum(4 * (1 - come), .5), "ice")
         square = (np.abs(t - 776) < 44) & (np.abs(gy - y0 + 36) < 17)           # before the church: everybody has walked there
         self.blend(square, "track")
         self.way |= self.corners(square) > 0
@@ -458,9 +465,9 @@ class Ground:
         bend = 900 * away ** 2
         calm = 1 - .55 * np.clip((s - b[5] - 100) / 200, 0, 1)                  # (between the walls there is less room)
         off = (u - (16 * np.sin(s / 52) + 10 * np.sin(s / 21) + 14) * calm + bend) / np.sqrt(1 + (1800 * away / 420) ** 2)
+        self.brook = off
         self.band(off, 7, "sand", b[4] - 160, door)
         self.band(off, 4, "stream", b[4] - 160, door)
-        self.band(off, 4, "ice", door - 10, door + 330)
         # 3 the harbour: the sea lies to the left, from the last of the highway to the first farms
         coast = self.coast()
         self.blend(u < coast, "sand")

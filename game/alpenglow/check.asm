@@ -893,7 +893,7 @@ n6:       .byte "Valley ", 0
 n7:       .byte "Arch ", 0
 n8:       .byte "Town ", 0
 n9:       .byte "Home ", 0
-p_title:  .byte "ALPENGLOW - console run 7", 0
+p_title:  .byte "ALPENGLOW - console run 10", 0
 p_shown:  .byte "Pictures shown", 0
 p_late:   .byte "Came late", 0
 p_busy:   .byte "Chip not done", 0

@@ -85,7 +85,7 @@ class Film:
         self.strip_on, self.home_on, self.answer, self.late_light, self.good = (d["light"]["strip"][k] for k in ("on", "home", "answer", "last", "good"))
         self.lit, self.meets, self.gone = h["lit"], h["meets"], h["gone"]
         self.path_reach, self.path_strength = d["light"]["path"]["reach"], d["light"]["path"]["strength"]
-        self.path_narrow = d["light"]["path"]["narrow"]
+        self.path_down = d["light"]["path"]["down"]
         self.haze = np.stack([track([[b, c[i]] for b, c in d["light"]["haze"]], self.at) for i in range(3)], 1)
         m = 640                                                                 # what can be seen past the way's ends
         self.x0, self.y0 = (q[0] - np.ceil((q[0] - min(q.min(), c.min()) + m) / 8) * 8 for q, c in ((x, cx), (y, cy)))      # (it stands on a tile's corner)

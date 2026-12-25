@@ -283,32 +283,54 @@ def gate(far=False, beyond=True):
 
 S.ramp("deck", [7])
 S.ramp("verge", [9])
-S.ramp("kerb", [6])
+S.ramp("kerb", [10])                    # its edges and dashes: the pale of the road below, but quiet
+S.ramp("worn", [8])                     # and from farther off: a shade beside the asphalt
+SPAN, RISE, UP, WIDE = 150, 110, 11, 46  # px: the raised road's level part, each ramp, its height, its width
+OVER = [(-SPAN / 2 - RISE, .4), (-SPAN / 2, UP), (SPAN / 2, UP), (SPAN / 2 + RISE, .4)]
 
 
-def overpass(far=False, length=150, ramp=110, h=11, w=46):
-    """The interchange's raised road, along x, whole: a deck with its own lanes from the ground up and down again, its
-    sides, and in them the dark way through for the road below. The deck is a real surface: what drives below is
-    hidden by it, and no paint of the ground shows between its edges."""
+def on_deck(k, ramp, a, b, za, zb):
+    """A piece of its surface, from a to b along it, za to zb across."""
+    up = lambda x: float(np.interp(x, *zip(*OVER)))      # noqa: E731
+    k.face(ramp, [(a, up(a), za), (b, up(b), za), (b, up(b), zb), (a, up(a), zb)], (0, -99, 0))
+
+
+def overpass(far=False):
+    """The interchange's raised road, along x, whole: a deck from the ground up and down again, its sides, and in them
+    the dark way through for the road below. The deck is a real surface: what drives below is hidden by it, and no
+    paint of the ground shows between its edges. From afar it is asphalt and nothing else: ANY line on it that is less than a screen's
+    line high breaks up and crawls. The median comes first, `markings` after it."""
     k = Kit()
-    x1, x0 = length / 2, length / 2 + ramp
-    path = [(-x0, .4), (-x1, h), (x1, h), (x0, .4)]
-    up = lambda x: float(np.interp(x, *zip(*path)))      # noqa: E731
-    flat = lambda rp, a, b, za, zb, d=0.0: k.face(rp, [(a, up(a) + d, za), (b, up(b) + d, za), (b, up(b) + d, zb), (a, up(a) + d, zb)], (0, -99, 0))      # noqa: E731
+    x0, x1 = OVER[3][0], OVER[2][0]
     for s in (-1, 1):
-        z = s * w / 2
-        k.face("under", [(-x0, 0, z), (-x1, h, z), (x1, h, z), (x0, 0, z)], (0, 3, 0))
+        z = s * WIDE / 2
+        k.face("under", [(-x0, 0, z), (-x1, UP, z), (x1, UP, z), (x0, 0, z)], (0, 3, 0))
+        k.face("dark", [(-24, 0, z), (24, 0, z), (24, UP - 3, z), (-24, UP - 3, z)], (0, 3, 0))
+    for (a, _), (b, _) in zip(OVER, OVER[1:]):
+        on_deck(k, "deck", a, b, -WIDE / 2, WIDE / 2)
         if not far:
-            k.face("dark", [(-24, 0, z), (24, 0, z), (24, h - 3, z), (-24, h - 3, z)], (0, 3, 0))
-    for (a, _), (b, _) in zip(path, path[1:]):
-        flat("deck", a, b, -w / 2, w / 2)
-        flat("verge", a, b, -2, 2)
-        for s in (-1, 1):
-            flat("kerb", a, b, s * w / 2 - s * 2, s * w / 2)
-        if not far:                                             # its lane lines, unbroken on the bridge (dashes had more corners than a mesh may have)
-            for s in (-1, 1):
-                flat("kerb", a, b, s * 12.5 - .6, s * 12.5 + .6)
+            on_deck(k, "verge", a, b, -2, 2)
     return k.mesh("overpass_far" if far else "overpass")
+
+
+def markings(side, far=False, ahead=1.0):
+    """Half of what is painted on it (all of it had too many corners for one mesh): dashes between the lanes, as long as their
+    gaps, and the edges. far: dashes alone, wider, or they were less than a screen's line, and hardly paler than the asphalt.
+    ahead: it stands so much nearer to us than the deck, that it is painted after it, and its paint lies so much farther."""
+    k = Kit()
+    half = 1.6 if far else .9
+    for z in (-12.5, 12.5):
+        for n in range(6):
+            a = side * (8 + 32 * n)                          # (the first of them lies across the middle)
+            if side < 0 and n == 0:
+                continue
+            on_deck(k, "worn" if far else "kerb", a - 8, a + 8, z - half + ahead, z + half + ahead)
+    if not far:
+        x = sorted(side * q for q in (0, SPAN / 2, SPAN / 2 + RISE))
+        for a, b in zip(x, x[1:]):
+            for s in (-1, 1):
+                on_deck(k, "kerb", a, b, s * (WIDE / 2 - 2) + ahead, s * WIDE / 2 + ahead)
+    return k.mesh(f"marks{'LR'[side > 0]}{'_far' if far else ''}")
 
 
 CAR, GAP, ENGINE = 27, 5, 26              # px: a railway car, what is between two, the engine

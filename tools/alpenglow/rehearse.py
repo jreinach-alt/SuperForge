@@ -57,7 +57,7 @@ class Stage:
         lv, amb = self.light(p)
         S.BARS[:], S.LEAN[:] = (5 + f.bars[p], 186 - f.bars[p]), S.leaning(f.lean[p])
         objs = S.view(recs, (x, y, h, inv), 700 * 4)
-        S.PATH[:] = self.c.path(p)
+        S.PATH[:], S.LATE[:] = self.c.path(p), [p in self.c.light_plan]
         pix, mask, st = S.paint(objs, lv, amb, round(f.nose[p]), True)
         st["objects"] = len(objs)
         self.pix = pix.copy()

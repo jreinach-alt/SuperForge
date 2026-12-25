@@ -115,10 +115,12 @@ good = 75.1
 # the sun on the water: how far down from the horizon it comes, lines (32 = the far country's foot, 146 = our own feet);
 # how strong it is (24: single glints, 232: every bar)
 reach = [[0, 32], [18, 32], [22.5, 146], [77, 146]]
-# From the pier on it goes, on the sky's bands and on the water alike: fewer bars, each dimmer before it goes out, all of them narrower. The
-# lighthouse has the stage when its light first comes round (25.2), and by the turn over the coast (28.4) nothing is left of it.
-strength = [[0, 150], [13, 150], [19, 232], [21.6, 232], [25.2, 84], [28.3, 24], [77, 0]]
-narrow = [[0, 1], [21.6, 1], [25.2, 0.55], [28.3, 0.35], [77, 0.35]]
+strength = [[0, 150], [13, 150], [19, 232], [27, 232], [33, 90], [35, 0], [77, 0]]
+# Where the column ends, lines under the horizon (142 and more: all of it). Until the pier comes it still grows toward us, to 120. From
+# there on its near end draws back from under us, and when the
+# lighthouse's light first comes round it stands in the sky's coloured bands alone. (The floor's water begins 32 lines down; but the last
+# 16 of the sky before it have the sea's own blue, and what lies on them looks as if it lay on the water.)
+down = [[0, 160], [21.3, 160], [21.5, 122], [25.1, 16], [77, 16]]
 
 [light.house]
 # it turns once in 256 pictures, 3.9 bars, a step of the chip's angle a picture; when it lights up, when

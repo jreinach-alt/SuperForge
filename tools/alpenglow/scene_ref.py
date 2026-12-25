@@ -238,6 +238,14 @@ def _path_rows():
         near = y / 146
         out.append((y, round(3.2 + 20 * near ** 1.15), round(90 + 900 * near ** 1.3), int(g.integers(64)), int(g.integers(24, 232)), 1 if y < 60 else 2))
         y += 2 + int(near * 4.4)
+    # On the water, from 41 on (nearer to the horizon a row can stand in the sky, when that leans), others: one every two or three
+    # lines, a line high, none wider at its best than the last in the sky; the nearer the livelier. How they thin out toward the
+    # column's end is `path`'s.
+    out, y, g = [r for r in out if r[0] < 41], 41, np.random.default_rng(31)
+    while y < 146:
+        near = y / 146
+        out.append((y, 7, round(180 + 1500 * near ** 1.2), int(g.integers(64)), int(g.integers(24, 200)), 1))
+        y += 2 + int(g.random() < .1 + .5 * near)
     return out
 
 
@@ -250,14 +258,16 @@ def _noise():
 
 
 PATH_ROWS, NOISE = _path_rows(), _noise()
-PATH = [0, 0, 0, 0, 0, 0]                # strength (0: none), the sun's x on the canvas, which bands of 8 lines from 32 under
+PATH = [0, 0, 0, 0, 0, 0, 0]                # strength (0: none), the sun's x on the canvas, which bands of 8 lines from 32 under
                                         #   the horizon on are water, the time, the outer colour | the inner one << 8
 
 
 def path(pix, mask, shift, st):
-    strong, sx, wet, wave, cols, narrow = PATH
+    strong, sx, wet, wave, cols, down, taper = PATH
     n, line = 0, EYE + shift - TOP_BAR - fm(sx - 128, LEAN[0])      # the horizon, where the sun stands over it
     for off, half, pace, phase, need, lines in PATH_ROWS if strong else ():
+        if off >= down:                                         # (its end)
+            break
         y = line + off
         if y < BARS[0]:
             continue
@@ -265,29 +275,34 @@ def path(pix, mask, shift, st):
             break
         if need >= strong or (k := y - (EYE + shift - TOP_BAR) - 32) >= 0 and not wet >> (k >> 3) & 1:
             continue
-        if narrow:                                              # the light goes: every bar narrower, and dimmer the less it is above what it needs
-            half = (half * narrow >> 8) + 1
-        near = (256 - narrow) >> 1 if narrow else 0
-        low, high = cols & 255, cols >> 8
-        if strong - need < near:
-            low, high = (0x0E, 0xEE) if strong - need >= near >> 1 else (0x0E, 0x0E)
         k = ((wave * pace & 0xFFFF) >> 10) + phase & 63
-        half_now = (half * (NOISE[k + 21 & 63] + 60) >> 8) + 1
+        half_now, there = (half * (NOISE[k + 21 & 63] + 60) >> 8) + 1, NOISE[k + 21 & 63]
         x = sx + (half * NOISE[k] >> 8) - (half * 3 >> 3) + fm(off, LEAN[0])
-        bars = [(x, half_now, low), (x, half_now * 5 >> 3, high)]
-        if half >= 8 and NOISE[k + 21 & 63] >= 97:              # a glint beside it, now and then
-            bars.append((x + (half_now + 4) * (1 if phase & 1 else -1), 2, high))
+        if (left := fm(down - off << 7, taper)) < 256 and taper:      # it thins out: 0 at its end .. 256
+            if left < 128 and there >= 167:                     # (in the nearer half a dot is out now and then)
+                continue
+            w = (half_now * (left * left >> 8) >> 7) + 1         # dots
+            a = x - (w >> 1)
+            spans = [(a, w, cols & 15), (a + (w - (w * 5 >> 3) >> 1), w * 5 >> 3, cols >> 12)] if w > 1 else [(a, 1, cols & 15 if phase & 1 else cols >> 12)]
+            for a, w, c in spans:
+                a, b = max(a, 0), min(a + w, W)
+                if a < b:
+                    n += lines
+                    pix[y:y + lines, a:b] = c
+                    mask[y >> 4:(y + lines - 1 >> 4) + 1, a >> 4:(b - 1 >> 4) + 1] = True
+            continue
+        bars = [(x, half_now, cols & 15), (x, half_now * 5 >> 3, cols >> 12)]
         for x, q, c in bars:
             a, b = max(x - q, 0), min(x + q, W)
             if a < b:
                 n += lines
                 for j in range(lines):
-                    pix[y + j, a + (a + y + j & 1):b:2] = c & 15      # (dithered: a 0 is written too)
-                    pix[y + j, a + (a + y + j + 1 & 1):b:2] = c >> 4
+                    pix[y + j, a:b] = c
                 mask[y >> 4:(y + lines - 1 >> 4) + 1, a >> 4:(b - 1 >> 4) + 1] = True
     st["bars"] = n
 
 
+LATE = [False]                          # the lighthouse is lit: the sun's bars are drawn last, or its light would cover them
 OWN = None                              # a dictionary: a prop's number, a mesh's name for the plane -> how many of its dots are seen
 
 
@@ -298,7 +313,7 @@ def paint(objs, light, ambient=5, shift=0, with_path=False):
     mask = np.zeros((CH, CW), bool)
     COST.update(edges=0, runs=0, bytes8=0, quarters=0)
     st = dict(verts=0, faces=0, tris=0, pixels=0, near=0)
-    if with_path:
+    if with_path and not LATE[0]:
         path(pix, mask, shift, st)
     whole, seen = pix, []
     for o in objs:
@@ -332,6 +347,8 @@ def paint(objs, light, ambient=5, shift=0, with_path=False):
                 continue
             mask[max(min(ys), BARS[0]) >> 4:(min(max(ys), BARS[1]) - 1 >> 4) + 1, max(min(xs), 0) >> 4:(min(max(xs), W) - 1 >> 4) + 1] = True
             fill(pix, p, col, st)
+    if with_path and LATE[0]:
+        path(whole, mask, shift, st)
     if OWN is not None:
         left = np.ones((H, W), bool)
         for o, q in reversed(seen):

@@ -1,6 +1,8 @@
-"""ALPENGLOW's harbour: the sun's light on sky and water goes as the lighthouse takes over, and its flash on the plane is a light
-that runs along the wing, not a change of the plane's colour. By the rehearsal's pictures, which test_alpenglow.py compares with the console's."""
+"""ALPENGLOW's harbour: the sun's column thins out over the water toward us, to single dots, and draws back into the sky's bands before the
+lighthouse takes over; and the lighthouse's flash on the plane is a light that runs along the wing, not a change of the plane's colour. By the rehearsal's pictures, which test_alpenglow.py compares with the console's."""
+import json
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -27,27 +29,80 @@ def st():
 
 
 def column(st, p):
-    """The dots of the sun's column, by itself: above the land's first line (on the sky's bands), and on the water."""
+    """The dots of the sun's column in picture p, by itself."""
     f = st.f
     S.BARS[:], S.LEAN[:], S.PATH[:] = (5 + f.bars[p], 186 - f.bars[p]), S.leaning(f.lean[p]), st.c.path(p)
     pix = np.zeros((S.H, S.W), np.uint8)
     S.path(pix, np.zeros((S.CH, S.CW), bool), round(f.nose[p]), {})
-    seam = S.SEAM + round(f.nose[p]) - S.TOP_BAR + 1
-    return int((pix[:seam] > 0).sum()), int((pix[seam:] > 0).sum())
+    return pix
 
 
-def test_the_suns_light_goes_as_the_lighthouse_comes(st):
+def horizon(st, p):
+    """The canvas's line of it, where the sun stands over it."""
+    return S.EYE + round(st.f.nose[p]) - S.TOP_BAR - S.fm(st.c.path(p)[1] - 128, S.leaning(st.f.lean[p])[0])
+
+
+def test_the_column_in_the_sky_is_the_old_one(st):
+    """Dot for dot the film's of 3b774ec8: all of it until the sea opens, and its first 16 lines in every picture."""
+    ref, n = {int(p): v for p, v in json.loads((ROOT / "tests/fixtures/alpenglow_column.json").read_text())["pictures"].items()}, 0
+    for p, (whole, top) in ref.items():
+        pix = column(st, p)
+        if p < st.f.picture(18):
+            assert zlib.crc32(pix.tobytes()) == whole, p
+            n += 1
+        pix[max(0, horizon(st, p) + 16):] = 0
+        assert zlib.crc32(pix.tobytes()) == top, (p, "the part in the sky is another one")
+    assert n > 20
+
+
+def test_the_column_draws_back_from_the_water_and_stays_away(st):
     f = st.f
-    dock, sweep, coast = f.picture(21.6), min(st.c.light_plan), f.picture(28.4)
-    q = np.array([column(st, p) for p in range(dock - 24, coast + 60)], float)
-    q = np.stack([np.convolve(v, np.ones(24) / 24, "valid") for v in q.T], 1)      # (it shimmers: a mean over 24 pictures, those behind p - 24)
-    at = lambda p: q[p - dock]      # noqa: E731
-    print(f"\nHARBOUR: dots of sunlight on the sky's bands and on the water: at the pier {at(dock).round()}, at the first sweep {at(sweep).round()}, over the coast {at(coast + 24).round()}")
-    assert (at(dock) > 100).all()
-    assert (at(sweep) < .3 * at(dock)).all() and (at(sweep) > 0).all(), "faint by then, not cut"
-    assert not at(coast + 24).any(), "and nothing is left over the coast"
-    step = np.abs(np.diff(q, axis=0)).max(0) / at(dock)
-    assert (step < .05).all(), ("it goes in a jump", step)
+    dock, sweep = f.picture(21.5), min(st.c.light_plan)
+    ps = [p for p in range(f.picture(18.6), f.picture(33)) if st.c.path(p)[1] > 24]      # (then the sun is out of view, to the left)
+    assert ps[-1] > f.picture(29)
+    ends = np.array([st.c.ends(p)[0] for p in ps])
+    for p, e in zip(ps, ends):
+        on = np.flatnonzero((column(st, p) > 0).any(1))
+        assert len(on) and on.max() + 1 - horizon(st, p) <= e, p
+    d, at = np.diff(ends), ps.index(dock)
+    assert np.abs(d).max() <= 2, "its end moves two lines a picture at most"
+    assert (d[at:] <= 0).all() and 120 <= ends[at] >= ends[at:].max() and ends.max() <= ends[at] + 10 and (ends[ps.index(sweep):] == 16).all()
+    print(f"\nHARBOUR: the column ends at most {ends.max()} lines under the horizon (picture {ps[int(ends.argmax())]}), {ends[at]} at the pier, 16 from picture {ps[int((ends == 16).argmax())]} on; the first sweep is {sweep}")
+
+
+def test_the_column_thins_out_to_single_dots(st):
+    """Over the water: line by line, wide where it leaves the sky's foot, then ever narrower; no wide bar in the nearer half, single dots
+    at the end, never two lines on each other, and gaps of a line or two."""
+    f, seen, gaps, thin = st.f, 0, [], []
+    for p in range(f.picture(19.5), f.picture(23.5)):
+        end, top = st.c.ends(p)[0], horizon(st, p)
+        w = (column(st, p)[top + 16:top + end] > 0).sum(1)       # dots a line, from 16 lines under the horizon on
+        n = len(w)
+        assert n > 30
+        assert not ((w[17:-1] > 0) & (w[18:] > 0)).any(), (p, "a bar two lines high")
+        assert w[n // 2:].max() <= 6 and w[n * 3 // 4:].max() <= 2 and w[-n // 6:].max() <= 1, (p, end, w.tolist())
+        third = [w[k * n // 3:(k + 1) * n // 3] for k in range(3)]
+        thin.append([q[q > 0].mean() if (q > 0).any() else 0 for q in third])
+        on = np.flatnonzero(w[17:])
+        gaps += (np.diff(on) - 1).tolist()
+        seen += len(on)
+    thin = np.mean(thin, 0)
+    print(f"\nHARBOUR: dots a bar in the thirds of the water toward us: {thin.round(1)}; empty lines between two bars: {np.bincount(gaps)[:9]}")
+    assert thin[0] > 1.7 * thin[1] > 3 * thin[2] and thin[2] < 1.2
+    assert np.median(gaps) <= 2 and np.mean(np.array(gaps) <= 2) > .7
+
+
+def test_the_light_does_not_cover_the_column(st):
+    """While the lighthouse is lit its bars stand before its beam, and are gold, not white."""
+    for p in range(min(st.c.light_plan), 1750, 4):
+        pix = column(st, p)
+        on = np.argwhere(pix > 0)
+        tiles, ents, _ = st.solids(p)
+        im, bare = (st.picture(p, bare=b)[0].astype(int) for b in (False, True))
+        y, x = on[:, 0] + S.TOP_BAR - 1, on[:, 1]
+        assert (st.pix[on[:, 0], on[:, 1]] == pix[pix > 0]).all(), (p, "something covers the sun's bars")
+        q = im[y, x]
+        assert (q[:, 0] > 200).all() and (q[:, 2] < 190).all() and (np.abs(q - bare[y, x]).max(1) > 20).mean() > .85, p
 
 
 def test_the_flash_runs_along_the_wing_and_the_plane_stays_red(st):

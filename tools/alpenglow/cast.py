@@ -48,6 +48,7 @@ def plain(word):
 GOOD_SHEET, GOOD_PACE = 71, 3          # the bar its sheet goes up; 2 ** so many pictures a letter
 FAREWELL = [(x, 16 + 16 * j, SP.w2(*SP.END_SPOTS[2 * SP.END_LETTERS.index(c) + j], 7)) for x, c in SP.END_AT for j in range(2)]
 SUN, MOON, GLINT = plain(SP.SUN2), plain(SP.MOON2), plain(SP.GLINT2[0])
+MEDIAN, DASHES, EDGES = 104, 96, 62    # px before us: from there on the raised road has it (models.py, `markings`)
 SHADOW = -1                             # the plane's, among those that are hidden
 
 
@@ -121,6 +122,7 @@ CONE, POOL = cone("beam", (10, 84, 168, 270)), pool("pool", 236, 30, 58)
 TIGHT = {1740: 1, 1741: 2, 1742: 3, 1751: 4, 1752: 4}      # pictures in which the cone has to be shorter than the fit thinks (so the simulated times say)
 FLARE, FLASH = M.flare(), (-8, 13)      # it runs along the upper wing, pictures from the one in which the light lies on the plane
 LANTERN = 62
+ALL = 160                               # lines: the whole of the sun's column
 BEAMS = [1.3, 1.14, 1.0, .86, .74, .63, .54, .46, .39, .33, .27]      # as long as the picture can bear it, a step a picture
 # While it shines right at us its end lies behind the camera (a shorter one would show its open end) and two shells fill the picture:
 # a ring fewer, slimmer as far as the time asks for it, and no light on the water, most of which would be behind us as well
@@ -191,7 +193,12 @@ class Cast:
                 return round(g.x0 - (2 * a + c) / r5), round(g.y0 + (a - 2 * c) / r5), 5 + 9 * t, 173, .35 + .55 * min(t, 1), ("haze4", "haze3", "haze2")[min(int(t * 2), 2)]
             P.append(Prop(PUFF, g.x0, g.y0, move=puff, scenes=(0,)))
         cx, cy = g.cross
-        P.append(Prop(M.overpass(), cx, cy, yaw=64, far=M.overpass(far=True), scenes=(0, 1, 2)))
+        P.append(Prop(M.overpass(), cx, cy, yaw=64, far=M.overpass(far=True), from_=MEDIAN, scenes=(0, 1, 2)))
+
+        def painted(p):
+            return (cx + 1, cy, 0, 64) if (cx - f.x[p]) * math.sin(math.radians(f.heading[p])) - (cy - f.y[p]) * math.cos(math.radians(f.heading[p])) < DASHES else None
+        for side in (-1, 1):
+            P.append(Prop(M.markings(side), cx, cy, yaw=64, far=M.markings(side, far=True), from_=EDGES, scenes=(1, 2), move=painted))
         qa, qb, qy = g.quay
         lx, ly = g.light
         P.append(Prop(M.tower(), lx, ly, size=1.3, far=M.tower_far(), from_=172, scenes=(1, 2, 3)))
@@ -267,7 +274,7 @@ class Cast:
                     self.meshes[m.name] = m
         for m in (PL.PLANE, PL.SHADE, *PL.PROPS, CONE, *NEARBY, POOL, FLARE):
             self.meshes[m.name] = m
-        self.light_plan, self.hidden = {}, {}
+        self.light_plan, self.hidden, self.column = {}, {}, {}
         for m in self.meshes.values():                          # (a face has four bits for its ramp: two of the first version's go)
             m.faces[:] = [({"under": "dark", "rim": "snow"}.get(r, r), n, i) for r, n, i in m.faces]
         # a face has four bits for its ramp: the plane's and the haze's have their numbers for good, the others
@@ -477,7 +484,7 @@ class Cast:
         f = self.f
         az = math.radians((270 - f.north - f.heading[p] + 180) % 360 - 180)
         if abs(az) > .9 or f.hour[p] >= 1:
-            return [0] * 6
+            return [0] * 7
         a, k, sx, wet = math.radians(f.heading[p]), f.alt[p] / 256, 128 + az * 1024 / math.tau, 0
         grown = float(film.track(f.path_reach, f.at[p:p + 1])[0])
         for b in range(14):
@@ -491,12 +498,42 @@ class Cast:
             if all(ok) and off <= grown:
                 wet |= 1 << b
         strong = round(float(film.track(f.path_strength, f.at[p:p + 1])[0]))
-        narrow = round(256 * float(film.track(f.path_narrow, f.at[p:p + 1])[0])) & 252
-        return [strong, round(sx), wet, p & 0xFFFF, 14 * 17 | 15 * 17 << 8, narrow]      # (256 & 252: 0, as wide as ever)
+        return [strong, round(sx), wet, p & 0xFFFF, 14 * 17 | 15 * 17 << 8, *self.ends(p)]
+
+    def ends(self, p):
+        """Where the sun's column ends, lines under the horizon, and 131072 / over how many lines it thins out before that (0: it does not).
+        Its end is where `reach` and `down` allow it, or where the land begins, and it moves by two lines a picture at most."""
+        f = self.f
+        if not self.column:
+            a, b = f.picture(17.5), f.picture(26)
+            grown, down = (film.track(q, f.at[a:b]) for q in (f.path_reach, f.path_down))
+            end = np.minimum(np.minimum(grown, down), [self.shore(q) for q in range(a, b)])
+            end[grown <= 32] = 32
+            for k in range(1, len(end)):                        # (it grows no faster than this; and it goes in good time)
+                end[k] = min(end[k], end[k - 1] + 1.5)
+            for k in range(len(end) - 2, -1, -1):
+                end[k] = min(end[k], end[k + 1] + 2)
+            first = int(np.argmax(end > 32))
+            over = np.minimum(.85 * (end - 16), 1.5 * np.maximum(0, np.arange(len(end)) - first))      # (as it leaves the sky's foot the taper grows with it)
+            self.column.update({a + k: (max(16, round(e)) if k >= first else ALL, min(32767, round(131072 / t)) if t > 4.1 else 0) for k, (e, t) in enumerate(zip(end, over))})
+            self.column["then"] = b
+        return self.column.get(p) or ((16, 0) if p >= self.column["then"] else (ALL, 0))
+
+    def shore(self, p):
+        """How many lines under the horizon the water ends, down along the sun's ray over the floor. (The pier only lies across it.)"""
+        f = self.f
+        a, k = math.radians(f.heading[p]), f.alt[p] / 256
+        az = math.radians((270 - f.north - f.heading[p] + 180) % 360 - 180)
+        off = np.arange(33, 147)
+        d, u = S.CAM_H * S.FOCAL / off, az * 1024 / math.tau * S.CAM_H / off
+        x = f.x[p] + (d - S.EYE_BACK) * k * math.sin(a) + u * k * math.cos(a)
+        y = f.y[p] - (d - S.EYE_BACK) * k * math.cos(a) + u * k * math.sin(a)
+        dry = ~self.sea[np.clip(y.astype(int) >> 3, 0, self.g.H), np.clip(x.astype(int) >> 3, 0, self.g.W)].astype(bool)
+        return 33 if dry.all() else ALL if not dry[-1] else int(off[np.flatnonzero(~dry)[-1]]) + 1
 
 
 
-def cells(lit, pix, plane, tower, flare, shore, far):
+def cells(lit, pix, plane, tower, flare, shore, far, bars):
     """Which cells take which palette, two (12, 16): added to what is behind them, where the light is most of what they hold; and those of
     the plane and the tower that the light touches, in colours of their own (`shine`): added, a red plane over a blue sea is pink. But
     where the shore of its rock lies behind (`shore`), or it is still in the haze's shades (`far`), the tower's are not."""
@@ -507,7 +544,7 @@ def cells(lit, pix, plane, tower, flare, shore, far):
     plain = (count(tower) > n) & far
     if flare is not None and len(flare):
         own |= ours | (count(flare) > 0)
-    return (n > .4 * count((pix > 0) & ~lit) * (count(tower) == 0) + 0) & ~own & ~plain, own
+    return (n > .4 * count((pix > 0) & ~lit) * (count(tower) == 0) + 0) & ~own & ~plain | (n > 0) & (count(bars) > 0) & ~own, own
 
 
 def shine(solids, sea):
@@ -520,13 +557,15 @@ def shine(solids, sea):
     return C.snap(c)
 
 
+SUNNY = (155, 58, 0), (155, 114, 0)       # what makes gold of the sky's purple bands: the ends and the middle of the sun's bars
 FOOT = 0, 18, 66                        # what makes blue of the rock behind the tower's foot
 
 
 def added(solids):
-    """OBJ palette 4: what is added to what lies behind it: the light, and in it the tower's blue foot, where it stands before its rock."""
+    """OBJ palette 4: what is added to what lies behind it: the light, and in it the tower's blue foot, where it stands before its rock, and
+    the sun's bars in the sky."""
     c = np.array(solids, float)
-    c[2:4] = FOOT
+    c[2:4], c[14], c[15] = FOOT, *SUNNY
     for k, v in GLOW.items():
         c[k] = v
     return C.snap(c)
@@ -557,8 +596,11 @@ def plan_light(cast, stage):
         lit = (stage.pix == rays) & (rays > 0)                  # where light is seen
         own = lambda names: S.paint(S.view([r for r in stage.c.plane(p)[2:] * ("plane" in names) + [r for _, r in stage.c.solids(p) if r.mesh.name.startswith(names)]], (x, y, h, inv), 700 * 4), *stage.light(p), round(f.nose[p]))[0] > 0      # noqa: E731
         plane, tower = own(("plane",)) & ~lit, own(("tower",)) & ~lit & (stage.pix > 0)
+        bars = np.zeros((S.H, S.W), np.uint8)
+        S.path(bars, np.zeros((S.CH, S.CW), bool), round(f.nose[p]), {})
+        bars = bars > 0
         far = any(r.tone for _, r in stage.c.solids(p) if r.mesh.name.startswith("tower"))
-        return cells(lit, stage.pix, plane, tower, stage.c.flare(p) and own(("flare",)), shore(p), far)
+        return cells(lit, stage.pix, plane, tower, stage.c.flare(p) and own(("flare",)), shore(p), far, bars)
     ground = {}
 
     def shore(p):
