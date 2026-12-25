@@ -3230,6 +3230,10 @@ channel 5").
   right one: from the old sources it writes the committed export byte for byte.
 - **clunky / MEDIUM** — limits that only show at the end of a 4-minute build, one after the other: 64 corners a mesh, 16 ramps at once, 2 banks of events,
   13 of ground. The first can be asked in a second (`K.Cast().meshes`).
+- **surprise / LOW** — ALPENGLOW: a routine that must fit the chip's 512-byte cache had its set-up inside it. Set-up belongs before `cache` and a jump to
+  a 16-byte boundary; that bought the room the thinning column needed (`bars` in scene.gsu).
+- **surprise / LOW** — ALPENGLOW: two of the village's lamps had cut notches into the lane with their light on the snow, and nobody had seen it. A test that
+  follows a painted line column by column (`test_one_line_from_the_canyon_to_the_town`) found them at once.
 - **clunky / LOW** — a job stopped by a pattern is a rule broken; `setsid` and the recorded process group make "my own
   jobs only" easy.
 

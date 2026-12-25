@@ -72,8 +72,11 @@ strongest turn of the start 4.9 to 5.3 and 5.5 to 5.7. The rest is steps: the sk
 
 **The sun on the water** is drawn by the chip, behind everything else (`path` in scene.gsu): bars at fixed heights under
 the horizon that run through a smooth noise, far ones slowly. The table says where the sun is, how strong the light is and which
-bands of eight lines are water, so it crosses from panorama to floor without a seam and comes nearer as the sea opens. From the pier on it
-goes (`strength`, `narrow`): fewer bars, each dimmer before it goes out, all narrower, on the sky's bands and the water alike.
+bands of eight lines are water, so it crosses from panorama to floor without a seam and comes nearer as the sea opens. Over the water it thins out toward
+its near end, wherever that is just then (`Cast.ends`: where it ends, over how many lines): bars ever narrower, single dots at last, every two or three lines
+one, now and then one out. From the pier on that end draws back (`down`), and when the lighthouse first shines the column stands in the sky's coloured
+bands alone, 16 lines under the horizon: the floor's water begins at 32, but the sky's last 16 lines have the sea's own blue. While the lighthouse is lit the column is drawn last, or the beam
+would cover it, and what is added in those cells is chosen so that it stays gold (`SUNNY`).
 
 **Cars and lamps** have four sizes of art by their size on the screen; the two smallest are 8 x 8.
 
@@ -143,7 +146,8 @@ answers in the same rhythm (`answer`); the strip's lamps come on a pair after th
 has stopped (`last`), then the farewell, a letter after the other (`good`). The last picture stays until somebody presses Start; then it fades,
 and the title is back.
 
-**The village's lane** (`ground.LANE`) is trodden snow. It comes in from the side, passes the first house, crosses under us once, goes by the square
+**The village's lane** (`ground.LANE`) is trodden snow, and one line with the stream of the canyon: behind the arch the water freezes over between
+trodden banks, its ice gets narrower for 150 px (`FROZEN`), and what is left is the lane, in the same bend. It passes the first house, crosses under us once, goes by the square
 before the church and turns off into the street; its lamps stand where somebody wanted one (`LAMPS`). Nothing straight lies under us before the
 runway, which alone is dark, has marks and two even rows of lamps.
 
@@ -194,8 +198,10 @@ the last 2 KB inside the upper black bar, lines 1-14, where HDMA is idle.
 of 1/1024 turn, so that all pieces of a thing are rounded alike. A face with a corner behind the near plane is cut
 (`nears`), not dropped.
 
-**The raised road is a road.** Deck, median, kerbs and lane lines are polygons, whole from one end to the other; the road below, its cars and
-the slip roads end at one side and come out at the other. (First only its walls were, because a deck drawn as tiles of its
+**The raised road is a road.** Deck, sides and markings are polygons, whole from one end to the other. A line on it that is less than one line
+of the screen high breaks up and crawls, and until we are 110 px away every one is. So it is bare asphalt first; then the median comes
+(`MEDIAN`), then dashes, wide and hardly paler than the asphalt (`DASHES`), and just before us fine ones and the edges (`EDGES`), in the quiet pale of
+colour 10, never the bright ones. The road below, its cars and the slip roads end at one side and come out at the other. (First only its walls were, because a deck drawn as tiles of its
 own was 112 units of 72; what lay between them was the ground's paint, the crossing road with it. Since a cell of one colour is free it is not dear.)
 
 **How long the console's chip needs, we do not take from the emulator.** Mesen charges nothing for a GSU read of cart RAM, and here
@@ -220,9 +226,9 @@ off, started over USB, results read from the save RAM) say that it is right:
 | farms | 53 | | home | 67 |
 | foothills | 188 | | | |
 
-(That was the film of md5 e593df78. The final film, md5 aa7ed94a, by the bench, without the 6 lines: city 159, highway 110,
-harbour 190 (picture 1754), farms 92, foothills 159, valley 167 and 162 of a recorded one's 173 (3224), arch 183, village 175, home 60. So none has fewer than
-10 left before the 6 to 8 are taken off. It has not run on a console yet.) In the film of e593df78 none of 5,079 was late. Three had fewer than ten lines left: 1771 (one), 3458 (three) and 3175 (nine, a recorded one). The jobs take 1.16 to 1.42
+(That was the film of md5 e593df78. The final film, md5 40b0fce2, by the bench, without the 6 lines: city 163, highway 162 (1065, the overpass),
+harbour 187 (picture 1761), farms 92, foothills 159, valley 165 and 162 of a recorded one's 173 (3224), arch 186, village 176, home 61. So none has fewer than
+10 left before the 6 to 8 are taken off. It has not itself run on a console.) In the film of e593df78 none of 5,079 was late. Three had fewer than ten lines left: 1771 (one), 3458 (three) and 3175 (nine, a recorded one). The jobs take 1.16 to 1.42
 times as long as in Mesen, 1.31 on average: most where there are many small faces. The film as it was before (md5 0217254e) had 32 pictures
 too late by the bench among the 508 looked at, up to line 309.
 
@@ -294,9 +300,11 @@ cannot grow longer than 5,120 pictures (39 more) without a bank for the camera a
 
 ## 5. On a console
 
-**The final film (md5 aa7ed94a) has not run on a console yet.** An earlier cut of it (e593df78) has, whole: as the build that saves its
-figures, 5,079 pictures and none late, and watched on a television. What the viewer noted there, a flicker in the canyon, a plane that
-seemed to slide, walls one could look through, is worked into the final film.
+**The final film (md5 40b0fce2) has not itself run on a console.** Two earlier cuts have. The first (e593df78) ran whole, as the build that
+saves its figures, 5,079 pictures and none late, and was watched on a television. What the viewer noted there, a flicker in the canyon, a
+plane that seemed to slide, walls one could look through, is worked into the later cuts. The cut just before the final one (14321eac, as its
+console build ba832ddc) was watched there on 2026-12-25: the canyon's flicker is gone. The final film differs from that cut only in the lane
+lines of the raised road and in the lane from the arch into the village.
 
 **To ask it: `make alpenglow-console`.** The same film (`AG_CONSOLE`, `game/alpenglow/check.asm`; the shipping ROM has not a byte of
 it), counted while it runs. Behind GOOD NIGHT it says IT RAN SMOOTHLY or how many pictures came late; SELECT shows one page of figures,
