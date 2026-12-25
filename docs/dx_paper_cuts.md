@@ -3219,8 +3219,29 @@ channel 5").
   tilemap. `tests/test_alpenglow_card.py` now reads all three pages from the screen, with the font.
 - **surprise / MEDIUM** — a test over all pictures compared nothing in 432 of them, and passed: the outline of the view was folded.
   A comparison has to fail when it compared nothing.
+- **surprise / HIGH** — the canyon's flicker was in the emulator all the time, and no test saw it: they looked once a picture, right after
+  it came up, and it stands for two frames. The code even had the guard (`fw_between`); a 16-bit store to a pointer's bank byte cleared the flag
+  behind it. For anything that is to stand still, compare every display frame (`tests/film_frame_probe.py`).
+- **surprise / MEDIUM** — `take_screenshot` spends a frame. My first "every frame" test had an `advance` beside it, looked at every other one,
+  and passed on the broken ROM. A new test has to fail on the old ROM first.
+- **surprise / MEDIUM** — a counter that begins at the wall's outermost dot says "no gap" when the whole wall is missing. Test the test.
+- **clunky / MEDIUM** — `make alpenglow-audio` with the wrong `tad-compiler` succeeds, and the ROM then fails to link with "Invalid
+  Tad_AudioDriver_Bin size". Two compilers on this machine are not the pinned one; the pinned commit is not in the shallow clone. How to know the
+  right one: from the old sources it writes the committed export byte for byte.
+- **clunky / MEDIUM** — limits that only show at the end of a 4-minute build, one after the other: 64 corners a mesh, 16 ramps at once, 2 banks of events,
+  13 of ground. The first can be asked in a second (`K.Cast().meshes`).
 - **clunky / LOW** — a job stopped by a pattern is a rule broken; `setsid` and the recorded process group make "my own
   jobs only" easy.
+
+## alpenglow: the plane slid along the sky, twice "fixed" (2026-12-24)
+
+- **surprise / HIGH** — the renderer had the plane's yaw AND pitch with the wrong sign, and every test was green for two versions. They compared the plan
+  with itself (nose, path and bank in `film.py`) and the ROM with the rehearsal, which shares the mistake. Nobody compared the drawn nose with the drawn
+  ground. Seen from straight behind, where all the tuning was done, a wrong sign cannot be seen. Ask the finished picture, and ask it from the side.
+- **easy / HIGH** — a viewer's words as a calibration ("this scene is good, that one is bad") found it in ten minutes: a table of the nose's and the path's angle ON THE
+  SCREEN showed mirrored numbers in exactly the scenes named.
+- **surprise / LOW** — chip and rehearsal are not quite byte for byte: where the near plane cuts a tall wall, an edge lies one dot aside in 4 of 330 pictures (3477, 3548,
+  3558, 3667 here). The test looks at every 9th and had never met one. Understood since: the chip steps a polygon 255 px wide in 8.8, and the rehearsal did not.
 
 ## Bringing the three showcases together (2026-12-24)
 

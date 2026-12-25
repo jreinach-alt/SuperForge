@@ -78,14 +78,13 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 | `last_light` | not recorded | **passed**: picture and sound, today's build. Its first build had a picture and no sound, because the console was left muted ([`104`](104_msu1.md) §9) |
 | `msu1_demo` | sd2snes+ 3.0.1 | "worked fine"; the report did not mention its video |
 | `sa1_demo` | not recorded | an earlier build ran, and was reported as "worked great". **It had the addressing fault NIGHTWHEEL showed** ([`sa1.md`](sa1.md) §5): on this cart every second image would have been the one before it, which a slow turn hides. The repaired build itself has not run there; its fix is the same shared routine, `sa1_cc1_open`, that NIGHTWHEEL's run confirmed |
-| `nightwheel` | sd2snes+ 3.0.1 | **read back, not watched** (2026-12-24): one whole round, 2,431 pictures, none late, no wrong tile, and the emulator's own pixels at all 12 places looked at ([`nightwheel.md`](nightwheel.md) §6). That was the build before today's; today's differs only on a PAL console (when it takes the chip for stopped, and the rate of three sounds), and its NTSC pictures are the same over 5,500 frames. The first build, watched, had drawn wheel, pinion and moon broken up; the fault and its cure are confirmed (§10) |
-| `alpenglow` | sd2snes+ 3.0.1 | **read back, not watched** (2026-12-24): the whole film, 5,079 of 5,079 pictures, none late. The chip's speed agreed with our simulation of it, and a probe read all of a 2 MB image right ([`alpenglow.md`](alpenglow.md) §1, §4, §5). An earlier build, a free flight, was watched and showed faults that were then fixed |
+| `nightwheel` | sd2snes+ 3.0.1 | **watched: the picture is right.** Also read back (2026-12-24): one whole round, 2,431 pictures, none late, no wrong tile, and the emulator's own pixels at all 12 places looked at ([`nightwheel.md`](nightwheel.md) §6). The build read back was the one before today's; today's differs only on a PAL console (when it takes the chip for stopped, and the rate of three sounds). The first build had drawn wheel, pinion and moon broken up; the fault and its cure are confirmed (§10) |
+| `alpenglow` | sd2snes+ 3.0.1 | **the final film has not run there yet.** An earlier cut ran whole and was watched (2026-12-24): 5,079 of 5,079 pictures, none late. What the viewer noted is worked into the final film. The chip's speed agreed with our simulation of it, and a probe read all of a 2 MB image right ([`alpenglow.md`](alpenglow.md) §1, §4, §5) |
 | `sa1_boost_demo` and its plain comparison build | not recorded | ran; no on-screen readings were written down |
 
-**Read back, not watched:** the ROM was started over the cart's USB link, and its
-counts came back in battery RAM. Those builds differ from the ones here only in
-counting and saving. What is still missing is a person watching the finished
-`alpenglow` and the repaired `nightwheel` on a television.
+**Read back:** the ROM was started over the cart's USB link, and its counts came
+back in battery RAM. Those builds differ from the ones they stand for only in
+counting and saving.
 
 Two limits on that table:
 

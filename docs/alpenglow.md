@@ -39,6 +39,25 @@ that speed (tan = v w / g, 2.4 px a metre), and it comes first, then the nose, t
 swings round half a second later, looks round later still, and leans last. (In the first version the path was the camera's
 and the plane hung in front of it: its nose was up to 7.4 degrees off its way, its bank up to 25 off its turn. It slid.)
 
+**It has to LOOK so, and for that the plan is no witness.** In the second version nose, path and bank agreed within 2 degrees on paper, and a viewer
+still saw it slide. The renderer had got its yaw and its pitch with the wrong sign: wherever the camera looked 20 degrees aside the nose was drawn 20
+degrees to the other side, and in a climb it pointed down. Straight from behind nobody could see it; over the interchange (nose 40 degrees off the way over the ground, on the
+screen) and in the harbour (75) everybody did. Now `plane.attitude` makes the turn as a whole (roll about its own body, pitch, heading), takes it apart into the
+renderer's three angles, and chooses the heading so that the nose lies along the way ON THE SCREEN, held up as it is (`TILT`). And the camera
+looks aside less: 8 degrees over the interchange, 14 in the harbour (21 and 29 before), 3 after the balloon, not at all over the village; the horizon stays level until the turn
+out of the pass is over, where it had begun to lean while the plane was already rolling back.
+
+**The measure** (`tests/film_flight_probe.py`, `test_alpenglow_flight.py`) takes what the chip has drawn, the plane's corners and the floor's matrix rows, looks for the dot
+of ground behind the plane again 0.2 s later, and says how fast the ground runs ACROSS the plane's body, dots a second:
+
+| dots a second, rms (most) | interchange 25-40 s | harbour 45-62 s | balloon 74-79 s | out of the pass 117-123 s | village 141-155 s | turn over the freeway 65-75 s | canyon 104-115 s |
+|---|---|---|---|---|---|---|---|
+| the viewer said | not good | | | (one of these two: "on approach", not good) | | dialed in | good |
+| before | 17.9 (32) | 25.4 (44) | 14.6 (22) | 16.2 (22) | 6.1 (13) | 12.7 (20) | 10.4 (25) |
+| now | 2.2 (6) | 2.6 (9) | 3.2 (9) | 6.8 (13) | 0.1 (0) | 5.6 (13) | 5.0 (12) |
+
+In a turn the land swings, and an eye that sees the bank forgives it: the test allows 9 in straight flight and up to 17 while the plane is banked or was within 1.6 s.
+
 **The horizon sinks and leans.** Sinking is a shift of all tables. Leaning, up to 5.3 degrees, is a shear: a Mode 7 line can
 follow a slanted line of the ground (M7A and M7C change, `scene_ref.rows`), and every corner and sprite gets the same
 shear (`scene_ref.lean`), so floor and solids agree. Along a line the map goes by even steps, so things far to the side are spread
@@ -53,30 +72,44 @@ strongest turn of the start 4.9 to 5.3 and 5.5 to 5.7. The rest is steps: the sk
 
 **The sun on the water** is drawn by the chip, behind everything else (`path` in scene.gsu): bars at fixed heights under
 the horizon that run through a smooth noise, far ones slowly. The table says where the sun is, how strong the light is and which
-bands of eight lines are water, so it crosses from panorama to floor without a seam and comes nearer as the sea opens.
+bands of eight lines are water, so it crosses from panorama to floor without a seam and comes nearer as the sea opens. From the pier on it
+goes (`strength`, `narrow`): fewer bars, each dimmer before it goes out, all narrower, on the sky's bands and the water alike.
 
 **Cars and lamps** have four sizes of art by their size on the screen; the two smallest are 8 x 8.
 
 **The recorded valley.** `valley.py` flies the film's camera through walls the chip could not draw at that rate, over the
 same painted ground, and makes each picture 128 lines of tiles: at most 294 new ones, in 64 colours of its own (where a picture has
-more, the tiles that differ least are made alike: about 4 in 100 are touched). `lz.py` packs them to 3.7 KB at
-most, 940 KB in all: each may copy from itself and from the picture before it (alone they would be a fifth more). So none may be left out,
+more, the tiles that differ least are made alike: about 5 in 100 are touched). `lz.py` packs them to 3.7 KB at
+most, 947 KB in all: each may copy from itself and from the picture before it (alone they would be a fifth more). So none may be left out,
 and in these 12 s the film's clock waits for a late picture. (A 50 Hz console shows 25 a second,
-and so is 2.3 s behind the song when the canyon ends; then its clock runs a tenth faster, for 22 s, and in the village they are together again.) In the ROM's last 31 banks they stand in no order; `ag_tape` knows where. On the console: ROM to WRAM, WRAM to the cart's RAM, the chip unpacks
+and so is 2.3 s behind the song when the canyon ends; then its clock runs a tenth faster, for 22 s, and in the village they are together again.) In the ROM's last 30 banks they stand in no order; `ag_tape` knows where. On the console: ROM to WRAM, WRAM to the cart's RAM, the chip unpacks
 and makes map and tiles beside the plane it draws (`unpack`, `video`), and a longer blank, under the lower black bar, copies them into
 the VRAM where the floor was. Two halves take turns, so a picture is never seen half made. On the cart core too the chip has time
-to spare (section 1): done by line 158 of 173 at the latest on the bench, 164 on the console (before `v_both` 43 of 337 were late in the emulator already). BG1 shows them in Mode 1; the sky behind is
-the backdrop and a table of light. Beside the last 24 pictures the floor's own 32 KB return into the places those no longer use
+to spare (section 1): done by line 162 of 173 at the latest, simulated (before `v_both` 43 of 337 were late in the emulator already). BG1 shows them in Mode 1; the sky behind is
+the backdrop and a table of light. (ONE backdrop for all of them: it goes up between two pictures, the table with its picture.) Beside the last 24 pictures the floor's own 32 KB return into the places those no longer use
 (`Tape.loads`), so the first live picture follows the last recorded one like any other. `film.toml` may not change the camera there
 without a new recording: the build stops and says so.
 
 **Into the recording and out of it.** The walls before the canyon are live (`cliff`, eight pieces in turn, left and right, low from the last
 ridges on). Those still in view when the recording begins are drawn into it by the chip's own arithmetic; within 1.3 s their flat
-faces get what the recorded rock has: ledges, strata, buttresses, the last sun (`grown`). Behind the canyon the walls are
+faces get what the recorded rock has: ledges, strata, buttresses, the last sun (`grown`), and the rock behind them comes out of the peaks and the sky
+that stood there (`COME`). Behind the canyon the walls are
 live again, black against what is left of the light, and run into the door: the ridge itself with a hole worn through.
 
+**A wall is one wall.** Each piece runs to the very point where the next one of its side begins (`chain`); the first of a side has a front.
+They are as high as the chip has time for: 15 % lower than they were is 30 lines less. The ridge with the hole goes on behind them on both sides.
+In the first film each lay along the way at its own beginning, so in the bends they stood apart, and one looked through. `closed.py`
+counts what is wrong in a picture: columns of the screen without rock between its edge and a side's innermost dot, holes with rock all
+round, feet in the air. `test_alpenglow_walls.py` does it for the live pictures and for every recorded one.
+
+**What flickered in the canyon (2026-12-24).** The hour's colours go up in pieces between two pictures (`fw_between`), and three
+of them are not wanted while a recorded picture has its own. The byte that says so stood behind a pointer whose bank is written with 16
+bits, so every recorded picture cleared it: at each step, 40 pictures apart, colours 32-63 were the evening's for one display frame, 64-95
+a picture later. In the emulator as on the console; the tests looked once a picture, right after it came up. `test_alpenglow_canyon.py`
+looks at every display frame, CGRAM and screen.
+
 **Black is cheap.** A 16 x 16 cell that is all one colour takes no tiles of its own: the first such cell's unit serves all of them (`pack`,
-`p_one`). Under the black walls the ground is painted as black, so they need not be drawn down to their feet. And who
+`p_one`). So the walls can go down to the ground, and do. And who
 stands behind others, not a dot of him in view, is not on the stage (`plan_hidden`).
 
 **Alpenglow.** The last sun on the far peaks is their palette: `[valley] fire`, new colours every second recorded picture. The line of sun
@@ -96,19 +129,33 @@ in pieces of 128 bytes, one a picture, copied by the 65816 while the chip stands
 name) change hands the same way.
 
 **The light** of the lighthouse is a cone of polygons whose cells are ADDED to what is behind them (OBJ palette 4, colour math
-with the sub screen). `cast.py` finds the longest cone each picture can bear, changing by one step at a time; it does
-not hide its own tower. For as long as it is lit the haze is the sea's own colour and the floor has no colour math.
+with the sub screen). `cast.py` finds the longest cone each picture can bear, changing by one step at a time (`TIGHT`: what the bench says besides); while it
+shines right at us it is another one, whose end lies behind the camera (`NEARBY`). What stands in it, the plane and the tower, takes OBJ palette 3
+(`shine`): its own colours, a little brighter, and the light as sea and light together. Added like the rest, a red plane over a blue sea was pink. For as long as it is lit the
+haze is the sea's own colour and the floor has no colour math.
+
+**The flash.** When the light finds the plane a star runs along its upper wing from the left tip to the right one, 20 pictures, turned as the wings
+are (`flare`), with its small sound. `test_alpenglow_harbour.py`.
 
 **The village** is painted (houses of 24 px with light on the snow round them, lanes, lamps) and 23 of its houses, the church among them, stand. Two kinds of
 windows are dark in some steps of the palettes, so the town blinks slowly. The plane rocks its wings, and the church's window
 answers in the same rhythm (`answer`); the strip's lamps come on a pair after the other (`home`); one more window lights when the plane
-has stopped (`last`), then the farewell, a letter after the other (`good`). The last picture stays until somebody presses Start.
+has stopped (`last`), then the farewell, a letter after the other (`good`). The last picture stays until somebody presses Start; then it fades,
+and the title is back.
+
+**The village's lane** (`ground.LANE`) is trodden snow. It comes in from the side, passes the first house, crosses under us once, goes by the square
+before the church and turns off into the street; its lamps stand where somebody wanted one (`LAMPS`). Nothing straight lies under us before the
+runway, which alone is dark, has marks and two even rows of lamps.
+
+**No tree stands on a way.** Whatever is driven, walked or landed on, or flows, marks its cells (`Ground.way`), and all trees are planted last (`plant`,
+`hedge_trees`), never on such a cell or next to one. `test_alpenglow_ground.py` reads the painting.
 
 **Traffic** keeps its distances and is drawn, not counted off; a car that would come onto a road or leave it in sight does not
 exist, and a few are left out where a line of the screen would have too many sprites (`STAY`).
 
-**Sound.** One song of six layers, written to the picture from the valley on and switched by the timeline: strings, then only wind and
-a motor, and at home the first tune again on the piano, half as fast. Nine quiet effects. `make alpenglow-audio`
+**Sound.** One song of six layers, written to the picture from the valley on and switched by the timeline: strings; from the narrowest place on
+two held voices, two low notes of the piano a bar and a long bass; and at home the first tune again on the piano, half as fast. Nine quiet effects, none
+of them noise: a wind and a motor alone, where the music rested, were heard as a fault. `make alpenglow-audio`
 writes the committed export again; the compiler has to be the pinned one.
 
 **Two sentences** (`card.asm`): the chip does not answer, or stopped; a multitap has to be unplugged. Everything else is told by
@@ -147,9 +194,9 @@ the last 2 KB inside the upper black bar, lines 1-14, where HDMA is idle.
 of 1/1024 turn, so that all pieces of a thing are rounded alike. A face with a corner behind the near plane is cut
 (`nears`), not dropped.
 
-**The raised road has no surface.** Only its walls are polygons, the outside of each and
-the inside; what lies between them is the floor's own paint. As a polygon it filled half a
-picture when one flew over it (10,000 px, 112 units of 72).
+**The raised road is a road.** Deck, median, kerbs and lane lines are polygons, whole from one end to the other; the road below, its cars and
+the slip roads end at one side and come out at the other. (First only its walls were, because a deck drawn as tiles of its
+own was 112 units of 72; what lay between them was the ground's paint, the crossing road with it. Since a cell of one colour is free it is not dear.)
 
 **How long the console's chip needs, we do not take from the emulator.** Mesen charges nothing for a GSU read of cart RAM, and here
 everything lives there. A simulation that is not in this repository, called the bench here, runs our two jobs on the cart core's own published source, from the cart RAM each picture began with; the
@@ -173,7 +220,9 @@ off, started over USB, results read from the save RAM) say that it is right:
 | farms | 53 | | home | 67 |
 | foothills | 188 | | | |
 
-None of 5,079 was late. Three had fewer than ten lines left: 1771 (one), 3458 (three) and 3175 (nine, a recorded one). The jobs take 1.16 to 1.42
+(That was the film of md5 e593df78. The final film, md5 aa7ed94a, by the bench, without the 6 lines: city 159, highway 110,
+harbour 190 (picture 1754), farms 92, foothills 159, valley 167 and 162 of a recorded one's 173 (3224), arch 183, village 175, home 60. So none has fewer than
+10 left before the 6 to 8 are taken off. It has not run on a console yet.) In the film of e593df78 none of 5,079 was late. Three had fewer than ten lines left: 1771 (one), 3458 (three) and 3175 (nine, a recorded one). The jobs take 1.16 to 1.42
 times as long as in Mesen, 1.31 on average: most where there are many small faces. The film as it was before (md5 0217254e) had 32 pictures
 too late by the bench among the 508 looked at, up to line 309.
 
@@ -225,6 +274,7 @@ Dashes of light lie on the water from the camera's own point toward the sun, as 
 `tests/test_alpenglow.py` runs the film from the first picture to the last one at the console's frame rate and compares every one with
 the plan it was made from: all cells of the ground in view, the matrix, the hour's colours, tiles and sprite list of every 9th
 picture byte for byte, every 40th whole screen, every 7th recorded picture as a whole, and all pictures beside its two seams. None may be late, held back or left out. `AG_UPTO=3740` stops before the door.
+Whether the plane seems to fly where it goes is asked of every 3rd picture, from the chip's RAM (`tests/test_alpenglow_flight.py`).
 
 ## 4. A 2 MB image
 
@@ -244,8 +294,9 @@ cannot grow longer than 5,120 pictures (39 more) without a bank for the camera a
 
 ## 5. On a console
 
-**The film ran on a console** as the build that saves its figures. Nobody has watched the finished film there yet. The free
-flight before it, in a 512 KB ROM, was watched; it showed faults that were then fixed.
+**The final film (md5 aa7ed94a) has not run on a console yet.** An earlier cut of it (e593df78) has, whole: as the build that saves its
+figures, 5,079 pictures and none late, and watched on a television. What the viewer noted there, a flicker in the canyon, a plane that
+seemed to slide, walls one could look through, is worked into the final film.
 
 **To ask it: `make alpenglow-console`.** The same film (`AG_CONSOLE`, `game/alpenglow/check.asm`; the shipping ROM has not a byte of
 it), counted while it runs. Behind GOOD NIGHT it says IT RAN SMOOTHLY or how many pictures came late; SELECT shows one page of figures,
@@ -259,16 +310,13 @@ FILE.srm` puts them beside the bench's lines. Its header declares a battery, whi
 time: with the cart's autosave on it would be read and saved again and again. So `EnableAutoSave: false` for this ROM, which is the shipping
 film's condition anyway.
 
-**What it said** (2026-12-24, as in section 1): IT RAN SMOOTHLY. 5,079 of 5,079 pictures in 10,156 frames, none late in any scene, none held back or left
+**What it said of the earlier cut** (e593df78, 2026-12-24, as in section 1): IT RAN SMOOTHLY. 5,079 of 5,079 pictures in 10,156 frames, none late in any scene, none held back or left
 out, the ground's stream never behind, the chip never silent, the VBlank's work done by line 252 of 262 as in the emulator. After the last picture VRAM, CGRAM
 and OAM held what they hold in the emulator, in the eight parts of ten that can be compared. So the image of 2 MB, two jobs a picture, the copies between cart RAM, WRAM and
 VRAM, the packets and pieces, the recorded pictures' unpacking and the clock work there.
 
-**Left to prove:**
+**Left to prove, for the final film:**
 
-- how it looks to a person. Nobody watched, and nothing in the save says what HDMA put on the screen while the beam went down: the leaning horizon and its
-  masked edge, the light that is added, the haze, the change between Mode 7 and the canyon's Mode 1, the bars;
-- how it sounds, and whether the song keeps step with the pictures to the end;
+- a run on a console: that no picture is late, how it looks and how it sounds there;
 - a 50 Hz console;
-- the shipping ROM itself: all but bank 0 is the same, and there it has no counting and no battery;
 - the two pages of text, there.

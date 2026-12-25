@@ -1,6 +1,6 @@
 # Nightwheel — one enormous machine, turning live
 
-> Status: STAGE 2, **confirmed on a console, but not yet watched there** (2026-12-24, an NTSC SNES with an FXPak
+> Status: STAGE 2, **confirmed on a console, and watched there** (2026-12-24, an NTSC SNES with an FXPak
 > Pro, read back over the cart's USB link: §6, §10). `game/nightwheel`, `make nightwheel`,
 > `tests/test_nightwheel.py`, `tests/test_nightwheel_pal.py`. Built on the SA-1 board
 > ([`sa1.md`](sa1.md)).
@@ -217,7 +217,9 @@ same pictures drawn in the emulator. So these are no longer open:
 Today's ROM (b0244342) differs from it only on a PAL console: the clock of the check for a stopped chip,
 and the rate of three sounds. On NTSC the two draw the same pictures over 5,500 frames.
 
-**Still open.** A person watching the repaired show on a television. Any PAL console. Any other cartridge, and the original chip. The figures
+**Watched.** The repaired show was watched on a television from that console: the picture is right.
+
+**Still open.** Any PAL console. Any other cartridge, and the original chip. The figures
 come from one round on one console. General-purpose DMA uses channels 0-3 and 7, never 5.
 
 ## 7. Sound and time
