@@ -20,6 +20,7 @@ Every other game here, and every other number on this page, is the emulator's.
 |---|---|
 | the smallest game, **the one to copy** | `game/sffx_room`, `tools/gen_sffx_room.py`, `tests/test_sffx_room.py` |
 | a larger scene: levels of detail, sprites, a sky, moving parts | `game/sffx_hall`, `tools/gen_sffx_hall.py` |
+| **a whole game on foot**: a level, doors, machines, weapons, a boss, sound (section 9) | `game/ironworks_fps`, `tools/iwf_level.py`, `engine/features/fpw_*` |
 | rooms by the dozen; a fight with a moving enemy, a frame and figures | `game/ironworks`, `game/warden` |
 | the cart: header, cart RAM, list builder, start / poll | `engine/features/sffx` |
 | the pictures on the screen, and the pacing | `engine/features/sffx_view` |
@@ -437,7 +438,9 @@ units from the middle. Meshes reach 32,767 units, and a camera's position has 32
 coordinate a second word, as `sffx_hall` does with `zl` and `zh` (`fly_step`), and test for walls in whole
 units. Do not draw all of it: one list a room or a bay, each behind its CULL (`Mesh.culled`), and the 65816
 CALLs only what can be seen from where the player stands. `sffx_hall` chooses by distance,
-`game/ironworks` draws the room one is in and its neighbours.
+`game/ironworks` draws the room one is in and its neighbours. For a game on foot do not write any of
+this yourself: `fpw_world`, `fpw_body` and `fpw_ray` are the walls, the walking and the line of sight, and
+`tools/sffx/fpw.py` works out what can be seen from where (section 9).
 
 `dl.view_matrix`, `dl.yaw_matrix` and `dl.List` are the 65816 builder again in the same integers. A test
 can fly the game, read its lists out of cart RAM and compare every byte.
@@ -550,3 +553,34 @@ Every wait in the ROM:
 | after an ABORT or a chip error | `sffx_wait`, straight-line code | 172 master clocks, 8 microseconds |
 | boot settle; each fade | main loop, a WAI a frame | about 20 display frames; about 15 |
 | the result screen | main loop, a WAI a frame | none, on purpose: it stays until power-off |
+
+## 9. A game on foot
+
+`game/ironworks_fps` is the example: a first-person shooter with machines that hunt the player, doors, a key, a
+boss and sound. Three features of it are the kit's, for any game of the kind:
+
+| feature | what |
+|---|---|
+| `fpw_world` | what is at a place: floor, ceiling, slime, a ramp, a door; up to 16 doors that rise |
+| `fpw_body` | a body in it: slides along walls, climbs kerbs and ramps, falls, lands |
+| `fpw_ray` | a straight line through it: does a shot or a look get there |
+
+**A level is two grids.** `tools/sffx/fpw.py` turns rectangles into 256 x 256 cells of 8 units, a byte each. The `ray` grid says what
+stands in a cell. The `walk` grid says it for the middle of a body, with the walls already grown by its radius, so a body
+is a point and a step on foot is two lookups. A byte is a class: a row with floor, ceiling, flags and door. Places are
+u16, units x 32: the high byte of a coordinate is its cell.
+
+**What can be seen is worked out on the PC, square by square.** This is what makes rooms affordable: the chip draws at most
+128 triangles across one line, and every wall behind a wall counts. `World.view` looks along the grid from everywhere
+in a square of 64 units and says which cells are seen, and through which doors. The generator makes a display list for
+each square and set of open doors; the 65816 looks one up and CALLs it. In `ironworks_fps`, with every door
+open: 128 triangles and holes when whole rooms were drawn, 68 on the busiest line this way, and the dearest picture 16.5 ms
+instead of 22. A test counts pixels nothing was drawn on (texel 0) at 300 random places: none.
+
+**What the 65816 has left** beside the upload is about 145 lines of each display frame. What kept a crowd inside it: machines think in
+every other step and go on in between; those nobody sees wait; one short list of who matters now, made once a step;
+matrices for doors and turning things in ROM; the high word of the chip's multiplier instead of a shifted product.
+
+**A step may take longer than a display frame.** `scene_mgr` skips its NMI hook in a frame the main loop has not finished, and the
+pictures wait for that hook. `game/ironworks_fps/main.asm` says in every band interrupt that the frame is ready, and waits for the next
+display frame by its count.

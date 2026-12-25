@@ -1,0 +1,11 @@
+# fpw_body - a body that walks, slides, climbs and falls in an fpw_world level.
+#
+# One body at a time lies in fpw_body's direct-page words; a game with several (the
+# player, its machines) copies each in, moves it, and copies it out.
+name = "fpw_body"
+role = "feature"
+depends = ["fpw_world"]
+
+[[claims.dp]]
+name = "fpw_body"
+bytes = 14               # x, y (the feet), z, vx, vy, vz: units x 32; flags

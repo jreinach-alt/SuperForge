@@ -4446,7 +4446,7 @@ gates: | $(BUILD)
 	run msu1_demo; \
 	run msu1_fmv_demo; run last_light; \
 	run gsu_demo; run gsu_m7_demo; run alpenglow; run gsu_copytest; \
-	run sffx_room; run sffx_hall; run sffx_first; run ironworks; run warden; \
+	run sffx_room; run sffx_hall; run sffx_first; run ironworks; run warden; run ironworks_fps; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -4472,7 +4472,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof sffx_room sffx_hall sffx_first ironworks warden \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof sffx_room sffx_hall sffx_first ironworks warden ironworks_fps \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4649,7 +4649,7 @@ test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
 	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1-busysim \
-	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof sffx_room sffx_hall sffx_first ironworks warden \
+	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof sffx_room sffx_hall sffx_first ironworks warden ironworks_fps \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
@@ -5065,5 +5065,78 @@ $(BUILD)/warden.sfc: $(SFXW_ASM) $(SFXW)/hall.inc $(SFXW)/combat.inc \
 		--bin-include-dir $(SFXW_GEN) \
 		-o $(BUILD)/warden.o $(SFXW)/main.asm
 	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/warden.lbl -o $@ $(BUILD)/warden.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+# ---- ironworks_fps: a first-person shooter in two zones (docs/sffx.md, section 9)
+.PHONY: ironworks_fps
+ironworks_fps: $(BUILD)/ironworks_fps.sfc
+IWF       := game/ironworks_fps
+IWF_MAP   := $(BUILD)/iwf
+IWF_GEN   := $(BUILD)/iwf_gen
+# (only the features it composes: the literals of others would be held against this map)
+IWF_FEAT  := scene_mgr input fade bg_text irq tap_check sffx \
+             sffx_view sffx_cockpit fpw_world fpw_body fpw_ray
+IWF_ASM   := $(IWF)/main.asm $(wildcard $(IWF)/scenes/*.asm) \
+             $(foreach f,$(IWF_FEAT),engine/features/$(f)/$(f).asm)
+IWF_PARTS := $(wildcard $(IWF)/*.asm) $(IWF)/game.inc
+IWF_INC   := -I $(IWF_MAP) -I $(IWF_GEN) -I $(VROM) -I $(IWF) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/irq -I engine/features/tap_check \
+		-I engine/features/sffx -I engine/features/sffx_view \
+		-I engine/features/sffx_cockpit -I engine/features/fpw_world \
+		-I engine/features/fpw_body -I engine/features/fpw_ray \
+		-I vendor/tad -I assets/audio_iwf/export
+IWF_SOUND := $(BUILD)/iwf_tad_wrapper.o $(BUILD)/iwf_tad_data.o
+
+$(IWF_MAP)/engine_state_globals.inc $(IWF_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(IWF)/game.toml \
+		$(IWF)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(IWF) --features-dir engine/features \
+		--out $(IWF_MAP)
+
+$(IWF_GEN)/iwf.bin $(IWF_GEN)/iwf_tab.bin $(IWF_GEN)/iwf.inc $(IWF_GEN)/sffx_sin.inc: \
+		tools/gen_iwf.py tools/iwf_art.py tools/iwf_standin.py tools/iwf_level.py tools/iwf_frame.py \
+		tools/gen_warden_frame.py tools/gen_ironworks.py tools/sffx/fpw.py \
+		tools/sffx/cockpit.py tools/sffx/dl.py tools/sffx/colour.py | $(BUILD)
+	$(PY) tools/gen_iwf.py $(IWF_GEN)
+	$(PY) tools/sffx/dl.py sin $(IWF_GEN)/sffx_sin.inc
+
+$(BUILD)/iwf_tad_wrapper.o: engine/features/audio/tad_wrapper.asm \
+		vendor/tad/tad-audio.s vendor/tad/tad-audio.inc \
+		$(IWF_MAP)/engine_state_globals.inc | $(BUILD)
+	$(CA65) -I $(IWF_MAP) -I vendor/tad -o $@ $<
+
+$(BUILD)/iwf_tad_data.o: assets/audio_iwf/export/tad_audio_data.asm \
+		assets/audio_iwf/export/tad_audio_data.bin | $(BUILD)
+	$(CA65) --bin-include-dir assets/audio_iwf/export -o $@ $<
+
+$(BUILD)/ironworks_fps.sfc: $(IWF_ASM) $(IWF_PARTS) $(IWF_SOUND) \
+		$(IWF_MAP)/engine_state_globals.inc \
+		$(IWF_GEN)/iwf.bin $(IWF_GEN)/iwf.inc \
+		$(IWF_GEN)/sffx_sin.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sffx.cfg tools/sffx/finish.py | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(IWF_MAP)/symbol_map.json $(IWF_ASM) $(wildcard $(IWF)/*.asm)
+	$(CA65) $(IWF_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(IWF_GEN) \
+		-o $(BUILD)/ironworks_fps.o $(IWF)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/ironworks_fps.lbl -o $@ $(BUILD)/ironworks_fps.o $(IWF_SOUND)
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+# Two twins for tests/test_ironworks_fps.py (it builds them): the sound driver is called on every line of the
+# screen in turn; in _simold the band interrupt forgets the direct page, as it once did.
+.PHONY: ironworks_fps_twins
+ironworks_fps_twins: $(BUILD)/ironworks_fps_sim.sfc $(BUILD)/ironworks_fps_simold.sfc
+$(BUILD)/ironworks_fps_sim.sfc $(BUILD)/ironworks_fps_simold.sfc: \
+		$(BUILD)/ironworks_fps_%.sfc: $(BUILD)/ironworks_fps.sfc
+	$(CA65) $(IWF_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(IWF_GEN) -D IWF_LOAD_SIM=1 \
+		$(if $(filter simold,$*),-D IWF_OLD_D=1) \
+		-o $(BUILD)/ironworks_fps_$*.o $(IWF)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/ironworks_fps_$*.lbl -o $@ $(BUILD)/ironworks_fps_$*.o $(IWF_SOUND)
 	$(PY) tools/sffx/finish.py $@
 	$(PY) tools/fix_checksum.py $@

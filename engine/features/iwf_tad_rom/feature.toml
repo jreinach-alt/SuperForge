@@ -1,0 +1,37 @@
+# iwf_tad_rom — the rest of the ROM that IRONWORKS' sound export needs.
+#
+# `audio` depends on tad_rom, which claims the first half of window 1 (16,384 B).
+# This game's export (assets/audio_iwf/export) is 38 KB: the driver, 25 KB of
+# samples for the effects and the band, and four songs. So this feature takes the
+# second half of window 1 and the whole of window 2, and the export's second
+# segment, AUDIO_DATA1, sits at the start of window 2 (vendor/rom/sffx.cfg): the
+# loader reads on into the next bank, so the two windows must be neighbours.
+#
+# Pinned claims of one window are placed in name order: tad_export, then
+# tad_export_more. The generated export asserts both bank starts at link time.
+name = "iwf_tad_rom"
+role = "blob"
+depends = ["tad_rom"]
+
+[[claims.rom]]
+name = "tad_export_more"
+bytes = 16384
+dma_source = false
+window = 1
+backed_by = """\
+assets/audio_iwf/export/tad_audio_data.asm `.incbin "tad_audio_data.bin"` into \
+segment AUDIO_DATA0, mapped to ROM1 by vendor/rom/sffx.cfg and linked as its own \
+ca65 unit: the bytes past the first 16 KB. Generated, so it is outside the \
+no_literals scope by design.\
+"""
+
+[[claims.rom]]
+name = "tad_export_next"
+bytes = 32768
+dma_source = false
+window = 2               # must follow window 1: LoadAudioData steps one bank on
+backed_by = """\
+assets/audio_iwf/export/tad_audio_data.asm `.incbin "tad_audio_data.bin"` into \
+segment AUDIO_DATA1, mapped to ROM2 by vendor/rom/sffx.cfg: the bytes past the \
+first bank. Generated, as above.\
+"""

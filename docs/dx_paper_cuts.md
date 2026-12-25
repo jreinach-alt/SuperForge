@@ -3474,6 +3474,22 @@ interrupted handler goes on with the NMI's count and window type: "late", and th
 nine of ten pictures. At normal speed none of 3,000 pictures showed it. Running the chip slower than it is was
 meant to measure a limit and found a race.
 
+### The IRONWORKS sound bank (2026-12-25)
+
+**One `play_pitch` saves a page of the pitch table — easy, HIGH.** Fourteen effect samples at their own rates, four octaves
+each, would have asked for some 600 of the driver's 256 pitch entries. Listed as `samples` with one rate each and played by
+`play_pitch`, they take one entry each and can be pitched anywhere.
+
+**The first request to a ROM that is still starting is lost — surprise, MEDIUM.** The recorder asked for a song before the
+driver was up; the mailbox was cleared afterwards and song 1 played instead. Two different pieces measuring the same to a
+tenth of a dB gave it away. Wait for the ROM's own "ready" first.
+
+**A normalised sample is not a loud one — surprise, MEDIUM.** The heavy gun was 5 dB quieter than an explosion at the same peak:
+one spike 12 ms in held the whole sample down. Look at the level every 30 ms, not at the peak.
+
+**The library that plays .spc files stops at six seconds of silence — surprise, LOW.** A channel played alone that rests at the
+start is cut off. A quiet hat on another channel keeps it going.
+
 **The first line of the screen is not black — surprise, HIGH.** A letterbox done with HDMA on INIDISP is switched on in
 VBlank, and its first word arrives at the END of line 0. A transfer that began on line 0 lost its first bytes, two
 tiles of every picture, always the same two. Every guard and counter said "in time"; comparing all tiles of
@@ -3536,6 +3552,42 @@ was missing and not what to do; now it names the file and the folder.
 
 **One more line of text broke a branch — clunky, LOW.** `HALL_PRINT` is 20 bytes of code a line, and six more of them put
 a `beq` out of range. A table of strings and one loop would not have.
+
+## Ironworks, a first-person shooter for the SuperForge FX chip (2026-12-25)
+
+**What a room cannot see must be worked out on the PC — easy, HIGH.** Drawing the room the player is in with its neighbours
+reached the chip's 128 triangles on a line and left holes, before there was one machine in it. A grid of cells, rays from
+every square of 64 units and a display list for each set of open doors brought the same views to 68, and the dearest picture
+from 22 ms to 16.5. The test for it is one line: count the pixels with texel 0, which nothing draws.
+
+**scene_mgr skips its hook in a frame the main loop has not finished — surprise, HIGH.** A picture's upload hung on that hook,
+so a step of more than one display frame fell into 20 pictures a second and stayed there, with time to spare and every
+error counter at 0. The band interrupt now says the frame is ready. Only the count of slow pictures showed it.
+
+**no_literals reads 740 as an address — clunky, MEDIUM.** Distances, angles and picture counts from 512 to about 4,400 collide with
+the shadow list and the game's own arrays; `(145 << 3)` passes and `1160` does not. Six rebuilds. Scoping the
+gate to the features the game composes helped (another game's `#4095` was held against this map).
+
+**Fetches are half of the truth — easy, MEDIUM.** The emulator's access counters over the program's bank, summed by label, make a
+profile in 30 lines of Python and need nothing in the ROM. They miss data cycles, so read them as shares, not as times.
+
+**A test player needs the level's own map — clunky, HIGH.** Waypoints by hand broke with each change of a box or of the body's
+radius, three times, and looked like a game that gets stuck. Paths over the walk grid the game itself uses ended that. One trap
+is left in the grid: the ground at the foot of a box already has the box's height there.
+
+**The emulator reads one word at a time — clunky, MEDIUM.** A test player asks for forty words a step, each a call
+of its own. Now it reads low WRAM once a display frame and asks that copy. (Not measured apart: the machine was busy.)
+
+**Work left running after a REPL script returns stops at its next step — surprise, MEDIUM.** A loop over five long tests did the first one
+only and reported the rest as empty. One shell command that holds the whole series runs to its end.
+
+**A film put together from video memory is torn where the game is not — surprise, HIGH.** Both picture buffers share 160 tiles, and by the
+end of every second display frame half of the next picture is over. The film tool decoded VRAM on that frame whenever its count
+slipped by one, and showed a band of the wrong picture on lines 72 to 103. The emulator's own screenshots, compared with the chip's
+frame store on 780 consecutive frames, had no wrong line. Film the screen, not the memory (`tools/iwf_film.py` does now).
+
+**Random hands can ask for the end — easy, LOW.** They paused, picked GIVE UP and pressed B; the watcher called the report page a
+failure. Replaying the seed and reading the problem flag took a minute. A watcher has to know which ends were asked for.
 
 ## The chip work folded into one branch, for the public (2026-12-25)
 

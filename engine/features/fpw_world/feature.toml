@@ -1,0 +1,36 @@
+# fpw_world - a first-person level the 65816 can ask about (docs/sffx.md, section 9).
+#
+# The level is two grids in ROM, 256 x 256 cells of 8 world units, a byte a cell
+# (tools/sffx/fpw.py makes them with the triangles): `ray` says what stands in a
+# cell, `walk` the same for the middle of a body, walls already grown by its
+# radius. A byte is a CLASS, a row of the game's fpw_classes table: floor, ceiling,
+# flags, door. So "what is here" is one lookup and one row, whatever the level looks like.
+#
+# Doors are here too, because a cell can be one: up to 16 slabs that rise, open
+# while something stands near, and shut behind it.
+name = "fpw_world"
+role = "feature"
+
+[[claims.dp]]
+name = "fpw_walk"
+bytes = 4                # the walk grid, a 24-bit address at the start of a bank
+
+[[claims.dp]]
+name = "fpw_ray"
+bytes = 4                # the ray grid, alike
+
+[[claims.dp]]
+name = "fpw_at"
+bytes = 6                # x, y, z of the question: units x 32
+
+[[claims.dp]]
+name = "fpw_is"
+bytes = 8                # the answer: floor, ceiling (units x 32), flags, door x 2
+
+[[claims.dp]]
+name = "fpw_t"
+bytes = 4                # scratch
+
+[[claims.wram]]
+name = "fpw_doors"
+bytes = 128              # four arrays of 16 words: height, state, time left, flags

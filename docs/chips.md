@@ -50,6 +50,7 @@ beside the ROM. They come with the release and are not in git.
 |---|---|---|
 | `sffx_room` | SuperForge FX: a small complete game. Walk a room, find ten gems. **The one to copy** | `make sffx-core sffx_room` |
 | `sffx_hall` | SuperForge FX: a nave of lanterns, flown freely | `make sffx_hall` |
+| `ironworks_fps` | SuperForge FX: **a first-person shooter** in two zones, with sound: ten rooms, two weapons, a key, a boss ([its page](../game/ironworks_fps/README.md)) | `make sffx-core ironworks_fps` |
 | `ironworks` | SuperForge FX: two maps of sixteen rooms, a camera ride and free flight | `make ironworks` |
 | `warden` | SuperForge FX: a fight with one machine; dodge or take cover | `make warden` |
 | `sffx_first` | not a game: SuperForge FX's test on a console, 31 seconds, a result screen | `make sffx_first` |
@@ -101,7 +102,7 @@ One console: a 1992 NTSC SNES (CPU revision 2) with an FXPak Pro flash cart.
 **Read back:** the ROM was started over the cart's USB link, and its counts came
 back in battery RAM. Those builds differ from the ones they stand for only in
 counting and saving.
-`sffx_hall`, `sffx_room`, `ironworks` and `warden` have run in the emulator only.
+`ironworks_fps`, `sffx_hall`, `sffx_room`, `ironworks` and `warden` have run in the emulator only.
 
 Two limits on that table:
 

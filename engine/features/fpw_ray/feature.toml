@@ -1,0 +1,12 @@
+# fpw_ray - a straight line through an fpw_world level: does a shot get there?
+name = "fpw_ray"
+role = "feature"
+depends = ["fpw_world"]
+
+[[claims.dp]]
+name = "fpw_step"
+bytes = 6                # what the ray moves by, x, y, z: units x 32
+
+[[claims.dp]]
+name = "fpw_ray_n"
+bytes = 4                # steps left; the class it is in

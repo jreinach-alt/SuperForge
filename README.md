@@ -65,7 +65,7 @@ up in 16-bit graphics.
 
 **And this isn't just a proof of concept.** The repository includes 43
 games demonstrating everything from traditional 2D gameplay to Mode 7 flight,
-split-screen effects, and other advanced SNES techniques, and sixteen more ROMs
+split-screen effects, and other advanced SNES techniques, and seventeen more ROMs
 that drive a chip on the cartridge: SuperFX, SA-1, MSU-1, and one of our own.
 Each builds into a real `.sfc` ROM, with automated tests that boot the game in
 an emulator and verify its output. One game made with the kit has a home of its
@@ -84,9 +84,9 @@ your game.
 
 ## The games
 
-`game/` holds **43 games and 16 ROMs for enhancement chips** built this way. Each
+`game/` holds **43 games and 17 ROMs for enhancement chips** built this way. Each
 one composes declared features, builds to a ROM of 524,288 bytes (five small games:
-65,536; `alpenglow`, `nightwheel` and the SuperForge FX ROMs: 1 or 2 MB), and ships
+65,536; `alpenglow`, `nightwheel` and the SuperForge FX ROMs: 1 to 4 MB), and ships
 tests that boot that ROM on a cycle-accurate emulator and read the rendered output
 back. The clips further down are theirs; this is one of them:
 
@@ -377,7 +377,7 @@ with the release and are not in git; `make last-light-content` renders them agai
 
 | chip | demos | what they show |
 |---|---|---|
-| **SuperForge FX** | `sffx_room`, `sffx_hall`, `ironworks`, `warden` | a small complete game, the hall above, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
+| **SuperForge FX** | `ironworks_fps`, `sffx_room`, `sffx_hall`, `ironworks`, `warden` | a first-person shooter in two zones with sound, a small complete game to copy, the hall above, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
 | **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
 | **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
 | **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |
@@ -527,9 +527,9 @@ and a proof does not.
 
 ```
 allocator/   the declarative allocator + the collision and no-literals gates
-engine/      the 65816 engine — features/ (227 dirs), toy/ (the smallest thing
+engine/      the 65816 engine — features/ (231 dirs), toy/ (the smallest thing
              the allocator can prove) and toy_bad/ (its infeasible twin)
-game/        43 games and 16 chip ROMs — a game.toml, its scenes, and the
+game/        43 games and 17 chip ROMs — a game.toml, its scenes, and the
              game's own state.toml
 tests/       pytest, driving ROMs on the cycle-accurate emulator
 tools/       setup, the linters, asset generators, the render/capture scripts

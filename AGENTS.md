@@ -214,7 +214,7 @@ python3 -m pytest tests/ -q -n 3 --dist loadfile   # parallel, pytest-xdist  (me
                              #        fp-labels sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo \
                              #        alpenglow gsu_copytest msu1_demo stomper \
                              #        msu1_fmv_demo last_light gsu_msu_proof \
-                             #        sffx_room sffx_hall sffx_first ironworks warden \
+                             #        sffx_room sffx_hall sffx_first ironworks warden ironworks_fps \
                              #        scroll_run brawler \
                              #        split_h_matrix_demo \
                              #        split_h_persp3_demo split_v_demo \
@@ -653,7 +653,7 @@ The full rule is CLAUDE.md #2. What it means in practice here:
   caller's file. Note the adoption order — `sf_asm.inc` is included once per
   ROM from the rail's `main.asm`, so a macro cannot carry an assertion until
   every rail that expands it includes the header. That include is now on all
-  59 rails, which is what let `TS_STEP` take its own assertion: its 76
+  60 rails, which is what let `TS_STEP` take its own assertion: its 76
   expansion sites across `engine/features/**` and `game/**` are now each
   checked by the assembler in the expanding file, and a wrong arrival stops
   the build naming the expansion line rather than the macro's definition.

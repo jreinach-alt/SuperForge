@@ -1,0 +1,330 @@
+{
+  "_about": {
+    "file_type": "Terrific Audio Driver project file",
+    "version": "0.3.0"
+  },
+  "instruments": [
+    {
+      "name": "kick",
+      "source": "samples/kick.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 523.2512,
+      "first_octave": 3,
+      "last_octave": 4,
+      "envelope": "gain F127"
+    },
+    {
+      "name": "snare",
+      "source": "samples/snare.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 348.83413333333334,
+      "first_octave": 4,
+      "last_octave": 4,
+      "envelope": "gain F127"
+    },
+    {
+      "name": "hat",
+      "source": "samples/hat.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "loop_setting": 0,
+      "freq": 261.6256,
+      "first_octave": 4,
+      "last_octave": 4,
+      "envelope": "adsr 15 7 0 28"
+    },
+    {
+      "name": "bass",
+      "source": "samples/bass.wav",
+      "loop": "loop_filter_2",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 250.0,
+      "first_octave": 1,
+      "last_octave": 3,
+      "loop_setting": 1024,
+      "envelope": "adsr 15 2 5 12"
+    },
+    {
+      "name": "horn",
+      "source": "samples/horn.wav",
+      "loop": "loop_filter_1",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 500.0,
+      "first_octave": 2,
+      "last_octave": 5,
+      "loop_setting": 1536,
+      "envelope": "adsr 13 2 5 9"
+    },
+    {
+      "name": "choir",
+      "source": "samples/choir.wav",
+      "loop": "loop_filter_1",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 250.0,
+      "first_octave": 2,
+      "last_octave": 4,
+      "loop_setting": 0,
+      "envelope": "adsr 6 0 7 0"
+    },
+    {
+      "name": "bell",
+      "source": "samples/chime.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 1000.0,
+      "first_octave": 3,
+      "last_octave": 5,
+      "loop_setting": 1024,
+      "envelope": "adsr 15 2 4 17"
+    },
+    {
+      "name": "spark",
+      "source": "samples/coil.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "freq": 500.0,
+      "first_octave": 3,
+      "last_octave": 5,
+      "loop_setting": 0,
+      "envelope": "adsr 15 5 2 21"
+    }
+  ],
+  "samples": [
+    {
+      "name": "tack",
+      "source": "samples/tack.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        22000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "breech",
+      "source": "samples/breech.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        14000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "clank",
+      "source": "samples/clank.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        24000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "brick",
+      "source": "samples/brick.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        16000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "step",
+      "source": "samples/step.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        12000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "boom",
+      "source": "samples/boom.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        10000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "grunt",
+      "source": "samples/grunt.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        12000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "bark",
+      "source": "samples/bark.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        14000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "roar",
+      "source": "samples/roar.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        10000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "zap",
+      "source": "samples/zap.wav",
+      "loop": "none",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "sample_rates": [
+        14000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "plate",
+      "source": "samples/plate.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "loop_setting": 720,
+      "sample_rates": [
+        24000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "motor",
+      "source": "samples/motor.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "loop_setting": 0,
+      "sample_rates": [
+        16000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "coil",
+      "source": "samples/coil.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "loop_setting": 0,
+      "sample_rates": [
+        32000
+      ],
+      "envelope": "gain F127"
+    },
+    {
+      "name": "chime",
+      "source": "samples/chime.wav",
+      "loop": "loop_reset_filter",
+      "evaluator": "default",
+      "ignore_gaussian_overflow": false,
+      "loop_setting": 1024,
+      "sample_rates": [
+        16000
+      ],
+      "envelope": "gain F127"
+    }
+  ],
+  "default_sfx_flags": {
+    "one_channel": true,
+    "interruptible": true
+  },
+  "high_priority_sound_effects": [
+    "hurt",
+    "die",
+    "warden_die",
+    "warden_phase",
+    "warden_charge",
+    "warden_shot",
+    "warden_pain",
+    "warden_sight",
+    "key_get",
+    "secret",
+    "door_locked",
+    "gun_get",
+    "shot_b",
+    "shot_t"
+  ],
+  "sound_effects": [
+    "stoker_attack",
+    "riveter_shot",
+    "stoker_die",
+    "riveter_die",
+    "stoker_pain",
+    "riveter_pain",
+    "stoker_sight",
+    "riveter_sight",
+    "burst",
+    "health_get",
+    "ammo_get",
+    "switch",
+    "lift",
+    "door_open",
+    "door_shut",
+    "sizzle",
+    "dry",
+    "load_b"
+  ],
+  "low_priority_sound_effects": [
+    "ric",
+    "land",
+    "step_a",
+    "step_b",
+    "menu_move",
+    "menu_ok",
+    "ric_brick"
+  ],
+  "sound_effect_file": "sound-effects.txt",
+  "songs": [
+    {
+      "name": "zone1",
+      "source": "mml/zone1.mml"
+    },
+    {
+      "name": "warden",
+      "source": "mml/warden.mml"
+    },
+    {
+      "name": "title",
+      "source": "mml/title.mml"
+    },
+    {
+      "name": "victory",
+      "source": "mml/victory.mml"
+    }
+  ]
+}
