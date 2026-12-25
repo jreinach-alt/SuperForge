@@ -66,7 +66,7 @@ _allow_filter() {   # stdin: "file:line:content" hits; stdout: non-exempt hits
 # Paths never scanned: build output, the fetched emulator core cache, git
 # metadata, python caches, and this gate plus its allowlist (both necessarily
 # spell the denylist out in full).
-EXCLUDES=(--exclude-dir=build --exclude-dir=.git --exclude-dir=Mesen
+EXCLUDES=(--exclude-dir=build --exclude-dir=.git --exclude-dir=Mesen --exclude-dir=.toolchain
           --exclude-dir=__pycache__ --exclude-dir=.pytest_cache
           --exclude=cleanroom_check.sh --exclude=cleanroom_allow.txt)
 
@@ -210,7 +210,7 @@ if command -v unzip >/dev/null 2>&1; then
             esac
         done < <(unzip -Z1 "$zip" 2>/dev/null)
     done < <(find . -path ./build -prune -o -path ./.git -prune -o \
-                 -path ./tools/Mesen -prune -o -name '*.zip' -print0)
+                 -path ./tools/Mesen -prune -o -path ./.toolchain -prune -o -name '*.zip' -print0)
 else
     echo "cleanroom: WARN — unzip not found; SKIPPING in-zip name scan."
 fi
@@ -222,7 +222,7 @@ fi
 # the text greps above skip binaries. ('*contra*' exempts '*contract*', an
 # ordinary English word that collides with a retail name.)
 BADFILES=$(find . -path ./build -prune -o -path ./.git -prune -o \
-    -path ./tools/Mesen -prune -o \
+    -path ./tools/Mesen -prune -o -path ./.toolchain -prune -o \
     \( -name '*.sfc' -o -name '*.smc' -o -name '*.rsn' -o -name '*.spc' -o \
        -name 'MesenCore.*' -o -name 'fullsnes.*' -o \
        -iname '*zophar*' -o -iname '*(EMU)*' -o \
@@ -253,7 +253,7 @@ fi
 SIZE_ALLOW=$(grep -E '^size:' "$ALLOWLIST" 2>/dev/null | sed 's/^size:[[:space:]]*//' \
     | sed 's/[[:space:]]*#.*//' | sed '/^$/d' || true)
 BIG=$(find . -path ./build -prune -o -path ./.git -prune -o \
-    -path ./tools/Mesen -prune -o -type f -size +2M -print)
+    -path ./tools/Mesen -prune -o -path ./.toolchain -prune -o -type f -size +2M -print)
 BIG_UNREVIEWED=""
 for f in $BIG; do
     if ! printf '%s\n' "$SIZE_ALLOW" | grep -qxF "$f"; then

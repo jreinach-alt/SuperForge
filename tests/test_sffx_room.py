@@ -123,6 +123,27 @@ def test_the_game_is_played_as_planned(game):
         assert (l["yaw"], signed(l["x"]), signed(l["z"]), l["gems"]) == want, f"picture {k}"
 
 
+def test_the_lists_are_the_generators(game):
+    """Every display list, byte for byte, against gen.picture: which is what
+    tools/sffx/sweep.py looks at, so the sweep looks at the game's own pictures."""
+    at, ram = gen.world()[1], sffx_probe.symbols(MAP)["ES_X_SFX_LIST_OFS"]
+    done = [l for l in game["lists"] if l["area"] is not None]
+    assert len(done) > len(game["pads"])
+    for n, l in enumerate(done):
+        c, m = gen.picture(at, signed(l["x"]), signed(l["z"]), l["yaw"], l["place"] // 4, n, ram).close()
+        assert l["area"][:len(c)] == c, f"picture {n}: commands"
+        assert l["area"][dl.MTX_AT:dl.MTX_AT + len(m)] == m, f"picture {n}: matrices"
+
+
+def test_no_view_is_too_full():
+    """Every place, every direction, on the reference model (coarser than the tool's own)."""
+    sffx_need.reference_dir()
+    from sffx import sweep
+    views, _ = sweep.run("sffx_room", step=66, turns=8)
+    assert len(views) >= 64 and views[0][2]["lost"] == 0, views[0]
+    assert views[0][0] < 0.8, f"nearly full: {views[0]}"
+
+
 def test_video_memory_holds_the_references_pictures(game, pictures):
     """VRAM and CGRAM of a picture, on the frame it goes up, are byte for byte what the
     reference model makes of the list the game wrote."""

@@ -31,12 +31,24 @@ def make(name: str, title: str, root: Path = ROOT) -> list:
         raise SystemExit(f"{name} exists already: {', '.join(taken) or 'a target of the Makefile'}")
     var, new_dir = "G3_" + name.upper(), f"g3_{name}"
 
+    said = f"{title}. Begun with tools/sffx/new_game.py: say here what the game is."
+
     def renamed(s: str) -> str:
+        """The names, and the sentences that describe the original."""
+        for pattern, new in (
+                (r"\A# sffx_room - .*?(?=^cart = )", f"# {name} - {said}\n"),                         # game.toml
+                (r"\A(; =+\n); sffx_room - .*?(?=^\.p816)", rf"\1; {name} - {said}\n; {'=' * 77}\n"),   # main.asm
+                (r'(\A#!.*?\n""")The gem room: [^\n]*', rf"\1{name}: its textures, meshes, lists and numbers."),
+                (r" The smallest world there is for the\nSuperForge FX chip, and the one to copy \(docs/sffx\.md\)\.", ""),
+                (r'\A"""sffx_room, .*?(?=^runtime)', f'"""{name}: played from outside, and its pictures judged.\n\n'),
+                (r"^(# ---- sffx_room:)[^\n]*\n# The one to COPY\. Its", rf"\1 a game on the SuperForge FX chip (docs/sffx.md) ----\n# Its")):
+            s = re.sub(pattern, new, s, count=1, flags=re.S | re.M)
+        s = s.replace("THE GEM ROOM", title).replace("SUPERFORGE FX ROOM", title)
         return s.replace(OLD, name).replace(OLD_VAR, var).replace(f'"build/{OLD_DIR}"', f'"build/{new_dir}"')
     for old, new in copies:
         (shutil.copytree if (root / old).is_dir() else shutil.copy)(root / old, root / new)
         for f in [root / new] if (root / new).is_file() else sorted(p for p in (root / new).rglob("*") if p.is_file()):
-            f.write_text(renamed(f.read_text()).replace('"SUPERFORGE FX ROOM"', f'"{title}"'))
+            f.write_text(renamed(f.read_text()))
     a, b = text.index(START), text.index(END)
     block = renamed(text[a:b]).replace(OLD_DIR, new_dir)
     lists = lambda s: re.sub(rf"(?<![\w/]){OLD}(?= )", f"{OLD} {name}", s.replace(f"run {OLD};", f"run {OLD}; run {name};"))

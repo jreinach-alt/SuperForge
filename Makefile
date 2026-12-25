@@ -3,6 +3,14 @@
 # declaration or a raw address literal STOPS the build (non-zero exit).
 
 # `make PYTHON=<venv python>` (or PY=) when pytest lives only in a venv
+# What tools/setup.sh installed here because the system was closed to it
+ifneq ($(wildcard .toolchain),)
+export PATH := $(CURDIR)/.toolchain/venv/bin:$(CURDIR)/.toolchain/cc65/usr/bin:$(PATH)
+ifneq ($(wildcard .toolchain/cc65),)
+# where .macpack finds its files: the packaged ca65 looks in /usr/share only
+export CC65_HOME := $(CURDIR)/.toolchain/cc65/usr/share/cc65
+endif
+endif
 PY      := $(or $(PYTHON),python3)
 BUILD   := build
 

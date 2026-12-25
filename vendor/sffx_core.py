@@ -15,6 +15,7 @@ CHILD process, whose environment child_env() makes:
 SF_SFFX_CORE names the core; without it the two places `make sffx-core` writes are tried.
 `python3 vendor/sffx_core.py` prints the one that would be used.
 """
+import hashlib
 import mmap
 import os
 import sys
@@ -59,12 +60,32 @@ def has_chip(core) -> bool:
     return _has[core]
 
 
+def sources() -> str:
+    """What build.sh writes beside a core: the sum of the files it was built from. "" when
+    the chip's folder is not here to compare with."""
+    lock = ROOT / "vendor" / "mesen_patches"
+    files = [*sorted((CHIP / "mesen/src").glob("*")), CHIP / "mesen/sfx_core_edits.patch", CHIP / "gp/default.gp",
+             CHIP / "tools/gpasm.py", *sorted(lock.glob("Lockstep*")), lock / "lockstep_core_edits.patch"]
+    if not (CHIP / "build.sh").is_file():
+        return ""
+    return hashlib.sha256(b"".join(p.read_bytes() for p in files)).hexdigest()
+
+
+def is_ours(core: Path) -> bool:
+    """/tmp is everybody's: a core that another checkout left there is not taken for this one's."""
+    want, stamp = sources(), Path(f"{core}.sources")
+    return not want or (stamp.is_file() and stamp.read_text().strip() == want)
+
+
 def core_path() -> str:
     """The chip-enabled core, or SffxCoreError saying how to get one."""
     named = os.environ.get("SF_SFFX_CORE", "").strip()
     if named and not Path(named).is_file():
         raise SffxCoreError(f"no SuperForge FX emulator core: {named} does not exist (from SF_SFFX_CORE). {_HOW}")
-    p = Path(named) if named else next((p for p in PLACES if p.is_file()), None)
+    p = Path(named) if named else next((p for p in PLACES if p.is_file() and is_ours(p)), None)
+    if p is None and any(p.is_file() for p in PLACES):
+        raise SffxCoreError(f"the SuperForge FX emulator core on this machine was built from other sources than "
+                            f"these: {', '.join(str(p) for p in PLACES if p.is_file())}. {_HOW}")
     if p is None:
         why = _HOW if (CHIP / "build.sh").is_file() else "vendor/sffx_chip, which builds it, is not in this tree"
         raise SffxCoreAbsent(f"no SuperForge FX emulator core has been built. {why}")

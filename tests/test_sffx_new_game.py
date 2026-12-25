@@ -32,7 +32,15 @@ def test_the_copy_names_only_itself(tree):
     for f in files + [tree / "tools/gen_cave_run.py", tree / "tests/test_cave_run.py"]:
         text = f.read_text()
         assert "sffx_room" not in text and "sfxr" not in text, f
-    assert '.define SF_HDR_TITLE "CAVE RUN"' in (tree / "game/cave_run/main.asm").read_text()
+        assert "GEM ROOM" not in text.upper() and "TO COPY" not in text.upper(), f
+    read = lambda f: (tree / f).read_text()
+    assert '.define SF_HDR_TITLE "CAVE RUN"' in read("game/cave_run/main.asm")
+    assert '"CAVE RUN", 0' in read("game/cave_run/scenes/status.asm")
+    for f in ("game/cave_run/game.toml", "game/cave_run/main.asm"):
+        assert "cave_run - CAVE RUN." in read(f)
+    assert read("game/cave_run/game.toml").count("cart = ") == 1
+    for f in ("tools/gen_cave_run.py", "tests/test_cave_run.py"):
+        compile(read(f), f, "exec")
 
 
 def test_the_makefile_builds_it_apart_from_the_original(tree):

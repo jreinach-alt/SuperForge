@@ -108,6 +108,10 @@ result:
 :   ROOM_PRINT s_gaveup, 9
 @again:
     .a16
+    lda f:US_RPT_LONG + RR_LOST     ; for whoever builds the world: see
+    beq :+                          ;   tools/sffx/sweep.py
+    ROOM_PRINT s_lost, 14
+:   .a16
     ROOM_PRINT s_again, 19
     rts
 
@@ -149,5 +153,6 @@ s_adapter3: .byte "OFF, THEN START AGAIN", 0
 s_problem:  .byte "PROBLEM: THE CHIP STOPPED", 0
 s_won:      .byte "ALL TEN GEMS FOUND", 0
 s_gaveup:   .byte "THERE ARE GEMS LEFT", 0
+s_lost:     .byte "SOME PICTURES WERE TOO FULL", 0
 s_again:    .byte "START: PLAY AGAIN", 0
 .endscope

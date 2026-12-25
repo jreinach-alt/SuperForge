@@ -31,7 +31,7 @@ NMI:
     jmp sm_nmi_core
 ; WIDTH-RISK: interrupt entry; nw_irq pushes and forces its own widths
 nightwheel_irq:
-    jmp show::nw_irq
+    jmp scene_irq
 
 .include "scene_mgr.asm"
 .include "input.asm"
@@ -264,6 +264,8 @@ nw_rows2_bin:
 .assert ES_R_NW_ROWS1_BANK = ES_R_NW_ROWS0_BANK + 1 && ES_R_NW_ROWS2_BANK = ES_R_NW_ROWS0_BANK + 2, error, "the tower's rows run on from bank to bank"
 
 .include "scenes/show.asm"
+scene_irq = show::nw_irq            ; for the IRQ vector above: ca65 2.18 knows no scope
+                                    ; ahead of its text
 
 ; --- sm_nmi_hook: the VBlank window -----------------------------------------
 sm_nmi_hook:

@@ -20,7 +20,7 @@
 SF_HDR_TITLE_SET = 1
 .include "engine_state_globals.inc" ; GENERATED — system + game-lifetime map
 .include "last_light.inc"                  ; the rail's vocabulary
-SF_IRQ_VECTOR = film::mfv2_irq      ; the $FFEE opt-in (vendor/rom/header.inc)
+SF_IRQ_VECTOR = scene_irq           ; the $FFEE opt-in (vendor/rom/header.inc)
 .include "header.inc"
 .include "init.inc"                 ; RESET: native, A16/I16, forced blank, SEI
 .include "sf_asm.inc"               ; shared macros (vendor/rom)
@@ -72,6 +72,8 @@ font_bin:
 ; --- scenes -------------------------------------------------------------------
 .include "scenes/film.asm"
 .include "scenes/notes.asm"
+scene_irq = film::mfv2_irq          ; for the IRQ vector above: ca65 2.18 knows no scope
+                                    ; ahead of its text
 
 ; --- sm_nmi_hook: per-frame VBlank work -----------------------------------------
 ; In: A8/I16, DB=0 (from sm_nmi_core). May clobber A/X/Y.

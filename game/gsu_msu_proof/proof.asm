@@ -61,7 +61,7 @@ gmp_boot:
 @chip:
     .a16
     jsr gmp_header              ; the seeks first: then the data port is free
-    jsr film::mfv2_probe        ; a film for this console's region?
+    jsr film_probe              ; a film for this console's region?
     bcs :+
     inc z:US_GMP_FILM
 :   .a16

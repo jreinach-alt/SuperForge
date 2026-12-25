@@ -48,7 +48,7 @@ fmd_irq:
     .a16
     inc z:US_IRQS
     plp
-    jmp film::mfv2_irq
+    jmp scene_irq
 
 ; --- engine feature runtimes ------------------------------------------------
 .include "scene_mgr.asm"
@@ -90,6 +90,8 @@ font_bin:
 ; --- scenes -------------------------------------------------------------------
 .include "scenes/film.asm"
 .include "scenes/status.asm"
+scene_irq = film::mfv2_irq          ; for the IRQ vector above: ca65 2.18 knows no scope
+                                    ; ahead of its text
 
 ; --- sm_nmi_hook: per-frame VBlank work -----------------------------------------
 ; In: A8/I16, DB=0 (from sm_nmi_core). May clobber A/X/Y.

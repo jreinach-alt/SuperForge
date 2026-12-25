@@ -130,6 +130,26 @@ def test_small_decimal_and_binary_stay_legal(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
+@pytest.mark.parametrize("operand", ["#(320 << 7)", "#.loword(-(515 << 8))", "#(515<<4)", "#-(300 << 7)"])
+def test_a_shifted_decimal_immediate_is_a_number(tmp_path, operand):
+    """Fixed point: 320 units with 7 fraction bits. 515 is $0203, inside a claim, and as an
+    operand of its own it would be refused; shifted it is a distance."""
+    r = run(tmp_path, CLEAN + f"        cmp {operand}\n")
+    assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize("line", [
+    "        cmp 320 << 7",                 # no '#': an address
+    "        ldx #($0203 << 0)",            # hex shifted
+    "        ldx #(515 + (1 << 4))",        # a sum
+    "        lda #(515 << 1), x ; 1",       # more than the one number
+    "        ldx #515",
+])
+def test_the_shift_is_no_way_round_the_rule(tmp_path, line):
+    r = run(tmp_path, CLEAN + line + "\n")
+    assert r.returncode == 1, f"{line!r} passed but must fail"
+
+
 def test_missing_map_is_usage_error(tmp_path):
     src = tmp_path / "t.asm"
     src.write_text("nop\n")

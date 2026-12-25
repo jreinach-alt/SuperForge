@@ -3561,3 +3561,29 @@ a `beq` out of range. A table of strings and one loop would not have.
   model draws any list. A new game needs no expected images.
 - **clunky, MEDIUM: a cold build of the emulator took 46 minutes** with two jobs on a busy
   eight-core machine. It is needed once; `make sffx-core` says whether it is needed again.
+
+## A stranger's first hour, played by an agent with only a clone (2026-12-25)
+
+A smaller model got a clone and two sentences, and made a nine-room 3D game with ten green
+tests in 45 minutes. What stood in its way was ours:
+
+- **surprise, HIGH: the assembler we tell people to install does not build our games.** Nine
+  of 59 named a scope ahead of its text; ca65 2.18, the Ubuntu package, stops there and the
+  newer one on our machines does not. `tests/test_scope_order.py` holds it now, and the
+  landing check should be run on the packaged version.
+- **surprise, HIGH: nothing said how a PERSON plays.** The kit builds an emulator without a
+  window. `tools/play.py` is one; the emulator's own thread does the work, so it runs at full
+  speed where a loop of screenshots reached 12 pictures a second.
+- **clunky, HIGH: setup.sh without root asked for sudo four times and blamed the network**, and
+  threw away pip's one useful sentence. It now says what failed in the tool's own words, and
+  works without root in `.toolchain/`.
+- **surprise, MEDIUM: a world can be too full where no screenshot looks.** The agent's maze
+  ended on the PROBLEM page at picture 119. The copied game now counts lost triangles and
+  goes on, and `tools/sffx/sweep.py` finds the full views before a player does.
+- **surprise, MEDIUM: a leftover in /tmp makes a first run look good.** Its emulator had been
+  built by somebody else's session. A core is now taken only when the stamp beside it fits
+  the sources in the clone.
+- **clunky, LOW:** `cmp #(320 << 7)` was refused as an address; a shifted decimal immediate is
+  a fixed-point number, and is let through.
+- **surprise, LOW: Xlib waits two minutes for a display that is not there**, and the emulator's
+  mouse code crashes without one. `play.py` knocks at the socket first.

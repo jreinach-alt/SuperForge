@@ -49,7 +49,7 @@ IRQ:
     .a8
     pla
     plp
-    jmp film::mfv2_irq
+    jmp scene_irq
 
 .include "scene_mgr.asm"
 .include "input.asm"
@@ -134,6 +134,9 @@ m7c_pal_bin:
 .include "proof.asm"
 .include "film.asm"
 .include "result.asm"
+film_probe = film::mfv2_probe         ; ...and for proof.asm
+scene_irq = film::mfv2_irq           ; for the vector's stub above, which stands before the
+                                    ; scope (ca65 2.18 knows no scope ahead of its text)
 
 ; ---- VBlank: the picture, the floor it was drawn for, then the rest -------
 ; THE VBLANK BUDGET (docs/gsu.md §8.3). The 4 KB atlas copy is ~24 of the 37

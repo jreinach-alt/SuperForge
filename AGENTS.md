@@ -391,7 +391,9 @@ generator writes the census, never the paragraphs around it.
 | `allocator/pin_budgets.py` | pin/check the measured substrate budgets |
 | `tests/mz_drive.py` | drive microzero deterministically (`brake_to_stop`, `coast_to_stop`, …) |
 | `tools/shot_microzero.py` | capture a frame for visual inspection |
-| `tools/shot_sffx.py ROM OUT.png --frame N --hold up` | the same for any SuperForge FX ROM, on the core with the chip |
+| `tools/shot_sffx.py ROM OUT.png --then 60 --then 90 up right` | the same for any SuperForge FX ROM, on the core with the chip: frames and the buttons held during them, from power-on |
+| `tools/play.py ROM` | a window for a PERSON to play any ROM of this repository: sound, keyboard, gamepad. Tell the user about it when a game is done |
+| `tools/sffx/sweep.py NAME` | the fullest views of a SuperForge FX world, against the chip's limits |
 | `tests/sffx_probe.py`, `tests/sffx_need.py` | play a SuperForge FX ROM in a child process and write down what the machine did; get the core and the reference model, or skip with the reason |
 
 **A capability graduating to real work gets its register encodings re-derived

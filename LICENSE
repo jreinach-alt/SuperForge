@@ -57,7 +57,8 @@ SuperForge is licensed per component:
       The text is vendor/sffx_chip/COPYING. Mesen2 is GPLv3, so the core
       that `make sffx-core` builds is, as a whole, under GPLv3 and may
       only be passed on under those terms. Nothing of the folder is
-      linked into, included by or shipped in a ROM.
+      in a ROM or needed to build one; tests and a tool load the
+      reference model while they run.
 
   - everything else under vendor/probe_ref/ and vendor/art/*/ref_*
                                                 : zlib License (below)

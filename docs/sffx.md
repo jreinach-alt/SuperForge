@@ -46,15 +46,27 @@ From a fresh clone:
 bash tools/setup.sh                              # the toolchain, if you have not yet
 make sffx-core                                   # the emulator core with the chip
 make sffx_room                                   # the smallest game -> build/sffx_room.sfc
-python3 tools/shot_sffx.py build/sffx_room.sfc out.png --frame 120
-python3 tools/shot_sffx.py build/sffx_room.sfc out2.png --frame 240 --hold up --hold right
+python3 tools/play.py build/sffx_room.sfc        # play it: a window, sound, keyboard or gamepad
+python3 tools/shot_sffx.py build/sffx_room.sfc out.png
+python3 tools/shot_sffx.py build/sffx_room.sfc out2.png --then 60 --then 120 up right
 python3 -m pytest tests/test_sffx_room.py -q     # the whole game played and checked
 ```
+
+`play.py` runs the emulator at the console's speed (its gamepad support has not been tried with a real
+pad yet, the keyboard has); it needs a desktop, and on a machine
+without one the screenshots are the way to look. `shot_sffx.py` plays a script from power-on:
+display frames, and the buttons held during them. It says what else a screenshot does.
 
 `out.png` shows a brick room, a block and a gem. **Change one thing:** in
 `tools/gen_sffx_room.py` make the gem bigger (`9` and `15` in `world()`), or the light
 warmer (`shade()`), `make sffx_room`, and take the picture again. The test still passes:
 it compares with what the generator now says.
+
+**Is the world too full anywhere?** `python3 tools/sffx/sweep.py sffx_room` draws it from every
+place in every direction on the reference model and names the fullest views. The limit one
+meets first is 128 triangles on one line of the screen (section 3), a screenshot does not
+show how near it is, and a view down a long room or through several doors is where it lies.
+Run it when the world has grown.
 
 **A game of your own** starts as a copy:
 
@@ -267,14 +279,33 @@ MAIN calls `tap_check_init`, then `sffx_init`. The ROM's IRQ vector goes to `sfv
 - **The first list** after `sfv_start` sets COLORMAP, PROJ and every MATERIAL. The chip keeps them (and
   the light and fog) from then on. Baked into one list in ROM, that is one CALL.
 - **Every list** sets FRAME and PALETTE first and ends with DRAW. A CALL never disturbs the caller.
-- `SFFX_CMD op, p, w, pointer` takes the four fields of SPEC_DL's table; `SFFX_CMD_PTR` takes the pointer
+- `SFFX_CMD op, p, w, pointer` takes the four fields of the table in
+  [`vendor/sffx_chip/docs/SPEC_DL.md`](../vendor/sffx_chip/docs/SPEC_DL.md) section 1, every command there is; `SFFX_CMD_PTR` takes the pointer
   from `ES_SFX_PTR`. All macros keep X as the cursor and use A.
 - A moving object is a matrix and a CALL: put its place in the position words, its angle in A,
   `jsr sffx_mtx_yaw`, `SFFX_CMD_PTR SFFX_MODEL, 0, 0`, CALL. Do it after the camera's VIEW.
 - A CULL in front of each piece of world skips it for 1 test instead of its vertices. `Mesh.culled`
   writes it. Pick levels of detail on the 65816, by distance, as `fly_list` does with its bays.
 
-**The line of text**: 32 tilemap words in `ES_SFV_TEXT`, then `ES_SFV_TEXTON` = 1; wait for it to be 0
+Three more commands, as a game writes them. The records are made on the PC and put into the
+image; their offsets come from the generated `.inc`.
+
+```asm
+    SFFX_CMD SFFX_FOG, 0, 0, MY_FOG             ; img.add(dl.fog(160, 900)): full light up to 160
+                                                ;   units, none from 900 on; dl.NO_FOG ends it
+    SFFX_CMD SFFX_SPRITE, SLOT, 0, MY_FLAME     ; a picture that always faces the camera:
+                                                ;   img.add(dl.sprite((x, y, z), 9, 30, (32, 64)))
+                                                ;   foot, half width, height, texels; SLOT = its material
+    SFFX_CMD_PTR SFFX_MATERIAL, SLOT, MY_FLAME_W ; another texture for a slot, from ES_SFX_PTR: that is
+                                                ;   how a flame moves. MY_FLAME_W = log2 of its width
+                                                ;   | log2 of its height << 4 | dl.CUTOUT and the like
+```
+
+`scenes/fly.asm` of `sffx_hall` uses all three. A cutout's holes are texel 0: hand `colour.make` the
+texture as (RGB, mask).
+
+**The line of text**, with `sffx_view`: 28 characters over the picture's top 8 rows, so keep nothing there that
+matters. 32 tilemap words in `ES_SFV_TEXT`, of which the picture covers 28 from `SFV_COL0` = 2 on, then `ES_SFV_TEXTON` = 1; wait for it to be 0
 before the next. Characters are `SFV_T_ATTR | SFV_FONT_TILE + c - 32`, space to underscore.
 
 **Two choices**, made by a symbol in `main.asm`, outside every scope, before the scenes are included. Without
@@ -381,7 +412,8 @@ if the first pictures were slow; always 5 with `SFV_EARLY_GO = 1` and always 4 w
 
 ## 5. The world, on the PC
 
-`tools/gen_sffx_hall.py` is the worked example, about 400 lines with its textures.
+`tools/gen_sffx_room.py` is the short example, `tools/gen_sffx_hall.py` the long one, about 400 lines with
+its textures.
 
 ```python
 texels, colormap, palette = colour.make(textures, shade)   # RGB in, 255 texel values out
@@ -399,6 +431,13 @@ wall = img.add_list(m.culled(img))                         # -> what SFFX_CALL w
 - Split big surfaces near the camera (`cells`) for baked light, not for texture: perspective is exact.
 - The image's equates go into a generated `.inc`; `.incbin` the data in segment `CHIP` and assert it lies
   at `SF_SFFX_DATA_LONG`.
+
+**A world larger than `sffx_room`.** Its place is a 16-bit number with 8 fraction bits, so it ends 127
+units from the middle. Meshes reach 32,767 units, and a camera's position has 32 bits (24.8): give each
+coordinate a second word, as `sffx_hall` does with `zl` and `zh` (`fly_step`), and test for walls in whole
+units. Do not draw all of it: one list a room or a bay, each behind its CULL (`Mesh.culled`), and the 65816
+CALLs only what can be seen from where the player stands. `sffx_hall` chooses by distance,
+`game/ironworks` draws the room one is in and its neighbours.
 
 `dl.view_matrix`, `dl.yaw_matrix` and `dl.List` are the 65816 builder again in the same integers. A test
 can fly the game, read its lists out of cart RAM and compare every byte.

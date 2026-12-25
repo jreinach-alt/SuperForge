@@ -45,19 +45,39 @@ configure_apt_proxy() {
     fi
     if [ -n "${http_proxy:-}" ]; then
         echo "  Configuring apt proxy (detected http_proxy in environment)..."
-        echo "Acquire::http::Proxy \"$http_proxy\";" | sudo tee "$apt_proxy_conf" > /dev/null
+        echo "Acquire::http::Proxy \"$http_proxy\";" | $SUDO tee "$apt_proxy_conf" > /dev/null
         if [ -n "${https_proxy:-}" ]; then
-            echo "Acquire::https::Proxy \"$https_proxy\";" | sudo tee -a "$apt_proxy_conf" > /dev/null
+            echo "Acquire::https::Proxy \"$https_proxy\";" | $SUDO tee -a "$apt_proxy_conf" > /dev/null
         fi
     fi
 }
 
-# Network operations retry with exponential backoff (2s, 4s, 8s, 16s).
+# --- Without root ---
+# What this script installs for itself, when the system's own places are closed to it,
+# lies in .toolchain/ (not tracked): cc65 unpacked from the distribution's package, and a
+# Python environment. The Makefile puts both in front of PATH; for commands you type
+# yourself the last lines of this script name the one line to run.
+LOCAL="$REPO_ROOT/.toolchain"
+export PATH="$LOCAL/venv/bin:$LOCAL/cc65/usr/bin:$PATH"
+
+SUDO="sudo"
+[ "$(id -u)" -eq 0 ] && SUDO=""
+# Root now, or a terminal at which sudo can ask for the password. Nothing is retried
+# without one of the two: a password cannot be typed, and it is not the network.
+can_root() {
+    [ -z "$SUDO" ] || { command -v sudo >/dev/null 2>&1 && { sudo -n true 2>/dev/null || [ -t 0 ]; }; }
+}
+
+# Network operations retry with exponential backoff (2s, 4s, 8s). What the command said is
+# kept in LAST_ERROR and shown when it has failed for good.
+LAST_ERROR="$(mktemp)"
+trap 'rm -f "$LAST_ERROR"' EXIT
+show_error() { tail -n "${1:-6}" "$LAST_ERROR" | sed 's/^/    | /'; }
 retry_cmd() {
     local desc="$1"; shift
     local max_retries=4
     for i in $(seq 1 $max_retries); do
-        if "$@" 2>/dev/null; then
+        if "$@" 2>"$LAST_ERROR"; then
             return 0
         fi
         if [ "$i" -lt "$max_retries" ]; then
@@ -66,7 +86,8 @@ retry_cmd() {
             sleep "$wait"
         fi
     done
-    echo "    All $max_retries attempts failed ($desc)"
+    echo "    All $max_retries attempts failed ($desc). What it said:"
+    show_error
     return 1
 }
 
@@ -77,7 +98,7 @@ apt_update_best_effort() {
     fi
     configure_apt_proxy
     # Tolerate broken third-party PPAs so long as the main archive is reachable.
-    sudo apt-get update -qq 2>&1 \
+    $SUDO apt-get update -qq 2>&1 \
         | grep -Ev "^(E:|W:).*(PPA|ppa|Release|Forbidden|no longer signed)" || true
     APT_UPDATED=1
 }
@@ -97,17 +118,33 @@ if ! ldconfig -p 2>/dev/null | grep -q "libSDL2-2.0.so.0"; then
 fi
 if [ -z "$APT_NEEDED" ]; then
     pass "ca65 $(ca65 --version 2>&1 | head -1) + ld65 + libSDL2 already installed"
+elif ! can_root; then
+    echo "  No root here (sudo wants a password and there is no terminal to type it at)."
+    case "$APT_NEEDED" in *cc65*)
+        echo "  Unpacking the distribution's cc65 package into .toolchain/cc65 instead..."
+        mkdir -p "$LOCAL/cc65" "$LOCAL/deb"
+        if (cd "$LOCAL/deb" && apt-get download cc65 >/dev/null 2>"$LAST_ERROR" \
+                && dpkg -x cc65_*.deb "$LOCAL/cc65" 2>>"$LAST_ERROR") && ca65 --version >/dev/null 2>&1; then
+            pass "$(ca65 --version 2>&1 | head -1) + ld65 in .toolchain/cc65"
+        else
+            show_error
+            fail "ca65/ld65 are missing. As root: apt-get install cc65"
+        fi ;;
+    esac
+    case "$APT_NEEDED" in *sdl2*)
+        fail "libSDL2 is missing, and the emulator needs it. As root: apt-get install libsdl2-dev libasound2-dev" ;;
+    esac
 else
     echo "  Installing:$APT_NEEDED ..."
     apt_update_best_effort
-    if retry_cmd "apt-get install$APT_NEEDED" sudo apt-get install -y -qq $APT_NEEDED; then
+    if retry_cmd "apt-get install$APT_NEEDED" $SUDO apt-get install -y -qq $APT_NEEDED; then
         if ca65 --version >/dev/null 2>&1 && ld65 --version >/dev/null 2>&1; then
             pass "cc65 + libSDL2 installed"
         else
             fail "apt-get install returned 0 but ca65/ld65 still missing"
         fi
     else
-        fail "cc65/libSDL2 install failed — check network and main-archive reachability"
+        fail "cc65/libSDL2 install failed — the reason is above"
     fi
 fi
 
@@ -148,7 +185,24 @@ else
     # produce a `pip` whose site-packages `python3` cannot see. The checks
     # above ask `python3`, so the install has to answer as `python3` or the
     # two never meet.
-    if retry_cmd "pip install" python3 -m pip install --quiet $PYTHON_PKGS_NEEDED; then
+    pip_install() {
+        python3 -m pip install --quiet $PYTHON_PKGS_NEEDED 2>"$LAST_ERROR" && return 0
+        # Debian and Ubuntu close their own Python to pip (PEP 668): an environment, then
+        if grep -q "externally-managed-environment" "$LAST_ERROR" || ! python3 -m pip --version >/dev/null 2>&1; then
+            echo "  This Python takes no packages from pip; making an environment in .toolchain/venv..."
+            rm -rf "$LOCAL/venv"
+            if ! python3 -m venv --system-site-packages "$LOCAL/venv" >"$LAST_ERROR" 2>&1; then
+                show_error 4
+                rm -rf "$LOCAL/venv"
+                command -v uv >/dev/null 2>&1 || {
+                    echo "    As root: apt-get install python3-venv, then run this again"; return 1; }
+                uv venv --quiet --seed --system-site-packages "$LOCAL/venv" || return 1
+            fi
+            hash -r
+        fi
+        retry_cmd "pip install" python3 -m pip install --quiet $PYTHON_PKGS_NEEDED
+    }
+    if pip_install; then
         # AND VERIFY THE IMPORT, because pip's exit code is not the claim we
         # are making. A 0 from a pip bound to another interpreter prints
         # "installed" over a tree that still cannot import any of it, and the
@@ -168,7 +222,7 @@ else
             echo "          --break-system-packages, or use a venv.)"
         fi
     else
-        fail "Python dependency installation failed"
+        fail "Python dependency installation failed — the reason is above"
     fi
 fi
 
@@ -207,15 +261,18 @@ else
     echo "  No cached or built MesenCore.so found. Building from source (~10 min)..."
 
     # Mesen2 is C++ and its makefile wants clang by default
-    if ! (command -v clang++ && command -v make && command -v git) >/dev/null 2>&1; then
+    if ! can_root; then
+        (command -v clang++ || command -v g++) >/dev/null 2>&1 && ls /usr/include/SDL2/SDL.h >/dev/null 2>&1 \
+            || echo "  [WARN] no root: the build below needs a C++ compiler and libsdl2-dev already installed"
+    elif ! (command -v clang++ && command -v make && command -v git) >/dev/null 2>&1; then
         echo "  Installing clang, make, git..."
         apt_update_best_effort
-        retry_cmd "install clang" sudo apt-get install -y -qq clang make git
+        retry_cmd "install clang" $SUDO apt-get install -y -qq clang make git
     fi
-    if ! dpkg -s libsdl2-dev >/dev/null 2>&1; then
+    if can_root && ! dpkg -s libsdl2-dev >/dev/null 2>&1; then
         echo "  Installing SDL2 build dependencies..."
         apt_update_best_effort
-        retry_cmd "install SDL2" sudo apt-get install -y -qq libsdl2-dev libasound2-dev
+        retry_cmd "install SDL2" $SUDO apt-get install -y -qq libsdl2-dev libasound2-dev
     fi
 
     if [ ! -d "$MESEN_BUILD_DIR" ]; then
@@ -228,7 +285,8 @@ else
 
     if [ -d "$MESEN_BUILD_DIR" ]; then
         echo "  Building MesenCore.so (this takes ~10 minutes)..."
-        if (cd "$MESEN_BUILD_DIR" && make -j"$(nproc)" core); then
+        MESEN_CC=""; command -v clang++ >/dev/null 2>&1 || MESEN_CC="USE_GCC=true"
+        if (cd "$MESEN_BUILD_DIR" && make $MESEN_CC -j"$(nproc)" core); then
             pass "MesenCore.so built from source"
             mkdir -p "$(dirname "$MESEN_CACHED")"
             cp "$MESEN_SO_PATH" "$MESEN_CACHED"
@@ -389,6 +447,11 @@ if [ "$FAIL" -gt 0 ]; then
 fi
 
 echo "Toolchain is ready. Next: make microzero && python3 -m pytest tests/ -q"
+if [ -d "$LOCAL" ]; then
+    echo "Part of it lies in .toolchain/. make finds it; for commands you type yourself, once a shell:"
+    echo "    export PATH=\"$LOCAL/venv/bin:$LOCAL/cc65/usr/bin:\$PATH\""
+    [ -d "$LOCAL/cc65" ] && echo "    export CC65_HOME=\"$LOCAL/cc65/usr/share/cc65\""
+fi
 if [ -f "$REPO_ROOT/vendor/sffx_chip/build.sh" ]; then
     echo "For 3D games on the SuperForge FX chip, also: make sffx-core   (docs/sffx.md)"
 fi

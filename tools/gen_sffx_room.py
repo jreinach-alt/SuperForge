@@ -101,6 +101,31 @@ def world():
     return img, at
 
 
+def picture(at, x, z, yaw, place, n, ram=0x4000):
+    """scenes/play.asm's `build` for picture n, in the same integers: a dl.List. x, z are
+    world units x 256; ram: where the list lies in cart RAM (ES_X_SFX_LIST_OFS)."""
+    a, c = dl.List(n & 1, ram), dl.cmd
+    a.frame(W, H)
+    a.put(c(dl.PALETTE, v=at["pal"]))
+    if n == 0:
+        a.put(c(dl.CALL, v=at["setup"]))
+    a.put(c(dl.VIEW, v=a.mtx(dl.view_matrix(yaw, 0, (x, EYE << 8, z)))), c(dl.CALL, v=at["world"]))
+    gem = (PLACES[place][0] << 8, GEM_Y << 8, PLACES[place][1] << 8)
+    a.put(c(dl.MODEL, v=a.mtx(dl.yaw_matrix(n << 9 & 0xFFFF, gem))), c(dl.CALL, v=at["gem"]), c(dl.DRAW))
+    return a
+
+
+def sweep(step=50, turns=16):
+    """For tools/sffx/sweep.py: (chip data, views). A view is (where, a function that makes
+    picture n of it). Every place one can stand, every way one can look."""
+    img, at = world()
+    spots = [(x, z) for x in range(-WALK + 1, WALK, step) for z in range(-WALK + 1, WALK, step)
+             if not (abs(x) < KEEP and abs(z) < KEEP)]
+    return img, ((f"x {x}, z {z}, looking {360 * t // turns} degrees",
+                  lambda n, x=x, z=z, t=t: picture(at, x << 8, z << 8, 65536 * t // turns, 0, n))
+                 for x, z in spots for t in range(turns))
+
+
 def write(out: Path):
     img, at = world()
     out.mkdir(parents=True, exist_ok=True)

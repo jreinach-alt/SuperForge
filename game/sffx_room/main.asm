@@ -11,6 +11,7 @@ SF_HDR_TITLE_SET = 1
 .include "engine_state_globals.inc" ; GENERATED - system + game-lifetime map
 SFV_EARLY_GO = 1                    ; sffx_view: more of each picture's time (docs/sffx.md 4)
 .include "room.inc"
+SFV_COUNT_LOST = US_RPT_LONG + RR_LOST ; a picture too full loses triangles, not the game
 .include "sffx_room.inc"            ; GENERATED - the chip data's offsets, the game's numbers
 SF_IRQ_VECTOR = room_irq
 .include "header.inc"
@@ -25,7 +26,9 @@ NMI:
     jmp sm_nmi_core
 
 room_irq:
-    jmp play::sfv_irq               ; it saves what it uses
+    jmp scene_irq                   ; it saves what it uses and sets D and DB. Code of
+                                    ; yours in front of it has to do the same: the sound
+                                    ; driver runs with a D of its own (sffx_hall)
 
 .include "scene_mgr.asm"
 .include "input.asm"
@@ -68,6 +71,8 @@ chip_data:
 
 .include "scenes/play.asm"
 .include "scenes/status.asm"
+scene_irq = play::sfv_irq            ; for the vector's stub above, which stands before the
+                                    ; scope (ca65 2.18 knows no scope ahead of its text)
 
 ; In: A8/I16, DB=0 (from sm_nmi_core). May clobber A/X/Y.
 sm_nmi_hook:

@@ -18,6 +18,8 @@ enter:
     stz z:US_GEMS
     stz z:US_PLACE
     stz z:US_DRAWN
+    lda #0
+    sta f:US_RPT_LONG + RR_LOST
     lda #^font_bin
     ldy #.loword(font_bin)
     jmp sfv_arm

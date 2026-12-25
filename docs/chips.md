@@ -105,8 +105,10 @@ counting and saving.
 
 Two limits on that table:
 
-- **Which builds.** For `alpenglow` and `nightwheel` see their rows. `last_light`, `sffx_first`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
-  build today to the bytes that ran. The others ran as earlier builds.
+- **Which builds.** For `alpenglow` and `nightwheel` see their rows. `last_light`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`
+  build today to the bytes that ran. `sffx_first` ran as md5 `cdd2f36e…`; since then the
+  interrupts of the SuperForge FX games set the D register themselves, a repair it did not
+  need, having no sound driver. The others ran as earlier builds.
   `msu1_fmv_demo` has since gained `apu_unmute`; the SA-1 ROMs have the
   addressing fix; they and `msu1_demo` have the engine's newer per-frame HDMA
   code. Those builds were checked in the emulator only.

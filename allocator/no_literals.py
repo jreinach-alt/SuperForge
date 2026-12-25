@@ -231,6 +231,11 @@ LABEL_RE = re.compile(r"^\s*@?\w+:\s*")
 # an instruction operand numeric literal ($hex / %binary / decimal — F6),
 # optionally behind a width/bank prefix
 OPERAND_NUM_RE = re.compile(rf"(?P<prefix>[#<>^]?)\s*(?:[zaf]:)?(?P<num>{NUM})")
+# `#(320 << 7)`: an immediate that is one DECIMAL number shifted by a decimal count, sign and
+# .loword allowed. That is how fixed-point numbers are written (a distance x 128); an address
+# is not. The two numbers used to be read as address operands of their own. A hex number
+# shifted (`#($14 << 8)`), a sum, or anything with a symbol in it is judged as before.
+FIXED_POINT_RE = re.compile(r"^#\s*(?:\.loword\s*)?(?:[(\s-])*\d+\s*<<\s*\d+[)\s]*$")
 # any identifier-led statement: a 65816 mnemonic OR a macro invocation — macro
 # address arguments obey the same rule (pass emitted symbols, not numbers)
 MNEMONIC_RE = re.compile(r"^\s*(?P<mn>[A-Za-z_@]\w*)\b\s*(?P<rest>.*)$")
@@ -395,6 +400,8 @@ def scan_line(path: Path, line_no: int, raw: str, io, placements) -> list[Findin
     body = LABEL_RE.sub("", line)
     mi = MNEMONIC_RE.match(body)
     if not mi or not mi.group("rest"):
+        return findings
+    if FIXED_POINT_RE.match(mi.group("rest")):
         return findings
     for om in OPERAND_NUM_RE.finditer(mi.group("rest")):
         value, base = _lit_value(om.group("num"))

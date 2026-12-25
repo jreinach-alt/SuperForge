@@ -10,6 +10,9 @@ build/
 # Repo-local MesenCore cache, written by tools/setup.sh. Multi-MB binary.
 tools/Mesen/
 
+# What tools/setup.sh installs when it has no root: cc65, a Python environment.
+.toolchain/
+
 # Python
 __pycache__/
 *.py[cod]

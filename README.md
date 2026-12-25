@@ -30,7 +30,8 @@ the SNES, and a kit to make games for it.
   second, none late. The games for it have run in the emulator only. The FPGA core
   for the cart is not published yet.
 - **How to try it.** `make sffx-core` builds the emulator (once, about 5 minutes on
-  an idle machine with eight cores), `make sffx_room` builds a small game, and [`docs/sffx.md`](docs/sffx.md) takes you from there to a game of
+  an idle machine with eight cores), `make sffx_room` builds a small game,
+  `python3 tools/play.py build/sffx_room.sfc` opens it in a window, and [`docs/sffx.md`](docs/sffx.md) takes you from there to a game of
   your own. Your agent can start from this: *"Make me a small 3D game on
   SuperForge FX."*
 
@@ -411,6 +412,7 @@ make microzero          # the smallest complete game             -> 524,288 B
 make mode7_flight       # the showcase game                      -> 524,288 B
 make sffx-core          # the emulator with our 3D chip (minutes, once)
 make sffx_room          # the smallest 3D game for it          -> 1,048,576 B
+python3 tools/play.py build/microzero.sfc   # play any of them: a window, sound, keyboard
 make toy-bad            # the collision gate: passes iff the ALLOCATOR refused
 make width-check        # width-tracking lint, strict, zero findings
 python3 -m pytest tests/ -q             # the suite, on the emulator

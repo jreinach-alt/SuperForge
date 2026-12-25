@@ -38,7 +38,7 @@ hall_irq:
     pld
     pla
     plp
-    jmp fly::sfv_irq
+    jmp scene_irq
 
 .include "scene_mgr.asm"
 .include "input.asm"
@@ -81,6 +81,8 @@ chip_data:
 
 .include "scenes/fly.asm"
 .include "scenes/status.asm"
+scene_irq = fly::sfv_irq             ; for the vector's stub above, which stands before the
+                                    ; scope (ca65 2.18 knows no scope ahead of its text)
 
 ; In: A8/I16, DB=0 (from sm_nmi_core). May clobber A/X/Y.
 sm_nmi_hook:

@@ -10,7 +10,7 @@ build → `.sfc` → emulator → read memory → assert. **Measure; never estim
 **A SuperForge FX ROM** (`cart = "sffx"`) needs the core with the chip, and a process
 binds one core at import: build it with `make sffx-core`, then run your script with
 `SF_MESEN_CORE="$(python3 vendor/sffx_core.py)"`. For a picture,
-`python3 tools/shot_sffx.py ROM OUT.png --frame N`. `SFX_LOG=FILE` writes a line for every
+`python3 tools/shot_sffx.py ROM OUT.png --then 60 --then 90 up right`. `SFX_LOG=FILE` writes a line for every
 picture the chip drew: its time, its triangles, its error (docs/sffx.md section 6).
 
 ## The shape
