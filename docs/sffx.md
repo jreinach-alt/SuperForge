@@ -61,6 +61,11 @@ the test in `sffx_init` are the two places.
 
 **No general-purpose DMA on channel 5**, as on every cart (docs/01).
 
+**No HDMA in a scene with the chip's pictures.** Transfers run during the lines above and below the picture, and a
+general DMA that ends just as HDMA starts can stop a console with a version 1 processor (the earliest ones; docs/01
+has the source). The allocator refuses such a scene. Gradients, split screens and wavy lines belong in scenes
+without `sffx_view` and `sffx_cockpit`, or into the picture.
+
 ## 2. The cart
 
 `cart = "sffx"` in `game.toml` composes the feature; that makes the ROM this cart. The header is map
@@ -273,40 +278,40 @@ eight. Warden's bar holds a shield, five lamps, the word, eight lamps and the hi
 
 *How it is sent, and what a game must leave alone.* `sffx_view` uploads in three windows a display frame. Here one
 interrupt runs the transfers back to back through all the black, VBlank included, and what the seams took is the bar.
-Tiles go on one DMA channel, the palette and the live rows on a second, the letterbox's HDMA has a third; the allocator
-gives them out and none is 5. For the game that means:
+Tiles go on one DMA channel, the palette and the live rows on a second; the allocator gives them out and neither is 5.
+For the game that means:
 
-- **The NMI runs between two transfers.** What `warden` does there takes 1.3 lines, `scene_mgr`'s work included. Send
+- **The NMI runs between two transfers.** What `warden` does there takes about a line, `scene_mgr`'s work included. Send
   nothing in your hook; count, and return.
 - **Nothing may hold the interrupt up** for more than a line: no `sei`, no DMA of your own in play.
-- What comes too late is not sent, and the same picture goes again: 30 a second becomes less, the picture is never
-  torn.
+- **Interrupts set D themselves.** Your IRQ entry in front of `sfv_irq` may not use a `z:` address before it has set
+  D to 0: the sound driver's loader runs in the main loop with D = $2100, and there an `inc z:` can hit the sound
+  processor's ports. `hall_irq` in `game/warden/main.asm` shows it.
+- A chain that ends late costs that frame the picture's first lines: they stay black. It is counted (`SFV_D_LATE`).
+  The picture itself is whole, because the screen is blank until the last write.
 
-*For the result page*, because a console can tell you what an emulator cannot. In `ES_SFV_DIAG`, all at worst since
-`sfv_start`: `SFV_D_END + 0`, the line on which the chain went on behind the NMI, below 231; `SFV_D_PART2`, the line
-that part ended on, below 262; `SFV_D_END + 4`, the line on which the last write was over, below 36; `SFV_D_GATE`, frames
-whose letterbox did not come, 0. At scene exit, before `sfv_disarm`, `jsr sfv_verify` reads the last picture back
-out of VRAM and CGRAM and returns in A how many of its 16,384 words are not what the chip drew. `warden` shows all of
-them.
+*For the result page*, because a console can tell you what an emulator cannot. In `ES_SFV_DIAG`, at worst since
+`sfv_start`: `SFV_D_END + 0`, the line on which the chain went on behind the NMI, below 233; `SFV_D_END + 4`, the line
+on which the last write was over, below 36 (0 on a PAL console, where it is over in VBlank). At scene exit, before
+`sfv_disarm`, `jsr sfv_verify` reads the last picture back out of VRAM and CGRAM and returns in A how many of its
+16,384 words are not what the chip drew. `warden` shows all of them.
 
 Measured with `warden` in the emulator, the worst of each run; no console has run it yet:
 
-| | the NMI's line, below 231 | the last line, below 36 | |
+| | the NMI's line, below 233 | the last line, below 36 | |
 |---|---|---|---|
-| 7,500 pictures: random places, random hand play, all buttons at once | 227 | 33 | none late |
-| 495 pictures with a sound driver, a song and an effect every 16 frames | 227 | 33 | none late, all equal |
-| the chip slowed to a mean of 31.1 ms | 227 | 33 | none late, none slow |
-| the interrupt, or the NMI, held up by 0 to 1.7 lines | 229 | 35 | none late |
-| both at once, up to 2.5 lines | 230 | 36 | some sent again, none torn |
-| up to 3.4 lines | 231 | 36 | most sent again, none torn |
+| 7,500 pictures: random places, random hand play, all buttons at once | 227 | 30 | none late |
+| 495 pictures with a sound driver, a song and an effect every 16 frames | 227 | 29 | none late, all equal |
+| the interrupt, or the NMI, held up by 0 to 3.4 lines | 230 | 33 | none late |
+| the NMI by 0 to 6.7 lines | 234 | 37 | one in five late, all whole |
+| both by 0 to 6.7 lines | 241 | 44 | most late, all whole, still 30 a second |
 
-And with an emulator made slower on purpose: every interrupt entered a line later, or every transfer started 600
-master clocks later, or every transfer 2 % slower, is still 30 whole pictures a second. A transfer 4 % slower is no
-picture at all, here and in `sffx_view`; every interrupt a line later stops `sffx_view` but not this.
+And with an emulator made slower on purpose: every interrupt entered a line later and every transfer started a line
+later, or every transfer 4 % slower, ends on line 34 at worst. Every transfer 8 % slower ends on line 37: late, and whole.
 
-So two lines of delay fit, together, in all. A copy of all sprites in the hook (544 bytes, 3.5 lines) does not. On a
-PAL console there are 50 lines more, and 25 pictures a second (498 checked, all equal). The 65816 has about 122 lines of a display frame to
-itself in `warden` after the game's step, two more than with `sffx_view`'s windows.
+So five lines of delay fit in all. A copy of all sprites in the hook (544 bytes, 3.5 lines) leaves one or two. On a PAL
+console there are 50 lines more, and 25 pictures a second (498 checked, all equal). The 65816 has about 128 lines of a
+display frame to itself in `warden` after the game's step, eight more than with `sffx_view`'s windows as they were.
 
 **What it cost**: `ES_SFV_DIAG` holds the last and the dearest picture (`SFV_D_CLOCKS`, `SFV_D_WORST`;
 `sffx_hundredths` turns either into hundredths of a millisecond), pictures shown in the last second,
@@ -363,6 +368,13 @@ does so with the wait taken out, which the emulator has to report.
 
 `SFX_TEST_NEVER_ENDS=N` makes every job from number N on set BUSY and never finish, for a game's own bound on
 waiting. `early_go` in the log counts GOs written inside the wait of section 1: 0 as well.
+
+**Pictures and clips: take the screen, never video memory.** The emulator's harness stops at line 224, the picture's
+lower edge, and there the next picture's upload has already begun. In the second of the two display frames a picture is
+up, the first 92 of the tiles both buffers share are the next one's: a picture put together from video memory then
+has a band of the next picture in lines 72 to 103. It looks exactly like a torn upload, and it never was on the screen.
+`tools/sffx/screen.py` gives the display frame just run, and `tools/warden_film.py` makes a clip with it. A test that needs
+video memory reads it at the first stop after `ES_SFV_SHOWN` has gone up, as `tests/sffx_probe.py` does, and only there.
 
 ## 7. What is open
 

@@ -202,6 +202,44 @@ such an HDMA. At least one commercial game copies to VRAM by GP-DMA on
 channel 5, so a fault in every console is unlikely. The rule costs one
 channel out of eight for one kind of use, and needs no answer to that question.
 
+### Erratum: a GP-DMA that ends as HDMA starts can stop a version 1 processor (documented)
+
+**The source** is the SNES Development Manual, Book I, chapter 25 "Documented
+Problems", 25.1 (page 2-25-1). If H-DMA starts at about the time a general DMA
+finishes, the CPU may stop working properly or the H-DMA may not be carried out,
+on **S-CPU version 1**. It names two moments, both only while H-DMA is in use:
+
+- the general DMA ends in the **first 2.24 us of the H-blank of lines 0-224**
+  (239). At 21.477 MHz that is 48 master clocks: dots 274 to 286, clocks 1,096
+  to 1,144 of a line. HDMA itself starts at about dot 278;
+- the general DMA ends **at the beginning of line 0** (HDMA's set-up, about
+  dot 6). The manual gives no length.
+
+The SNESdev wiki (Errata, Version differences) lists the same fault and says that
+version 2 repairs it. A 2023 test on its forum (thread 24822) stopped a 1/1/1
+console with a DMA that ended just after line 0 had begun. Nobody has published how often
+it strikes, and no emulator shows it. `$4210` bits 0-3 give the version.
+
+**What is safe**, by the same page: general DMA in VBlank only; HDMA that starts in the
+MIDDLE of a general DMA; no HDMA in use. Where a long transfer ends depends on the
+HDMA it was interrupted by, the refresh and the line it began on, so "it does not
+end there" can be kept only for a short transfer with a fixed start.
+
+**The rule.** A feature that fires general DMA outside VBlank and forced-blank scene
+changes uses no HDMA, and says so: `[claims.dma] blank_by_cpu = true`. It blanks the
+screen with `sm_blank_force` / `sm_blank_release`, and the allocator refuses every
+active-phase HDMA claim in its scene (`check_blank_bands`).
+
+| who fires general DMA on lines 0-224 | beside HDMA? | on version 1 |
+|---|---|---|
+| `sffx_view`, `sffx_cockpit` | no (`blank_by_cpu`) | safe by the manual |
+| `gsu` (`gsu_demo`): one transfer from VBlank to about line 59 | no HDMA in its scene; nothing enforces it | safe as it is composed |
+| `sit_cam`, `shg_cam` (`seam_irq_trial`, `split_h_irq_grad_demo`): 8 bytes at one line, fired behind that line's HDMA | yes | ends at clock 1,340 of the line at the earliest (trace, 480 transfers): 196 behind the window |
+| **`msu1_fmv2`** with `blank_bands` (`msu1_fmv_demo`, `gsu_msu_proof`'s film) | **yes, on every line** | **exposed** |
+
+Everything else in `engine/features` fires in VBlank, inside the allocator's budget, or at
+scene enter, where `scene_mgr` has switched HDMA off.
+
 ### GP-DMA cost — **8 master cycles / byte, fixed** `fullsnes:747`
 - Cartridge/WRAM bytes transfer at a fixed 8 MC/byte. This is *the* bandwidth
   constant for the VBlank budget below.

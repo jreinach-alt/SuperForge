@@ -8,7 +8,6 @@
 ; PAL console), so a PAL flight is 17% slower: a demo, not a game to be timed.
 .scope fly
 .include "engine_state_fly.inc"     ; GENERATED - this scene's map
-.include "blank_bands.asm"
 .include "sffx_view.asm"
 
 enter:

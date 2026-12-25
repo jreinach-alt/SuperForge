@@ -1,7 +1,7 @@
 # sffx_hall user game state.
 
 [global]
-rpt = "u16[13]"          # the last flight's result, HR_* (fly's exit writes it)
+rpt = "u16[11]"          # the last flight's result, HR_* (fly's exit writes it)
 irqs = "u16@dp"          # IRQ entries, counted by MAIN's vector stub (tests)
 
 [scene.fly]

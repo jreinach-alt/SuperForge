@@ -480,7 +480,7 @@ def test_it_uses_no_msu1_and_never_stops_the_cpu():
             game / "sffx_hall/scenes/fly.asm"]
     names = {n for p in used for n in re.findall(r'^\.include "([\w/]+\.asm)"', p.read_text(), re.M)}
     used += [p for p in (SUPERFORGE / "engine/features").glob("*/*.asm") if p.name in names]
-    assert len(used) > 12
+    assert len(used) >= 12
     code = {p.name: re.sub(r";.*", "", p.read_text()) for p in used}
     assert not [n for n, t in code.items() if re.search(r"^\s*(stp|cop|brk)\b", t, re.M)]
     assert [n for n, t in code.items() if re.search(r"^\s*(@?\w*:\s*)*wai\b", t, re.M)] == ["scene_mgr.asm"]   # one frame

@@ -1579,6 +1579,10 @@ class FeatureDecl:
     # measured band rate (frame.ntsc.band_bytes_per_line), per scene.
     blank_bytes_per_frame: int = 0
     blank_lines_per_frame: int = 0
+    # The feature blanks the screen itself around those transfers (scene_mgr's
+    # sm_blank_force/_release) and needs no HDMA gate. The scene may then hold
+    # no active-phase HDMA claim at all (check_blank_bands, docs/01).
+    blank_by_cpu: bool = False
     # NMI CPU time besides the DMA, master clocks (charged at the DMA rate)
     vblank_cpu_mc: int = 0
     # The CART a feature requires (docs/sa1.md), and the two memories only
@@ -2385,7 +2389,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     _table(dma_t, f"{where} [claims.dma]", {},
            {"vblank_bytes_per_frame": int, "vblank_transfers_per_frame": int,
             "blank_bytes_per_frame": int, "blank_lines_per_frame": int,
-            "vblank_cpu_mc": int})
+            "blank_by_cpu": bool, "vblank_cpu_mc": int})
     vblank_bpf = dma_t.get("vblank_bytes_per_frame", 0)
     # F9 multi-queue model: each queued transfer pays an arm cost. Default is
     # one transfer when the feature moves VBlank bytes at all.
@@ -2412,6 +2416,10 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         raise SchemaError(f"{where} [claims.dma]: blank_bytes_per_frame and "
                           f"blank_lines_per_frame are declared together "
                           f"(both positive) or not at all (docs/105)")
+    blank_by_cpu = dma_t.get("blank_by_cpu", False)
+    if blank_by_cpu and not blank_bpf:
+        raise SchemaError(f"{where} [claims.dma]: blank_by_cpu without "
+                          f"blank_bytes_per_frame makes no claim (docs/01)")
 
     init_t = d.get("init", {})
     _table(init_t, f"{where} [init]", {}, {"zero": list})
@@ -2431,6 +2439,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        offset_bands=tuple(offset_bands), msu1=tuple(msu1),
                        blank_bytes_per_frame=blank_bpf,
                        blank_lines_per_frame=blank_lpf,
+                       blank_by_cpu=blank_by_cpu,
                        vblank_cpu_mc=vblank_cpu_mc,
                        cart=cart, iram=tuple(iram), bwram=tuple(bwram),
                        gsu_ram=tuple(gsu_ram), sffx_ram=tuple(sffx_ram))

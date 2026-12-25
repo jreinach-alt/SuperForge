@@ -3499,3 +3499,27 @@ damaged. Hence `SFV_D_PART2`, `SFV_D_GATE` and `sfv_verify`, which looks at VRAM
 **A slowed emulator that was not slowed — clunky, MEDIUM.** `child_env()` turns SF_SFFX_CORE into the name the harness
 reads; set after that call it does nothing, and a sweep of eleven delays gave eleven equal lines. Equal numbers
 across a sweep mean the knob is not connected.
+
+**An interrupt that takes D for granted — surprise, HIGH.** The NMI core saved D and never set it. With the sound driver
+linked, a Warden stopped for good in its fourth picture: the NMI had landed in the driver's loader, D was $2100, and the
+hook's `inc z:` hit a sound port. The same ROM had passed 495 pictures the day before; one claim less in the direct page
+had moved the variable. A test that passes says nothing about it. What does: list every interrupt with the D it
+interrupted.
+
+**The cure for a documented fault was in the manual's own page — easy, HIGH.** Two wikis and four forum threads said
+"about the same time". The Development Manual, Book I, 25.1, gives the window in microseconds and the three ways out.
+Go to the primary source first; the scan has a text layer.
+
+**Taking the HDMA away made it faster — surprise, MEDIUM.** The letterbox by HDMA cost 2 % of every transfer, a dead line
+0 and a check of whether it was running. Two stores to INIDISP on lines that are black anyway do the same.
+
+**A screen switched on in the middle of a line shows garbage for some pixels — surprise, LOW.** The PPU draws what it
+fetched last. In the H-blank it is clean. The screenshot test found four pixels of it.
+
+**PAL counted every upload as late — surprise, LOW.** Behind the NMI there are 87 lines there, not 37, and a transfer that
+is still in VBlank has a high line number. Any "line >= limit" in code that runs across VBlank needs the other end too.
+
+**A clip with a torn picture that no screen ever showed — surprise, HIGH.** It was put together from video memory at the
+harness's stop, line 224, where the next upload has begun. An hour of three people's time went into a fault of the
+camera. Proof of a tear is a screenshot. The upload's own check had the same blind spot: it compared video memory at
+the flip and never the screen; now every display frame's screenshot is compared with the whole pictures.

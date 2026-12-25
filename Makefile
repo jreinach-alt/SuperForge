@@ -1167,7 +1167,6 @@ SFXH_INC  := -I $(SFXH_MAP) -I $(SFXH_GEN) -I $(VROM) -I $(SFXH) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/bg_text \
 		-I engine/features/irq -I engine/features/tap_check \
-		-I engine/features/blank_bands \
 		-I engine/features/sffx -I engine/features/sffx_view
 
 $(SFXH_MAP)/engine_state_globals.inc $(SFXH_MAP)/symbol_map.json: \
@@ -1235,7 +1234,6 @@ SFX1_INC  := -I $(SFX1_MAP) -I $(SFX1_GEN) -I $(VROM) -I $(SFX1) -I $(SFXH) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/bg_text \
 		-I engine/features/irq -I engine/features/tap_check \
-		-I engine/features/blank_bands \
 		-I engine/features/sffx -I engine/features/sffx_view
 
 $(SFX1_MAP)/engine_state_globals.inc $(SFX1_MAP)/symbol_map.json: \
@@ -4933,7 +4931,6 @@ SFXI_INC  := -I $(SFXI_MAP) -I $(SFXI_GEN) -I $(VROM) -I $(SFXI) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/bg_text \
 		-I engine/features/irq -I engine/features/tap_check \
-		-I engine/features/blank_bands \
 		-I engine/features/sffx -I engine/features/sffx_view
 
 $(SFXI_MAP)/engine_state_globals.inc $(SFXI_MAP)/symbol_map.json: \
@@ -4973,7 +4970,6 @@ SFXW_INC  := -I $(SFXW_MAP) -I $(SFXW_GEN) -I $(VROM) -I $(SFXW) \
 		-I engine/features/scene_mgr -I engine/features/input \
 		-I engine/features/fade -I engine/features/bg_text \
 		-I engine/features/irq -I engine/features/tap_check \
-		-I engine/features/blank_bands \
 		-I engine/features/sffx -I engine/features/sffx_view \
 		-I engine/features/sffx_cockpit
 

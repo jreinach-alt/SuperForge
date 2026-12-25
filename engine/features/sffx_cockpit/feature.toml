@@ -15,10 +15,9 @@
 # is that file's (sffx_view.asm), and it asks for sfv_text's 128 bytes to know which it has.
 name = "sffx_cockpit"
 role = "feature"
-depends = ["sffx", "blank_bands", "irq"]
+depends = ["sffx", "irq"]
 
-# GP-DMA from the scanline IRQ, all of it, while the letterbox or VBlank keeps the screen
-# black. (Two channels; the third is the letterbox's HDMA.)
+# GP-DMA from the scanline IRQ, all of it, in forced blank or VBlank. Two channels, no HDMA.
 [[claims.hdma]]
 name = "sfv_bq"                  # the tiles
 registers = ["VMDATAL", "VMDATAH"]
@@ -36,6 +35,8 @@ phase = "blank"
 [claims.dma]
 blank_bytes_per_frame = 16512
 blank_lines_per_frame = 106
+blank_by_cpu = true              # and so no HDMA in the scene: a version 1 processor can
+                                 # stop when a transfer ends just as HDMA starts (docs/01)
 
 # The two buffers' own 256 tiles, the 248 they share + the blank tile. sfv_chr_y runs on to
 # the next character base: the 256 tiles of 4bpp behind its picture tiles are the frame's.
@@ -141,7 +142,7 @@ bytes = 2                # the live rows wait for the next chain
 
 [[claims.wram]]
 name = "sfv_diag"
-bytes = 30               # SFV_D_* (sffx_view.asm)
+bytes = 28               # SFV_D_* (sffx_view.asm)
 
 [[claims.wram]]
 name = "sfv_text"

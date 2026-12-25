@@ -111,18 +111,14 @@ enter:
     HALL_NUMBER s_fails, 15
     lda f:US_RPT_LONG + HR_NMI
     HALL_NUMBER s_nmi, 17
-    lda f:US_RPT_LONG + HR_PART2
-    HALL_NUMBER s_part2, 18
     lda f:US_RPT_LONG + HR_END
-    HALL_NUMBER s_end, 19
-    lda f:US_RPT_LONG + HR_GATE
-    HALL_NUMBER s_gate, 20
+    HALL_NUMBER s_end, 18
     lda f:US_RPT_LONG + HR_DIFF
-    HALL_NUMBER s_diff, 21
+    HALL_NUMBER s_diff, 19
     lda a:$4210                     ; (NMI is masked in enter: nothing to miss)
     and #$000F
-    HALL_NUMBER s_cpu, 22
-    HALL_PRINT s_again, 24
+    HALL_NUMBER s_cpu, 20
+    HALL_PRINT s_again, 22
     rts
 
 ; the first thing that was wrong, as a string's address
@@ -252,10 +248,8 @@ s_worst:    .byte "LONGEST, MS / 100", 0
 s_slow:     .byte "SLOW PICTURES", 0
 s_late:     .byte "LATE UPLOADS", 0
 s_fails:    .byte "SHORT TRANSFERS", 0
-s_nmi:      .byte "NMI LINE, BELOW 231", 0
-s_part2:    .byte "PART 2, BELOW 262", 0
+s_nmi:      .byte "NMI LINE, BELOW 233", 0
 s_end:      .byte "LAST LINE, BELOW 36", 0
-s_gate:     .byte "FRAMES NOT BLACK", 0
 s_diff:     .byte "WRONG WORDS", 0
 s_cpu:      .byte "CPU VERSION", 0
 s_wrong:    .byte "PROBLEM: WRONG PICTURE", 0

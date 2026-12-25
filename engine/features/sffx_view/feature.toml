@@ -2,8 +2,8 @@
 #
 # 224 x 144 pixels, 256 colours with a palette per picture, 30 pictures a second
 # (25 on a PAL console), one line of text over them. The film player's
-# presentation (msu1_fmv2, docs/105) with cart RAM as its source: the letterbox
-# gate (blank_bands), three upload windows a display frame (bottom band, VBlank,
+# presentation (msu1_fmv2, docs/105) with cart RAM as its source: forced
+# blank above and below the picture, three upload windows a display frame (bottom band, VBlank,
 # top band), two display frames a picture, the split VRAM double buffer, and the
 # player's guards - a late window is never run into a drawn line, every
 # transfer's DAS and end line are checked, and once the shared tiles are being
@@ -15,9 +15,9 @@
 # (sfv_can_build / sfv_submit), everything else runs from the interrupts.
 name = "sffx_view"
 role = "feature"
-depends = ["sffx", "blank_bands", "irq"]
+depends = ["sffx", "irq"]
 
-# Band-phase GP-DMA (from the scanline IRQ, inside the letterbox) and the one
+# Band-phase GP-DMA (from the scanline IRQ, in forced blank) and the one
 # VBlank transfer, as msu1_fmv2's fv2_bq / fv2_bc / fv2_vq.
 [[claims.hdma]]
 name = "sfv_bq"                  # tiles and the text line, in the bands
@@ -49,6 +49,8 @@ vblank_transfers_per_frame = 1
 vblank_cpu_mc = 2168
 blank_bytes_per_frame = 11840
 blank_lines_per_frame = 78
+blank_by_cpu = true              # and so no HDMA in the scene: a version 1 processor can
+                                 # stop when a transfer ends just as HDMA starts (docs/01)
 
 # The two buffers' own 344 tiles, the 160 they share + the blank tile. sfv_chr_y
 # carries the text font behind its tiles (33 x 64 B: 64 glyphs and a clear cell,

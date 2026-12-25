@@ -24,7 +24,7 @@ import sffx_core  # noqa: E402
 
 BUILD = SUPERFORGE / "build"
 OWN, SHARED = 256, 248                      # sffx_view.asm with SFV_COCKPIT: SFV_X_TILES, SFV_Z_TILES
-NMI_LINE, TOP = 231, 36                     # sffx_cockpit.asm: SFV_C_NMI; sffx_view.asm: SFV_TOP
+NMI_LINE, TOP = 233, 36                     # behind which the last write is late; sffx_view.asm: SFV_TOP
 STATE = ("hp", "hits", "shot", "cycle", "glow", "shots")
 HELD = 13                                   # pictures the frame is red after a hit
 RIDE = [[560, {}], [4, {"start": True}], [60, {}]]  # on to the result page
@@ -62,13 +62,12 @@ def page(got):
 
 
 def test_thirty_pictures_a_second_and_one_delay(stand):
-    """No slow picture, no late or short transfer, at worst three lines from the end of the
-    black, two from where the NMI is too late - and four display frames from the pad to the
+    """No slow picture, no late or short transfer, at worst six lines from the end of the
+    black, five from where the NMI is too late - and four display frames from the pad to the
     screen for every picture."""
     d = diag(stand)
     print(f"\nthe chain went on behind the NMI on line {d[0]}, its last write was over on line {d[2]}")
-    assert d[14] == 0 and 255 < d[1] <= 261, d
-    assert d[3:6] == [0, 0, 0] and 226 <= d[0] <= NMI_LINE - 3 and d[2] <= TOP - 3, d
+    assert d[3:6] == [0, 0, 0] and 226 <= d[0] <= NMI_LINE - 5 and d[2] <= TOP - 6, d
     assert len({2 * r["shown"] - r["frame"] for r in stand["rows"][70:]}) == 2
     assert {v["frame"] - stand["lists"][k]["frame"] for k, v in stand["shown"].items()
             if k > 4 and abs(k - 40) > 3} == {4}                # (the screenshot of picture 40 costs a frame)
@@ -145,20 +144,20 @@ def twin(tmp, defines):
 
 
 @pytest.mark.parametrize("defines,late", [
-    ("-D SFV_LATE_SIM=1 -D SFV_SIM_DIRT=1", True),              # part 3 held up for six lines, every 16th picture
-    ("-D SFV_SIM_NMI=63", False), ("-D SFV_SIM_IRQ=63", False),     # up to 1.7 lines, another number each frame
-    ("-D SFV_SIM_NMI=127 -D SFV_SIM_IRQ=63", True)])                # more than there is room for
+    ("-D SFV_LATE_SIM=1 -D SFV_SIM_DIRT=1", True),              # part 2 held up for 14 lines, every 16th picture
+    ("-D SFV_SIM_NMI=127", False), ("-D SFV_SIM_IRQ=127", False),   # up to 3.4 lines, another number each frame
+    ("-D SFV_SIM_NMI=255 -D SFV_SIM_IRQ=255", True)])               # more than there is room for
 def test_a_chain_that_is_held_up(ride, tmp_path, defines, late):
-    """Within the margin nothing is late; beyond it the chain gives up and sends the same
-    picture again. Either way no picture that goes up differs in a byte, in tiles or colours,
-    and the result page, which reads the last one back, finds the one word planted, or none."""
+    """Within the margin nothing is late; beyond it the picture's first lines stay black for a
+    frame, and it is counted. No picture is lost by it, none is up longer, and none differs in a
+    byte, in tiles or colours; and the result page, which reads the last one back, finds the one word planted, or none."""
     got = run(tmp_path / "run", twin(tmp_path, defines), RIDE)
     d = diag(got)
     print(f"\n{defines}: NMI line {d[0]}, last line {d[2]}, late {d[3]}, pictures {len(got['shown'])}")
     assert (d[3] > 4) == late and (late or d[3] == 0), d
-    assert page(got)[12] == defines.count("DIRT") and page(got)[11] == 0 and page(got)[1] == len(got["shown"])
+    assert page(got)[10] == defines.count("DIRT") and page(got)[1] == len(got["shown"]) and d[4] == d[5] == 0
     both = sorted(set(got["shown"]) & set(ride["shown"]))
-    assert len(both) > (20 if late else 260)
+    assert len(both) > 260
     for k in both:
         assert got["shown"][k]["tiles"] == ride["shown"][k]["tiles"], k
         assert got["shown"][k]["cgram"][:512] == ride["shown"][k]["cgram"][:512], k

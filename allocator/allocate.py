@@ -2085,6 +2085,15 @@ def check_blank_bands(hdma: list[tuple], reg: list[tuple], feats,
         declare (`blank_lines_per_frame`) at the substrate's measured rate
         (`frame.ntsc.band_bytes_per_line`). The VBlank budget's twin.
 
+    A feature may blank the screen ITSELF around its transfers instead
+    (`[claims.dma] blank_by_cpu = true`: scene_mgr's sm_blank_force and
+    _release, from the IRQ that fires them). Then there is no gate, and there
+    may be NO active-phase HDMA claim in the scene either. A general DMA that
+    ends in the first 2.24 us of an H-blank while HDMA is in use can stop a
+    version 1 processor (SNES Development Manual, Book I, 25.1); where these
+    transfers end depends on the frame, so nothing but the absence of HDMA
+    keeps them out of that window (docs/01).
+
     Every rule refuses with its own sentence. A scene with no blank-phase
     claim and no blank bytes is untouched.
     """
@@ -2099,17 +2108,33 @@ def check_blank_bands(hdma: list[tuple], reg: list[tuple], feats,
             f"scene '{scope}' declares {nbytes} B/frame of band transfers "
             f"([claims.dma] blank_bytes_per_frame) but no `phase = \"blank\"` "
             f"claim carries them (docs/105)")
+    by_cpu = [f.name for f in feats if f.blank_by_cpu]
+    if by_cpu:
+        live = [f"{c.name} ({w})" for c, w in hdma if c.phase == "active"]
+        gated = [f.name for f in feats
+                 if f.blank_bytes_per_frame and not f.blank_by_cpu]
+        if live or gated:
+            raise AllocationError(
+                f"scene '{scope}': {', '.join(by_cpu)} fires general DMA "
+                f"during the picture's black lines and allows no HDMA beside "
+                f"it (blank_by_cpu), but the scene composes "
+                f"{', '.join(live + gated)}. A general DMA that ends just as "
+                f"HDMA starts can stop a version 1 processor (SNES "
+                f"Development Manual, Book I, 25.1; docs/01)")
     gates = [(c, w) for c, w in hdma
              if c.gate_of and c.phase == "active" and "INIDISP" in c.registers]
-    if len(gates) != 1:
+    if by_cpu:
+        gate = None                 # the feature's own business
+    elif len(gates) != 1:
         raise AllocationError(
             f"scene '{scope}' fires blank-phase transfers ({names}) but "
             f"composes {len(gates)} INIDISP gate(s); it needs exactly one — "
             f"an active-phase claim with gate_of on INIDISP (blank_bands). "
             f"Without the gate the band is a DRAWN line and the transfer "
             f"writes VRAM/CGRAM during active display (docs/105)")
-    gate, gw = gates[0]
-    if gate.registers[:1] != ("BBUS_NULL",):
+    else:
+        gate, gw = gates[0]
+    if gate and gate.registers[:1] != ("BBUS_NULL",):
         raise AllocationError(
             f"scene '{scope}' fires blank-phase transfers ({names}) behind "
             f"the INIDISP gate {gate.name} ({gw}) with BBAD $00"

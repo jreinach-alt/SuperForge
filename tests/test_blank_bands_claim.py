@@ -373,3 +373,40 @@ def test_the_shipped_film_owns_its_vblank_channel():
     fv = load_feature(SUPERFORGE / "engine/features/msu1_fmv2/feature.toml", SUB)
     vq = [h for h in fv.hdma if h.phase == "vblank"]
     assert vq and all(h.own_channel for h in vq)
+
+
+# -- a feature that blanks the screen itself (docs/01, the version 1 processor) --------------
+
+BY_CPU = BUDGET + "blank_by_cpu = true\n"
+
+
+def test_a_feature_that_blanks_by_itself_needs_no_gate(tmp_path):
+    q = feature(tmp_path, "q", BAND_Q + BY_CPU)
+    alloc = compose_kit(tmp_path, [q], ["q"], gate=None)
+    assert channels(tmp_path, alloc)["bq"]["phase"] == "blank"
+    # ...but the timer and the budget as before
+    with pytest.raises(AllocationError, match="HVIRQ"):
+        compose_kit(tmp_path, [q], ["q"], gate=None, timer=False)
+
+
+@pytest.mark.parametrize("body", [active("top", band=(0, 40)), None])
+def test_and_no_hdma_may_run_beside_it(tmp_path, body):
+    """A general DMA that ends as HDMA starts can stop a version 1 processor, and these end
+    anywhere: any active HDMA claim is refused, a band far away or the gate itself."""
+    q = feature(tmp_path, "q", BAND_Q + BY_CPU)
+    a = [feature(tmp_path, "a", body)] if body else []
+    with pytest.raises(AllocationError) as e:
+        compose_kit(tmp_path, [q, *a], ["q", *(f.name for f in a)], gate=None if body else SAFE_GATE)
+    msg = str(e.value)
+    assert "version 1 processor" in msg and ("top (engine:a)" in msg or "gate (engine:g)" in msg), msg
+
+
+def test_blanking_without_transfers_is_refused(tmp_path):
+    with pytest.raises(SchemaError, match="blank_by_cpu"):
+        feature(tmp_path, "q", "[claims.dma]\nblank_by_cpu = true\n")
+
+
+def test_the_chips_views_blank_by_themselves():
+    for name in ("sffx_view", "sffx_cockpit"):
+        f = load_feature(SUPERFORGE / f"engine/features/{name}/feature.toml", SUB)
+        assert f.blank_by_cpu and "blank_bands" not in f.depends, name

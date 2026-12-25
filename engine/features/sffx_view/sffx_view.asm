@@ -118,16 +118,7 @@ SFV_D_RATE     = 20                            ; flips in the last second
 SFV_D_RCOUNT   = 22                            ; ...in this one
 SFV_D_RLEFT    = 24                            ; TICK: ok -- frames left of it, as SFV_D_RATE
 SFV_D_HZ       = 26                            ; 60 or 50
-.ifdef SFV_COCKPIT
-SFV_D_PART2    = SFV_D_END + 2                 ; the latest line part 2 ended on
-SFV_D_GATE     = 28                            ; times the letterbox did not come
-SFV_GATE_REGS  = $4300 + ES_H_BB_GATE_CH * 16
-.endif
-.ifdef SFV_COCKPIT
-SFV_DIAG_BYTES = 30
-.else
 SFV_DIAG_BYTES = 28
-.endif
 
 .assert ES_SFV_DIAG_SIZE >= SFV_DIAG_BYTES, error, "sffx_view: diag claim size"
 .assert ES_X_SFX_FRAMES_BUF_BYTES >= SFV_PIX_BYTES + SFV_PAL_BYTES, error, "sffx_view: a picture fits a frame store"
@@ -360,6 +351,53 @@ sfv_window:
 
 .endif
 
+; --- the screen, blank and back ------------------------------------------------------------
+; THE LETTERBOX. The lines above and below the picture show nothing: blank tiles on a black
+; backdrop. So the screen can be forced blank there, and given back, at any point of any of
+; them, unseen. The interrupt that fires the transfers does it round them, and only when it
+; has some. NO HDMA TAKES PART, and none may run in the scene (feature.toml: blank_by_cpu):
+; a general DMA that ends in the first 2.24 us of an H-blank while HDMA is in use can stop a
+; version 1 processor (SNES Development Manual, Book I, 25.1; docs/01), and ours end wherever
+; they end.
+; CONTRACT sfv_dark
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      forced blank: VRAM and CGRAM take writes
+;   clobbers: A, N, Z
+;   assumes:  a line that shows nothing
+;   tail:     rts
+sfv_dark:
+    .a16
+    .i16
+    sep #$20
+    .a8
+    jsr sm_blank_force
+    rep #$20
+    .a16
+    rts
+; CONTRACT sfv_lit
+;   entry:    A16 I16 DB=0
+;   exit:     A16 I16
+;   out:      the screen as scene_mgr has it, from the next H-blank on
+;   clobbers: A, N, Z, V
+;   tail:     rts
+; In the H-blank, from its beginning: switched on in the middle of a line, the PPU shows for
+; some pixels what it fetched last. A line at most, and the picture's first is ahead: what
+; ends on line SFV_TOP - 1 is back in SFV_TOP's.
+sfv_lit:
+    .a16
+    .i16
+    sep #$20
+    .a8
+:   bit a:$4212
+    bvs :-
+:   bit a:$4212
+    bvc :-
+    jsr sm_blank_release
+    rep #$20
+    .a16
+    rts
+
 ; --- sfv_source: where picture ES_SFV_SHOWN lies ----------------------------------------
 ; CONTRACT sfv_source
 ;   entry:    A16 I16 DB=0
@@ -390,6 +428,13 @@ sfv_source:
 sfv_note_end:
     .a16
     .i16
+.ifdef SFV_COCKPIT
+    cmp #SFV_V_BOTTOM
+    bcc :+
+    clc                             ; still in VBlank: a PAL console's is 50 lines longer
+    rts
+:
+.endif
     pha                             ; WIDTH-RISK: A16 push, A16 pull
     lda z:ES_SFV_WIN
     asl a
@@ -407,7 +452,7 @@ sfv_note_end:
     rts
 @top:
     .a16
-    cmp #SFV_DL_TOP                 ; C = 1 on the line the gate opens
+    cmp #SFV_DL_TOP                 ; C = 1 on the line the screen comes back
     rts
 @vb:
     .a16
@@ -463,8 +508,18 @@ sfv_flipped:                        ; (sffx_cockpit comes in here)
     jsr sfv_count
     jmp sfv_again
 :   jsr sfv_vcount
+.ifdef SFV_COCKPIT
+    cmp #SFV_V_BOTTOM               ; (on a PAL console VBlank is not even over)
+    bcs :+
+    cmp #SFV_DL_TOP
+    bcc :+                          ; late, but whole, and the screen is still blank:
+    ldx #SFV_D_LATE                 ;   it costs the picture's first lines, once
+    jsr sfv_count
+:
+.else
     cmp #SFV_DL_TOP
     bcs sfv_again
+.endif
     lda z:ES_SFV_SHOWN
     and #1
     asl a
@@ -730,8 +785,10 @@ sfv_irq:
 .ifdef SFV_LATE_SIM                 ; a test build's planted fault, never shipped:
     jsr sfv_late_sim                ;   see below
 .endif
+    jsr sfv_dark
     lda #2
     jsr sfv_window
+    jsr sfv_lit
     jsr sfv_collect
     jsr sfv_next                    ; a store has just come free
 .ifdef SFV_EARLY_GO
@@ -743,9 +800,11 @@ sfv_irq:
     lda #SFV_V_TOP
     jsr irq_arm_v
     jsr sfv_collect                 ; just finished: upload it in this band
+    jsr sfv_dark
     lda #0
     jsr sfv_window
     jsr sfv_text_out
+    jsr sfv_lit
 .endif
 @out:
     .a16
@@ -759,7 +818,7 @@ sfv_irq:
 .ifdef SFV_LATE_SIM
 ; Every 16th picture, hold up one of its top-band windows (by turns the one into
 ; its own tiles and the one into the shared tiles; with sffx_cockpit the last part of
-; one of its two chains) for about 6 lines, once: more than the guard's slack.
+; one of its two chains) for about 6 or 14 lines, once: more than the guard's slack.
 ; tests/test_sffx_hall.py and tests/test_warden.py want the picture after it whole.
 ; CONTRACT sfv_late_sim
 ;   entry:    A16 I16 DB=0
@@ -791,7 +850,11 @@ sfv_late_sim:
 .endif
 :   cmp z:ES_SFV_PHASE
     bne @no
+.ifdef SFV_COCKPIT
+    ldx #480                        ; (14 lines: it has more room)
+.else
     ldx #205
+.endif
 :   dex
     bne :-
 @no:
@@ -878,7 +941,7 @@ sfv_nmi:
 ;   in:       A = the font's bank, Y = its address: 64 glyphs, " " to "_", 2bpp
 ;             tiles whose plane 0 is the glyph. With SFV_COCKPIT: the frame,
 ;             as tools/sffx/cockpit.py packs it, not across a bank
-;   out:      maps, blank tile, font, registers, a black palette, the gate
+;   out:      maps, blank tile, font, registers, a black palette
 ;   clobbers: A, X, Y, N, Z, C, ES_SFX_PTR, ES_SFX_T
 ;   assumes:  scene enter (forced blank, NMI masked); sffx_init said 0
 ;   tail:     rts
@@ -1054,9 +1117,7 @@ sfv_arm:
     jsr sfv_show
     rep #$20
     .a16
-    lda #SFV_TOP
-    ldx #SFV_LIT
-    jmp bb_arm
+    rts
 
 ; map X (0, 2): the picture's cell i is tile i of the buffer's own region or tile
 ; i - 344 of the shared one, the rest blank (msu1_fmv2's @fill_map)
@@ -1122,9 +1183,6 @@ sfv_zero:
     dex
     dex
     bpl :-
-.ifdef SFV_COCKPIT
-    sta f:ES_SFV_DIAG_LONG + SFV_D_GATE
-.endif
     rts
 
 ; CONTRACT sfv_start

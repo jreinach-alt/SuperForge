@@ -470,22 +470,31 @@ sm_tick:
 ; so a fade in progress is never disturbed — the band only delays when its
 ; level reaches the screen. A scene using the band must keep its picture
 ; below the band's last line (the gsu feature: the canvas starts at line 72).
-; Assembled only into a SuperFX cart (SF_GSU_CART, emitted by the allocator
-; from a gsu_ram claim), so every other ROM stays byte-identical.
-.ifdef SF_GSU_CART
+; Assembled only into a cart with a SuperFX (SF_GSU_CART, emitted by the allocator
+; from a gsu_ram claim) or with our own chip (SF_SFFX_DATA), so every other ROM stays
+; byte-identical. sffx_view takes its bands from the scanline IRQ, with the picture's
+; surroundings black as they are: there the line these run on is never seen. $8F, not
+; $80: the brightness then does not have to climb when the picture comes back (SNESdev
+; wiki, Errata, INIDISP).
+.if .defined(SF_GSU_CART) .or .defined(SF_SFFX_DATA)
 ;
 ; CONTRACT sm_blank_force
 ;   entry:    A8 I16 DB=0
 ;   exit:     A8 I16
 ;   out:      the display forced blank ($80) until sm_blank_release
 ;   clobbers: A, N, Z
-;   assumes:  the NMI hook, or forced blank already (scene enter)
+;   assumes:  the NMI hook, or forced blank already (scene enter); a scanline IRQ
+;             on a line that shows nothing (sffx_view)
 ;   tail:     rts
 sm_blank_force:
     .a8
     .i16
     SF_ASSERT_WIDTH 8, 16, "sm_blank_force"
+.ifdef SF_SFFX_DATA
+    lda #$8F
+.else
     lda #$80
+.endif
     sta a:$2100                 ; INIDISP: forced blank
     rts
 
@@ -495,8 +504,8 @@ sm_blank_force:
 ;   out:      INIDISP back to the shadow sm_nmi_core commits (the fade
 ;             level, or forced blank if the shadow says so)
 ;   clobbers: A, N, Z
-;   assumes:  called after sm_blank_force, from the NMI hook — the band
-;             ends at whatever line this runs on
+;   assumes:  called after sm_blank_force, from the NMI hook or the same IRQ —
+;             the band ends at whatever line this runs on
 ;   tail:     rts
 sm_blank_release:
     .a8

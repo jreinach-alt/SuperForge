@@ -19,34 +19,27 @@
 ;
 ; THE CHAIN. All the black there is lies in one piece: from the line after the bar (line
 ; 189 with a bar of 8), through VBlank, to line 36 of the next frame: 110 lines. One
-; interrupt, four lines before it begins, sets the transfer up and then stays:
+; interrupt, four lines before it begins, sets the transfers up and then stays:
 ;
-;   the black begins     93 tiles, to just behind line 225            channel ES_H_SFV_BQ_CH
-;   the NMI              runs between two transfers: scene_mgr's work and a game's hook
-;   behind the NMI       as many tiles as still fit before line 0: 85 at line 227, two or
-;                        three fewer for each line later (sfv_c_part2)
-;   line 0               no transfer of ours runs: the hardware sets the letterbox's HDMA
-;                        up, and the screen is NOT black. scene_mgr has switched it on in
-;                        VBlank; the letterbox's first word comes at the end of the line,
-;                        and until then VRAM takes nothing
-;   line 1               the rest of 256 tiles and the live rows; or the rest of 248, the
-;                        palette and the flip. (Rows and palette: channel
-;                        ES_H_SFV_BC_CH, set up before the black begins)
+;   the black begins     forced blank; 93 tiles, to just behind line 225
+;   the NMI              runs between two transfers: scene_mgr's work and a game's hook. It
+;                        gives the screen back, so
+;   behind the NMI       forced blank again; the rest of 256 tiles and the live rows, or the
+;                        rest of 248, the palette and the flip; the screen back
 ;
-; Two chains make a picture: 256 tiles into the hidden buffer, then the 248 the buffers
-; share. The lines each step needs are checked before it starts, as in the windows: what
-; is late is not sent, and the same picture is sent again.
+; Tiles go on channel ES_H_SFV_BQ_CH, rows and palette on ES_H_SFV_BC_CH, set up before the
+; black begins. Two chains make a picture: 256 tiles into the hidden buffer, then the 248 the
+; buffers share.
+;
+; NO HDMA (sffx_view.asm, sfv_dark, says why). So nothing depends on where a transfer ends,
+; line 0 is a line like the others, and VRAM takes every byte whenever it comes. A chain that
+; ends late costs that frame the picture's first lines, black, and is counted; it is not
+; sent again, for nothing is wrong with it.
 ;
 ; ES_SFV_DIAG says how close it is, at worst since sfv_start. SFV_D_END + 0: the line the
-; second part started on. It must stay under SFV_C_NMI. With an empty hook it is 227; what a
-; game does in its hook moves it. SFV_D_END + 4: the line on which the last write was over. It
-; must stay under SFV_TOP: the letterbox opens at the end of that line. With an
-; empty hook it is 33 of 36. Two lines of delay fit, wherever they come from. SFV_D_PART2:
-; the line the second part ended on, under 262. SFV_D_GATE: frames whose letterbox did not
-; come. And sfv_verify reads a picture back.
-;
-; A version 1 processor can crash when a DMA ends right before an HDMA; three of these end
-; on lines that have one (so do sffx_view's). The version is $4210's low four bits.
+; second part started on. With an empty hook it is 227; what a game does in its hook moves it.
+; SFV_D_END + 4: the line on which the last write was over. It should stay under SFV_TOP.
+; sfv_verify reads a picture back.
 .ifndef SFV_COCKPIT
 .error "sffx_cockpit: define SFV_COCKPIT = 8 or 0 in main.asm, outside every scope"
 .endif
@@ -57,26 +50,13 @@
 .include "sffx_view.asm"
 
 SFV_C_1   = 93                          ; tiles before the NMI
-SFV_C_NMI = 231 + (SFV_TOP - 36)        ; from this line on the rest would be late
-SFV_C_TOP = SFV_TOP - 33                ; the same for the part behind line 0
+SFV_C_NMI = 246                         ; a NMI that is over later than this left no VBlank:
+                                        ;   try again in the next frame
+.assert SFV_V_BOTTOM + 1 + (SFV_C_1 * 64 + 162) / 163 <= 227 + (SFV_TOP - 36), error, "sffx_cockpit: part 1 leaves the NMI no time"
 
-; By the line behind the NMI, from 226: what still ends before line 0. A transfer moves
-; 163 bytes a line, the letterbox's HDMA and the memory refresh taken off. Reckoned from
-; the line's end, with four tenths of a line to spare.
-.define SFV_C_FIT(late) (((344 - 10 * (late)) * 163 / 10) / 64 * 64)
-sfv_c_part2:
-.repeat SFV_C_NMI - 226, SCL
-    .word SFV_C_FIT SCL
-.endrepeat
-sfv_c_rest:   .word (SFV_X_TILES - SFV_C_1) * 64, (SFV_Z_TILES - SFV_C_1) * 64    ; by chain
-.assert SFV_V_BOTTOM + 1 + (SFV_C_1 * 64 + 162) / 163 + 2 < SFV_C_NMI, error, "sffx_cockpit: part 1 leaves the NMI no time"
-
-; WIDTH-RISK: A16 I16 in and out. A = the bytes, or named here. Address and source run on
-; from the last part
+; WIDTH-RISK: A16 I16 in and out. Address and source run on from the last part
 .macro SFV_FIRE bytes
-.ifnblank bytes
     lda #(bytes)
-.endif
     sta a:SFV_BQ_REGS + 5
     sep #$20
     .a8
@@ -99,8 +79,6 @@ sfv_c_rest:   .word (SFV_X_TILES - SFV_C_1) * 64, (SFV_Z_TILES - SFV_C_1) * 64  
 sfv_chain:
     .a16
     .i16
-    lda #2
-    sta z:ES_SFV_WIN                    ; sfv_note_end: the top's deadline
     ldx z:ES_SFV_PHASE
     bpl @half
     lda z:ES_SFV_LIVE
@@ -114,8 +92,9 @@ sfv_chain:
     beq @rts
     jsr sfv_rows_arm
     jsr sfv_black
+    jsr sfv_dark
     jsr sfv_rows_go
-    stz z:ES_SFV_TEXTON                 ; (all the black is before them)
+    jmp sfv_lit
 @rts:
     .a16
     rts
@@ -123,6 +102,13 @@ sfv_chain:
     stx z:ES_SFV_PHASE
 @half:
     .a16
+    jsr sfv_half
+    jmp sfv_lit
+
+; one of the two. Leaves the screen blank, or on. A16 I16 DB=0. Clobbers A, X, Y
+sfv_half:
+    .a16
+    .i16
     ; ---- ready before the black begins -------------------------------------------------
     jsr sfv_source                      ; A = its address, Y = its bank, X = buffer x 2
     ldx z:ES_SFV_PHASE
@@ -157,6 +143,7 @@ sfv_chain:
     bra :++
 :   jsr sfv_rows_arm
 :   jsr sfv_black
+    jsr sfv_dark
 .ifdef SFV_SIM_IRQ
     lda #::SFV_SIM_IRQ
     jsr sfv_jitter
@@ -174,103 +161,47 @@ sfv_chain:
     ; ---- the NMI. An interrupted count can only be an old one: it is asked for again ----
 :   jsr sfv_vcount
     cmp #SFV_V_BOTTOM
-    bcc @passed                         ; line 0 is past
+    bcc @again                          ; line 0 is past
     cmp #226
     bcc :-
-    bra :+
-@failed:                                ; (near enough for the branches up here)
-    .a16
-    brl @short
-@passed:
-    .a16
-    brl @late
-:   cmp f:ES_SFV_DIAG_LONG + SFV_D_END
+    cmp f:ES_SFV_DIAG_LONG + SFV_D_END
     bcc :+
     sta f:ES_SFV_DIAG_LONG + SFV_D_END
 :   cmp #SFV_C_NMI
-    bcs @passed
-    sbc #225                            ; C is 0: less 226
-    asl a
-    tax
-    lda f:sfv_c_part2, x
-    tay                                 ; Y = part 2's bytes
-    SFV_FIRE
-    bne @failed
-    jsr sfv_vcount                      ; it has to end before line 0, or VRAM did not
-    cmp #SFV_V_BOTTOM                   ;   take all of it. The count of bytes left would
-    bcc @passed                         ;   not say so
-    cmp f:ES_SFV_DIAG_LONG + SFV_D_PART2
-    bcc :+
-    sta f:ES_SFV_DIAG_LONG + SFV_D_PART2
-    ; ---- what is left, reckoned while there is nothing else to do ------------------------
-:   sty z:ES_SFV_WIN
-    ldx z:ES_SFV_PHASE
-    lda f:sfv_c_rest, x
-    sec
-    sbc z:ES_SFV_WIN
-    tay
-    lda #2                              ; sfv_note_end: the top's deadline
-    sta z:ES_SFV_WIN
-    ; ---- line 0 ------------------------------------------------------------------------
-:   jsr sfv_vcount
-    cmp #SFV_V_BOTTOM
-    bcs :-
-    ; Is the screen black? A console may drop HDMA for a whole frame when a DMA ends right
-    ; before line 0's set-up (the version 2 processor's fault); then nothing is. The
-    ; channel's place in its table says it: behind the first entry
-    lda a:SFV_GATE_REGS + 8
-    cmp #(.loword(ES_BB_TABLE) + 3)
-    beq :+
-    ldx #SFV_D_GATE
-    jsr sfv_count
-    bra @late
-:   sep #$20
-    .a8
-:   lda a:$2137                         ; the count's low byte alone: line 0 is all it can
-    lda a:$213F                         ;   be mistaken for, and this sees line 1 begin a
-    lda a:$213D                         ;   quarter of a line sooner than sfv_vcount
-    beq :-
-    rep #$20
-    .a16
-    and #$00FF
+    bcs @again
+    jsr sfv_dark                        ; the NMI has given the screen back
 .ifdef SFV_LATE_SIM
     jsr sfv_late_sim
-    jsr sfv_vcount
 .endif
-    cmp #SFV_C_TOP
-    bcs @late
-    ldx z:ES_SFV_PHASE
+    lda z:ES_SFV_PHASE
     bne @shared
-    tya
-    SFV_FIRE
-    bne @short
+    SFV_FIRE (SFV_X_TILES - SFV_C_1) * 64
+    bne @failed
     lda z:ES_SFV_TEXTON
     beq :+
     jsr sfv_rows_go
-    lda a:SFV_BC_REGS + 5
-    bne @short
-:   jsr sfv_vcount
-    jsr sfv_note_end
-    bcs @late                           ; (and the rows go again with it)
-    stz z:ES_SFV_TEXTON
-    lda #2
+:   lda #2
     sta z:ES_SFV_PHASE
-    rts
-@short:                                 ; a transfer that did not move all of it
+    sta z:ES_SFV_WIN
+    jsr sfv_vcount
+    jsr sfv_note_end
+    bcc :+
+    ldx #SFV_D_LATE                     ; whole, and the screen was blank: see above
+    jmp sfv_count
+:   rts
+@failed:                                ; a transfer that did not move all of it
     .a16
     ldx #SFV_D_FAILS
     jsr sfv_count
-@late:
+@again:
     .a16
     jmp sfv_again
 @shared:
     .a16
-    tya
-    SFV_FIRE
-    bne @short
-    jsr sfv_vcount
-    cmp #SFV_VLATE(SFV_PAL_BYTES)
-    bcs @late
+    SFV_FIRE (SFV_Z_TILES - SFV_C_1) * 64
+    bne @failed
+    lda #2                              ; sfv_note_end: the top's line
+    sta z:ES_SFV_WIN
     sep #$20
     .a8
     stz a:$2121
@@ -332,7 +263,7 @@ sfv_rows_arm:
     rep #$20
     .a16
     rts
-; ...they are off the list once they are known to have got through
+; ...in forced blank. They are off the list once they have got through
 sfv_rows_go:
     .a16
     .i16
@@ -344,7 +275,10 @@ sfv_rows_go:
     sta a:$420B
     rep #$20
     .a16
-    rts
+    lda a:SFV_BC_REGS + 5
+    bne :+
+    stz z:ES_SFV_TEXTON
+:   rts
 
 ; --- sfv_verify: is the picture on screen the one the chip drew? --------------------------
 ; Reads the 504 tiles and the palette back out of VRAM and CGRAM and compares them with the
