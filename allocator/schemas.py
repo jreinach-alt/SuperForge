@@ -952,6 +952,17 @@ class RegClaim:
     # must write it. Hence a declared escape rather than a rule with one
     # permanent exception.
     scene_writes_shared: tuple[str, ...] = ()
+    # boot: written ONLY by the feature's init routine, from MAIN's boot block,
+    # before the first scene's enter — never again. Time-disjoint from every
+    # scene BY POSITION (nothing preempts the boot block and no scene has
+    # established a value yet), so unlike the phase argument rejected above it
+    # cannot let two live writers meet. A SCENE's own claim on the register
+    # composes with it; a GLOBAL claim still refuses (that owner may also
+    # write at boot, and nothing orders the two). Global features only. The
+    # live instance is tap_check: the SuperFX power rule's adaptor detection,
+    # beside msu1_fmv2's WRIO. A feature declaring it must have no per-frame
+    # routine that writes the port; the lint cannot see that, so say it there.
+    boot: bool = False
     # gates: the subset of `registers` the owner lets ONE declared active-
     # phase hdma claim per scene GATE per scanline (HdmaClaim.gate_of names
     # this claim back). The owner's CONSENT, the scene_writes shape: absent
@@ -1997,7 +2008,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         _table(t, w, {"registers": list},
                {"name": str, "seed": bool,
                 "scene_writes": list, "scene_writes_shared": list,
-                "gates": list})
+                "gates": list, "boot": bool})
         # NO _reject_non_b_bus here on purpose: claims.reg is the one class
         # that may name a CPU-bus register, because it declares a CPU WRITE
         # rather than a transfer target.
@@ -2029,10 +2040,16 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         _reject_not_subset(gt, regs, w, "gates", "registers",
                            "a claim can only consent to a gate over a "
                            "register it holds (docs/105)")
+        boot = bool(t.get("boot", False))
+        if boot and (t.get("seed") or sw or gt):
+            raise SchemaError(
+                f"{w}: boot = true says the register is written once, before "
+                f"any scene; seed, scene_writes and gates all describe what "
+                f"happens to it during one")
         reg.append(RegClaim(name=t.get("name", f"{name}_reg{i if i else ''}"),
                             registers=regs, seed=bool(t.get("seed", False)),
                             scene_writes=sw, scene_writes_shared=sws,
-                            gates=gt))
+                            gates=gt, boot=boot))
 
     screen = []
     for i, t in enumerate(_as_list_of_tables(claims.get("screen", []), where)):

@@ -721,3 +721,73 @@ copy was a GP-DMA on channel 5 (docs/01, "Erratum: GP-DMA on channel 5").
 - Per-object occlusion against the floor (a solid behind a hill). The floor
   is flat, so there is nothing to test yet.
 - A console faces-vs-fps table on an FXPak, to set beside §8.4.
+
+## 9. The SuperFX beside the MSU-1, in one ROM (`gsu_msu_proof`)
+
+MSU-1 is not a cart board: the chip answers at $2000-$2007 on any layout and
+nothing in the header names it (the cart finds it by the `.msu` file beside the
+ROM). So it composes with a `gsu_ram` cart as it is: the allocator emits the
+SuperFX header ($20 / $14 / $FFBD) and grants both I/O windows. What a cart
+cannot hold is two coprocessors, and a `gsu_ram` claim beside the SA-1 board is
+refused (`tests/test_chip_fold.py`).
+
+`game/gsu_msu_proof` is the CONSOLE GATE for that combination: one launch, no
+buttons, three scenes.
+
+| scene | what runs | what it proves |
+|---|---|---|
+| `fly` | `gsu_m7_demo`'s scene, its own `fly.asm`; track 1 (eight tones); 64 KB read from the `.msu` into WRAM bank $7F, 1 KB a frame, in four seeks out of file order, every word checked; three times | GSU + music + data stream together at 60 fps |
+| `film` | 5 s of 8bpp video, `msu1_fmv2` unchanged, track 2 as its soundtrack | the video player on a SuperFX cart |
+| `result` | `PLAYED OK`, or `PROBLEM:` and the first thing that went wrong, over every counter | |
+
+### 9.1 Measured costs (Mesen2)
+
+| quantity | value | how |
+|---|---|---|
+| VBlank margin before HDMA starts, solids + load + music | **5.76 lines NTSC**, 55.71 PAL (bar: 5.5) | every HDMAEN write by breakpoint, `gsu_m7_demo`'s loads (`test_hdmaen_keeps_its_margin_while_the_msu1_loads`) |
+| ...of which the letterbox gate costs | 41 B of the allocator's budget (328 mc, 0.24 line) | `bb_gate` on channel 3 adds one channel to the program's re-arm mask, in every scene (`scene_mgr` charge 234 -> 275 B) |
+| MSU-1 audio, seeks, the load | **0 VBlank bytes, no DMA channel** | all main thread; the chip mixes the audio itself |
+| `msu1_read_block`, 1 KB | 96,526 mc = 70.8 lines (94 mc a byte); 127,874 when the STOP interrupt lands inside | exec breakpoints at both ends, 192 calls |
+| main loop done by line (of 262, NMI at 225) | 22 idle; 94 median / 115 worst reading 1 KB; 130 / 138 checking 512 B | exec breakpoint on `sm_frame_sync`, eight solids at 21.48 MHz |
+| pictures while loading | 60 a second, a new one after every frame of a 200-frame load and check; 0 lost, 0 late | OBJ VRAM compared frame by frame |
+| film windows' DMA ends | bottom band 221, VBlank 257, top band 39 (deadlines 224 / 262 / 40) | `ES_FV2_DIAG` |
+
+So a scene like this one can read about 2 KB a frame (120 KB/s) and keep a
+quarter of the frame free. A GP-DMA from the port would be eleven times
+faster, but it needs its own channel and has not been tried on a console.
+
+### 9.2 What a game built on this must know
+
+- **Channels.** The whole program holds the plan 0-2 GP-DMA, 3-7 HDMA, none on
+  5 or 6: `fv2_bq` + `fv2_vq` = 0, `gobjq` + `fv2_bc` = 1, `gobjo` = 2,
+  `bb_gate` = 3, `m7ab` / `m7cd` / `bgm` / `tmi` = 4-7 (`[channels]` in its
+  `game.toml`). The player's two band transfers (tiles, then the palette) cannot
+  share a channel number, so the palette rides the atlas's. The mask is what
+  the emulator's DMA controller saw, not only what was declared
+  (`tests/test_gp_dma_seen.py`).
+- **The re-arm mask is the program's.** Every HDMA channel any scene uses is
+  re-armed in every scene's NMI: a new one costs every scene ~330 mc.
+- **Compose `tap_check`, not `mtap`,** for the power rule (§1). `mtap` holds
+  WRIO for the whole program, and the video player needs WRIO's bit 7 for its V
+  counter: the two are refused in one scene. `tap_check` asks the same question
+  once and declares its ports `boot = true`.
+- **Leaving the solids' scene** needs `gobj_disarm` (`gsu_obj_exit.asm`) in the
+  scene's exit: the cart holds the IRQ line until SFR is read. Re-entering is
+  the scene's own enter; no ROM does it yet.
+- **One IRQ vector, two owners.** The STOP interrupt and the film's scanline
+  interrupt never share a scene, so the vector dispatches on the scene
+  (`main.asm`, IRQ).
+- **The video needs the header's first 40 bytes** of the `.msu`; a game's own
+  data goes behind the streams, its offset in the header's tail (+40).
+- **VRAM.** `fly`: floor $0000-$3FFF, atlas $4000-$47FF, text map $4800, font
+  $5000; 12,432 words free. `film`: 29,216 of 32,768 words. All of WRAM bank $7F
+  is this ROM's load buffer.
+
+### 9.3 What a console could do differently
+
+- The busy flags are real there: a seek takes milliseconds (`msu1_data_ready`
+  polls once a frame; nothing is dropped, the load just starts later) and a
+  track select may take longer at boot.
+- The data port is read by the CPU while the GSU runs. No emulator models the
+  cart's bus arbitration between its two cores.
+- The film streams ~0.98 MB/s off the SD card, plus the audio.

@@ -44,7 +44,7 @@ LD65    := ld65
 	m7x-assets mode7_explore pfs-assets platformer_stream scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	scroller-tb tb-measure tb-picture rate-oracle \
-	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo nightwheel \
+	camera_follow maze jumper patrol sprite_game four_pads fp-labels sa1_demo sa1_boost_demo nightwheel gsu_msu_proof gsu-msu-content \
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	last_light last-light-content \
@@ -709,6 +709,66 @@ $(BUILD)/gsu_rom2m_usb.sfc: $(BUILD)/gsu_rom2m.sfc $(R2M)/save.asm $(R2U_MAP)/en
 
 .PHONY: gsu_rom2m_usb
 gsu_rom2m_usb: $(BUILD)/gsu_rom2m_usb.sfc
+
+# ---- gsu_msu_proof: the SuperFX and the MSU-1 in ONE ROM (docs/gsu.md §9) ----
+# gsu_m7_demo's scene (its scenes/fly.asm and gm7.inc, included from there; its
+# GSU image and tables reused from $(GM7_GEN), assembled for the same offset)
+# while the MSU-1 plays a track and 64 KB of the .msu file is loaded and
+# checked, then a film and a result screen. The files beside the ROM are
+# generated, not committed: `make gsu-msu-content`; the tests generate their own.
+GMP      := game/gsu_msu_proof
+GMP_MAP  := $(BUILD)/gmp
+GMP_ASM  := $(GMP)/main.asm $(GMP)/proof.asm $(GMP)/film.asm $(GMP)/result.asm \
+            $(GM7)/scenes/fly.asm \
+            $(wildcard engine/features/*/*.asm)
+
+$(GMP_MAP)/engine_state_globals.inc $(GMP_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(GMP)/game.toml \
+		$(GMP)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(GMP) --features-dir engine/features \
+		--out $(GMP_MAP)
+
+$(BUILD)/gmp_tad_wrapper.o: engine/features/audio/tad_wrapper.asm \
+		vendor/tad/tad-audio.s vendor/tad/tad-audio.inc \
+		$(GMP_MAP)/engine_state_globals.inc | $(BUILD)
+	$(CA65) -I $(GMP_MAP) -I vendor/tad -o $@ $<
+
+$(BUILD)/gmp_tad_data.o: assets/audio/export/tad_audio_data.asm \
+		assets/audio/export/tad_audio_data.bin | $(BUILD)
+	$(CA65) --bin-include-dir assets/audio/export -o $@ $<
+
+$(BUILD)/gsu_msu_proof.sfc: $(GMP_ASM) $(GMP)/gmp.inc $(GM7)/gm7.inc \
+		$(GMP_MAP)/engine_state_globals.inc \
+		$(BUILD)/gmp_tad_wrapper.o $(BUILD)/gmp_tad_data.o \
+		$(GM7_GEN)/gsu_opoly.bin $(GM7_GEN)/gsu_opoly.inc \
+		$(GM7_GEN)/gsu_opoly_pal.bin $(GM7_GEN)/gsu_opoly_tabs.inc \
+		$(GM7_GEN)/gm7_poses_ab.bin $(GM7_GEN)/gm7_poses_cd.bin \
+		$(BUILD)/assets/m7c_map.bin $(BUILD)/assets/m7c_pal.bin \
+		$(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/lorom_gsu_512k.cfg | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(GMP_MAP)/symbol_map.json $(GMP_ASM)
+	$(CA65) -I $(GMP_MAP) -I $(VROM) -I $(GMP) -I $(GM7) -I $(GM7_GEN) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/tap_check \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/m7c_floor -I engine/features/mode7_persp \
+		-I engine/features/split_band -I engine/features/oam_sprites \
+		-I engine/features/gsu_obj -I engine/features/gsu_opoly \
+		-I engine/features/gsu -I engine/features/msu1 \
+		-I engine/features/msu1_fmv2 -I engine/features/blank_bands \
+		-I engine/features/irq -I vendor/tad -I assets/audio/export \
+		--bin-include-dir $(BUILD)/assets --bin-include-dir $(GM7_GEN) \
+		-o $(BUILD)/gsu_msu_proof.o $(GMP)/main.asm
+	$(LD65) -C $(VROM)/lorom_gsu_512k.cfg -o $@ $(BUILD)/gsu_msu_proof.o \
+		$(BUILD)/gmp_tad_wrapper.o $(BUILD)/gmp_tad_data.o
+	$(PY) tools/fix_checksum.py $@
+
+gsu_msu_proof: $(BUILD)/gsu_msu_proof.sfc
+
+gsu-msu-content: $(BUILD)/gsu_msu_proof.sfc $(BUILD)/microzero.sfc
+	$(PY) tools/gen_gsu_msu_proof.py content --rom $(BUILD)/gsu_msu_proof.sfc
 
 # ---- sprite_game: the OBJ-only catch game -
 # The oam_sprites ISOLATION rail: no BG feature, no text — two 8x8 sprites
@@ -4202,6 +4262,7 @@ gates: | $(BUILD)
 	run sprite_game; \
 	run four_pads; \
 	run sa1_demo; run sa1_boost_demo; run nightwheel; \
+	run gsu_msu_proof; \
 	run msu1_demo; \
 	run msu1_fmv_demo; run last_light; \
 	run gsu_demo; run gsu_m7_demo; run alpenglow; run gsu_copytest; \
@@ -4226,7 +4287,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4403,7 +4464,7 @@ test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
 	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1-busysim \
-	msu1_fmv_demo msu1-fmv-busysim last_light \
+	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
@@ -4657,7 +4718,7 @@ FALSIFY ?=
 determinism: split_h_2p_demo sh2-variants microzero hud_game scroller \
 	lakeside heathaze smelter mill mill-direct aurora \
 	camera_follow maze jumper patrol sprite_game four_pads nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo stomper \
-	msu1_fmv_demo last_light \
+	msu1_fmv_demo last_light gsu_msu_proof \
 	scroll_run brawler split_v_fight split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
 	split_h_persp_demo shp-autodemo racer mode7_chamber railshooter rs-probe \

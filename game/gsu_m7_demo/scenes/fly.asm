@@ -464,7 +464,11 @@ tick:
     bne :+
     inc z:US_SPIN
 :   jsr build_stage             ; the next tick's job
+.ifdef ::FLY_OWN_HUD                ; a rail that paints its own HUD
+    rts                         ;   (game/gsu_msu_proof)
+.else
     jmp hud_step
+.endif
 
 ; TICK: ok — the main loop calls fly_step once per frame by design: the flight
 ; controls are per-frame (PAL flies slower by wall time), nothing keys off it.

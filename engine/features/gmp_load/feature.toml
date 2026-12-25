@@ -1,0 +1,13 @@
+# gmp_load — where game/gsu_msu_proof puts the block it reads from the .msu file.
+#
+# A PROBE's buffer, not a shipping feature (`role = "game_logic"`). 64 KB: the
+# whole second WRAM bank, the most any game could load in one piece.
+# dma_source = true is what keeps the claim inside one bank (so the loader's
+# 16-bit offset reaches all of it).
+name = "gmp_load"
+role = "game_logic"
+
+[[claims.wram]]
+name = "gmp_buf"
+bytes = 0x10000
+dma_source = true

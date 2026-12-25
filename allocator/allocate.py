@@ -140,6 +140,7 @@ class Allocation:
     globals_init_zero: list[str] = field(default_factory=list)  # global claims to zero at boot
     global_dma_inits: list[tuple] = field(default_factory=list)  # (claim, scope, who)
     global_regs: list[tuple] = field(default_factory=list)       # (RegClaim, who) — C4
+    boot_regs: list[tuple] = field(default_factory=list)         # ...its `boot` ones
     # C1: the single program-wide SPC RAM occupant, or None. (feature, claim,
     # sorted scopes it was declared in) — check_spc_exclusivity guarantees <= 1.
     spc_owner: tuple[str, str, list[str]] | None = None
@@ -283,6 +284,11 @@ def check_reg_ownership(reg: list[tuple], hdma: list[tuple],
          nothing overriding it is a declaration that lies.
     """
     for i, (a, wa) in enumerate(reg):
+        if a.boot and scope != GLOBAL:
+            raise AllocationError(
+                f"{scope}: {a.name} ({wa}) is a boot = true register claim in "
+                f"a scene's features. It is written once, before any scene's "
+                f"enter, so its feature belongs in the game's globals")
         for b, wb in reg[i + 1:]:
             shared = _register_conflicts(a.registers, b.registers)
             if shared:
@@ -3167,6 +3173,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     ghdma: list[tuple[HdmaClaim, str]] = []
     gdma_init: list[tuple[DmaInitClaim, str, str]] = []
     greg: list[tuple] = []
+    boot_regs: list[tuple] = []
     g_init_zero: list[str] = []
     gscreen: list[tuple] = []
     gblend: list[tuple] = []
@@ -3184,7 +3191,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         g_rom += [(c, who) for c in f.rom]
         ghdma += [(c, who) for c in f.hdma]
         gdma_init += [(c, GLOBAL, who) for c in f.dma_init]
-        greg += [(c, who) for c in f.reg]
+        greg += [(c, who) for c in f.reg if not c.boot]
+        boot_regs += [(c, who) for c in f.reg if c.boot]
         gscreen += [(c, who) for c in f.screen]
         gblend += [(c, who) for c in f.blend]
         gvideo += [(c, who) for c in f.video]
@@ -3227,6 +3235,13 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     import copy
     scenes: dict[str, SceneMap] = {}
     scene_hdma: dict[str, list[tuple[HdmaClaim, str]]] = {}
+    # A `boot` register claim against everything else that is GLOBAL; a scene's
+    # claim on the same port composes with it (RegClaim.boot).
+    if boot_regs:
+        check_reg_ownership([*boot_regs, *((c, w) for c, w in greg
+                                           if not c.seed)],
+                            ghdma, gdma_init, GLOBAL)
+
     for sc in manifest.scenes:
         sm = SceneMap(scene=sc.id)
         dp_fl = copy.deepcopy(dp_g)
@@ -3463,7 +3478,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     alloc = Allocation(sub, globals_map, global_channels, scenes, edge_reloads,
                        globals_init_zero=g_init_zero,
                        global_dma_inits=gdma_init,
-                       global_regs=greg,
+                       global_regs=greg, boot_regs=boot_regs,
                        spc_owner=spc_owner,
                        msu1_owner=msu1_owner,
                        edge_styles=edge_styles,
@@ -4502,13 +4517,13 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         # C4: CPU-written register ownership. Emits no symbol (the VALUE comes
         # from elsewhere — an emitted _OBSEL_BASE, a game constant), so the
         # report IS the deliverable: who owns which port, visible at a glance.
-        regs = [*alloc.global_regs, *sm.regs]
+        regs = [*alloc.global_regs, *alloc.boot_regs, *sm.regs]
         if regs:
             owned = sorted({r for c, _ in regs for r in c.registers})
             rep.append(f"  REGISTERS ({len(owned)} owned by CPU write)")
             for c, who in sorted(regs, key=lambda t: (t[1], t[0].name)):
                 rep.append(f"    {c.name:24} {who:18} "
-                           f"{'seed ' if c.seed else 'owns '}"
+                           f"{'seed ' if c.seed else 'boot ' if c.boot else 'owns '}"
                            f"{','.join(c.registers)}")
         # C5: the composed screen/blend state — the values, the per-layer
         # designations with their owners, and the warnings (real hardware

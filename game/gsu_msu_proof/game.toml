@@ -1,0 +1,65 @@
+# gsu_msu_proof — THE CONSOLE GATE: the SuperFX and the MSU-1 in ONE ROM.
+#
+# One launch, no buttons, about 20 seconds:
+#
+#   fly      gsu_m7_demo's scene, word for word (its scenes/fly.asm is included
+#            from there): eight solids drawn by the GSU over a live Mode 7 floor
+#            at 60 fps, the camera moving by itself. Meanwhile the MSU-1 plays
+#            track 1 (eight soft tones, left and right in turn) and the game
+#            reads 64 KB out of the .msu file into WRAM, 1 KB a frame, in four
+#            seeks out of file order, and checks every word; three times.
+#   film     5 s of 8bpp video through msu1_fmv2 on the SuperFX cart, with
+#            track 2 as its soundtrack.
+#   result   PLAYED OK, or PROBLEM: and the first thing that went wrong, with
+#            every counter under it. It stays; the tones play again.
+#
+# With no .msu beside the ROM the chip is absent: the SPC song plays in the
+# solids' scene, the film is skipped and the result says so.
+globals = ["scene_mgr", "input", "tap_check", "fade", "text_dp",
+           "font_rom", "m7c_rom", "pose_rom", "gopoly_rom",
+           "audio", "tad_rom", "msu1", "gmp_load"]
+
+[[scene]]
+id = "fly"
+features = ["m7c_floor", "mode7_persp", "split_band", "bg_text",
+            "gsu_obj", "gsu_opoly"]
+
+[[scene]]
+id = "film"
+features = ["msu1_fmv2"]
+
+[[scene]]
+id = "result"
+features = ["bg_text", "backdrop"]
+
+[[edge]]
+from = "fly"
+to = "film"
+style = "fade"
+
+[[edge]]
+from = "fly"
+to = "result"
+style = "fade"
+
+[[edge]]
+from = "film"
+to = "result"
+style = "fade"
+
+# THE GAME'S CHANNEL PLAN, for the whole program: every general-purpose DMA on
+# 0-2, every HDMA on 3-7, no GP-DMA on 5 or 6 (docs/01, "Erratum: GP-DMA on
+# channel 5"). The video's tiles go out on channel 0 in the bands and in
+# VBlank alike; its palette is a second transfer in the same band, so the
+# allocator wants another channel for it: 1, the atlas's in the other scene. gsu_m7_demo's own pins (1, 2, 4-7) are unchanged.
+[channels]
+fv2_bq = 0
+fv2_vq = 0
+fv2_bc = 1
+gobjq = 1
+gobjo = 2
+bb_gate = 3
+m7ab = 4
+m7cd = 5
+bgm = 6
+tmi = 7

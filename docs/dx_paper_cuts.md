@@ -3314,3 +3314,46 @@ before the enhancement-chip work.
   `tick_scale`, which `scroller` composes now.
 - **broken, LOW:** `tools/measure_tad_process.py` stops with "relink is NOT byte-identical to build/room.sfc", also
   right after `make room`. The figure it stands for is the sound driver's 438 master clocks a frame.
+
+## Chip fold: SuperFX + MSU-1 + SA-1 on one branch, the console gate (2026-12-22)
+
+**A literal can be legal in every lane and illegal in the merge — surprise,
+MEDIUM.** `sa1d_bg` compared against 6554, which lies inside `gsu_fxdiag`'s
+WRAM log claim. `no_literals` scans every feature file against every rail's map,
+so the merged tree refused all 57 ROMs over one line neither lane had wrong.
+Rewriting it as an expression trades one refusal for another (each number in it
+is an "address"), and no comment excuses an immediate. The way out was code with
+no constant (test the carries). An `IMM-LINT: ok` override with a reason would
+be the honest tool.
+
+**A worktree under the main checkout inherits the main checkout's pytest.ini —
+surprise, MEDIUM.** This lineage has no `pytest.ini`; pytest walks up from
+`.claude/worktrees/<x>` and finds the old lineage's, whose `pythonpath = .` puts
+the other tree first on `sys.path`. Runs here used
+`PYTEST_ADDOPTS="-c /dev/null --rootdir=<tree>"`. A two-line `pytest.ini` in this
+lineage would end it.
+
+**`mtap` for the power rule refuses the video player — surprise, MEDIUM.** The
+SuperFX docs said "compose `mtap`", `msu1_fmv2` says "own WRIO", and each is
+right alone. Found by the allocator in one line, which is the design working;
+fixed with `tap_check` and `boot = true` register claims.
+
+**A scene that takes over the cart IRQ had no way out — clunky, LOW.**
+`gsu_obj` was written for one-scene ROMs. `gobj_disarm` is the exit; the SFR
+read in it is what keeps the next scene's vector from being held down.
+
+**An auto-flight that turns in a circle looks away from the solids — easy, LOW.**
+47 of 202 frames "repeated the picture" because it was empty. The frame-by-frame
+OBJ VRAM test found it; the fps counter still read 60.
+
+**The HDMAEN margin probe counts stray stops against the ROM — clunky, MEDIUM.**
+`_worst_margin` allows three stops that are not `$420C` stores; on a machine
+running several suites the free-running core gave 4 and 7, and the PAL case went
+red on a ROM byte-identical to one that had just passed. The strays are filtered
+out of the measurement already, so the limit only measures the host. It should
+be a share of the hits, or re-run the load.
+
+**A diagnostic ROM's battery save outlives the test — surprise, LOW.** A second
+run of a test over `gsu_copytest` fired no DMA at all: the ROM found its own
+finished result in `Saves/` and showed it. Give such a test its own
+`SF_MESEN_HOME`.

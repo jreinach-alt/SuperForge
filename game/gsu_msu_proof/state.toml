@@ -1,0 +1,62 @@
+# gsu_msu_proof — the proof's own words, then gsu_m7_demo's scene words (its
+# fly.asm is included from there).
+[global]
+gmp_st = "u16@dp"        # the loader's state, GMP_ST_*
+gmp_q = "u16@dp"         # the quarter being read, 0..3 (an index into gmp_order)
+gmp_ofs = "u16@dp"       # the offset in the buffer (read, then verify)
+gmp_left = "u16@dp"      # chunks left in this state
+gmp_exp = "u16@dp"       # the sequence's next word (verify)
+gmp_bad = "u16@dp"       # words that were wrong, ever (saturates)
+gmp_loads = "u16@dp"     # whole 64 KB loads verified
+gmp_prob = "u16@dp"      # the result: GMP_P_* (0 = none), the FIRST problem
+gmp_msu = "u16@dp"       # non-zero: the MSU-1 plays track 1
+gmp_film = "u16@dp"      # non-zero: the .msu holds a film for this region
+gmp_run = "u16@dp"       # non-zero: the counters are being judged
+# TICK: ok -- it counts frames because frames are what this ROM measures
+gmp_lost0 = "u16@dp"     # (VBlanks - game frames) when judging began
+gmp_late0 = "u16@dp"     # GOBJ_LATE when judging began
+# TICK: ok -- it counts frames because frames are what this ROM measures
+gmp_tick = "u16@dp"      # game frames
+# TICK: ok -- it counts frames because frames are what this ROM measures
+gmp_lost = "u16@dp"      # VBlanks with no game frame, since judging began
+gmp_late = "u16@dp"      # copies the NMI put off, since judging began
+# TICK: ok -- a HUD cadence, nothing keys off it
+gmp_slot = "u16@dp"      # the HUD group this frame reprints
+# TICK: ok -- it counts frames because frames are what this ROM measures
+gmp_neg = "u16@dp"       # minus the game frames, modulo 65536
+gmp_blk = "u16[2]"       # where the 64 KB block starts in the .msu file
+gmp_rep = "u16[10]"      # what the result scene prints, GMP_R_*
+
+[scene.fly]
+cam_x = "u16@dp"         # camera world x in 1/16 px (0..16383, wrapping)
+cam_y = "u16@dp"         # camera world y in 1/16 px
+head = "u16@dp"          # camera pose, 0..63 (Left/Right)
+# TICK: ok -- the turn rate is one pose per 2 frames by design (a control feel
+# per frame, not a duration); nothing keys off it.
+turn = "u16@dp"          # frame counter for the turn rate (one pose / 2 frames)
+spin = "u16@dp"          # the solids' spin phase (Start freezes it)
+paused = "u16@dp"        # non-zero: the spin holds
+nobj = "u16@dp"          # objects drawn, 1..8 (A / B)
+mset = "u16@dp"          # the mesh set, 0..2 (Select)
+# TICK: ok -- a round-robin over the HUD fields, one per frame: a UI cadence,
+# nothing keys off it.
+hud_slot = "u16@dp"      # which HUD field this frame reprints (0..5)
+t0 = "u16@dp"            # main-thread scratch (never the STOP handler's:
+t1 = "u16@dp"            #   that one runs from the IRQ, over the main
+t2 = "u16@dp"            #   thread, and keeps its own words in gsu_opoly)
+t3 = "u16@dp"
+check = "u16@dp"         # non-zero: Y asked for a self-check; it runs once
+                         #   the GSU is idle and the last picture is shown
+pose = "u16@dp"          # the floor pose in force (view_shown/view_live):
+                         #   an unchanged pose skips persp_set_pose
+
+[scene.film]
+# TICK: ok -- it paces the film scene by VBlanks, as the video itself does
+live = "u16@dp"          # ticks since the scene started; GMF_SETTLE starts it
+# TICK: ok -- it paces the film scene by VBlanks, as the video itself does
+hold = "u16@dp"          # ticks the last picture has been held
+# TICK: ok -- it paces the film scene by VBlanks, as the video itself does
+heard = "u16@dp"         # non-zero: track 2 was started with the film
+
+[scene.result]
+row = "u16@dp"           # an index into the result scene's tables

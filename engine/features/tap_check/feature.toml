@@ -1,0 +1,31 @@
+# tap_check — is a multiplayer adaptor plugged in? Asked once, at boot (global).
+#
+# THE SUPERFX POWER RULE needs exactly this answer and nothing else: a running
+# GSU raises the console's current draw, and software must not start it when an
+# adaptor is attached (fullsnes "GSU Power Consumption", docs/gsu.md §1).
+# `mtap` answers it too, but it is players 3 and 4: 18 B of DP, a per-frame
+# read, and WRIO ($4201) for the whole program, whose bit 7 it drops to select
+# the adaptor's far slots. A scene that times itself off the V counter
+# (msu1_fmv2) needs that bit held, so the two refuse each other. A one-player
+# game composes this instead: the same detection, then hands off the ports.
+#
+# `mtap_on` keeps mtap's name on purpose: the scenes that read the answer
+# (gsu_m7_demo's fly.asm) work under either, and composing both is refused.
+name = "tap_check"
+role = "feature"
+
+[[claims.dp]]
+name = "mtap_on"
+bytes = 2                # non-zero = an adaptor answered detection at boot
+
+# boot = true: written by tap_check_init alone, from MAIN's boot block, before
+# any scene's enter. The feature has no other routine, so no scene ever meets a
+# write of its; it leaves WRIO = $FF (every line released, the H/V latch
+# enabled) and the strobe low.
+[[claims.reg]]
+name = "tap_check_ports"
+registers = ["JOYSER", "WRIO"]
+boot = true
+
+[init]
+zero = ["mtap_on"]
