@@ -3,8 +3,9 @@ painting itself, dot by dot, not from the painter's own list of where ways are."
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
+
+from film_probe import np  # (first: the emulator's core before numpy)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tools/alpenglow")]

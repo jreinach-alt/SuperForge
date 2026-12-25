@@ -4,8 +4,9 @@ line: in 432 pictures no cell lay inside, so the test compared none there and sa
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
+
+from film_probe import np  # (first: the emulator's core before numpy)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools/alpenglow"))
 import film  # noqa: E402

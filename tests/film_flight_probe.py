@@ -39,7 +39,7 @@ def measure(rom, every=3, last=5080):
     import scene_ref as S
     f, gen = film.Film(), FC.BUILD / "ag/gen"
     num = lambda n, name="scene_out.gsu": int(re.search(rf"^{n} = \$?([0-9A-Fa-f]+)", (gen / name).read_text(), re.M)[1], 16 if name.endswith("inc") else 10)      # noqa: E731
-    objs, ab, cd, mesh, block = num("FS_OBJ"), num("FS_ROWS_AB"), num("FS_ROWS_CD"), num("FSJ_MESH_BIPLANE", "scene.inc"), int(FC.ARGS[1], 16)
+    objs, ab, cd, mesh, block = num("FS_OBJ"), num("FS_ROWS_AB"), num("FS_ROWS_CD"), num("FSJ_MESH_BIPLANE", "scene.inc"), num("ES_G_FS_IN", "../engine_state_globals.inc")
     z = np.array([v[2] for v in PL.PLANE.verts])
     y = np.array([v[1] for v in PL.PLANE.verts])
     nose, tail = np.nonzero(z == z.max())[0], np.nonzero((z == round(-.86 * PL.M.PLANE * 16)) & (y < .09 * PL.M.PLANE * 16) & (np.abs([v[0] for v in PL.PLANE.verts]) < .05 * PL.M.PLANE * 16))[0]
