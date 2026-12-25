@@ -550,6 +550,15 @@ sm_nmi_core:
     phy
     phb
     phd
+.ifdef SF_SFFX_DATA
+    ; D = 0, which every z: from here on takes for granted. The main thread of a chip
+    ; game has a tick that spans NMIs, and TAD's loader runs in it with D = $2100:
+    ; then z:ES_SM_NMI+1 is $2137, and a hook's `inc z:` can land on the sound CPU's
+    ; ports (it stopped a song's load for good). Other carts pump the sound right
+    ; behind the NMI and keep their bytes; the hole is the same there.
+    lda #$0000
+    tcd
+.endif
     sep #$20
     .a8
     lda #$00

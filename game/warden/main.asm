@@ -33,7 +33,13 @@ hall_irq:
     php
     rep #$20
     .a16
+    pha
+    phd
+    lda #0                          ; D is the main thread's, and TAD's loader has its own
+    tcd
     inc z:US_IRQS
+    pld
+    pla
     plp
     jmp fly::sfv_irq
 
