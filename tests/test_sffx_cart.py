@@ -12,6 +12,7 @@ docs/sffx.md. What is held here:
 """
 import copy
 import dataclasses
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -305,3 +306,39 @@ def test_a_test_asks_for_the_core_through_sffx_need():
     direct = [p.name for p in sorted((SUPERFORGE / "tests").glob("test_*.py"))
               if p.name != Path(__file__).name and "env=sffx_core." in p.read_text()]
     assert direct == [], f"use sffx_need.child_env: {direct}"
+
+
+def test_allocator_linker_harness_and_emulator_mean_the_same_cart(tmp_path):
+    """The identity is written down in five places. Here the engine's own header is assembled and
+    linked, as a game's is, and its bytes are held against what the others look for."""
+    text, _ = globals_inc(tmp_path, cart(tmp_path))
+    (tmp_path / "globals.inc").write_text(text)
+    (tmp_path / "x.asm").write_text(
+        '.p816\n.include "globals.inc"\n.include "header.inc"\n.segment "CODE"\nRESET:\nNMI:\nNMI_STUB: rti\n')
+    rom = tmp_path / "x.sfc"
+    vrom = SUPERFORGE / "vendor/rom"
+    subprocess.run(["ca65", "-I", str(tmp_path), "-I", str(vrom), "-o", str(tmp_path / "x.o"), str(tmp_path / "x.asm")],
+                   check=True, capture_output=True, text=True)
+    subprocess.run(["ld65", "-C", str(vrom / "sffx.cfg"), "-o", str(rom), str(tmp_path / "x.o")],
+                   check=True, capture_output=True, text=True)
+    b = rom.read_bytes()
+    assert sffx_core.is_sffx_rom(rom)
+    game = dict(code=b[0x7FB2:0x7FB6].decode(), xram=b[0x7FBD], sub=b[0x7FBF], map=b[0x7FD5], kind=b[0x7FD6])
+
+    chip = SUPERFORGE / "vendor/sffx_chip"
+    if not (chip / "build.sh").is_file():
+        pytest.skip("vendor/sffx_chip is not in this tree: no emulator to compare with")
+    patch = "\n".join(l for l in (chip / "mesen/sfx_core_edits.patch").read_text().splitlines() if l.startswith("+"))
+    num = lambda name: [int(v, 0) for v in re.findall(rf"_cartInfo\.{name} == (0x[0-9A-F]+|\d+)", patch)]
+    assert re.findall(r'GetGameCode\(\) == "(\w+)"', patch) == [game["code"]]
+    assert num("ExpansionRamSize") == [game["xram"]] and num("CartridgeType") == [game["sub"]]
+    assert num("MapMode") == [game["map"]]
+    assert num("RomType") == [game["kind"], X["cart_type_battery"], X["cart_type_battery"]] and game["kind"] == X["cart_type"]
+    # the chip's own test cartridges
+    inc = (chip / "snes/sfx.inc").read_text()
+    header = [int(v, 16) for v in re.findall(r"^\s*\.byte \$([0-9A-F]{2})\s", inc, re.M)]
+    assert header[:4] == [game["xram"], game["sub"], game["map"], game["kind"]]
+    # and how a core that knows this cart is told from one that does not
+    mark = sffx_core._MARK.decode()
+    assert f"${game['kind']:02X}" in mark and mark in patch and mark in (chip / "build.sh").read_text()
+
