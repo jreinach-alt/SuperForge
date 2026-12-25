@@ -12,11 +12,11 @@ those ideas into real, playable Super Nintendo games.
 
 ## SuperForge FX: a 3D chip of our own
 
-<!-- CLIP: the Ironworks game goes here when it lands; the hall then moves to docs/sffx.md -->
-<img src="docs/img/gif_sffx_hall.gif" width="512" alt="sffx_hall: flying through a hall of pillars, flames and stained glass">
+<img src="docs/img/gif_ironworks_fps.gif" width="512" alt="Ironworks: machines come down a tunnel at the player, who shoots two of them; the third gets close enough to strike">
 
-*`sffx_hall`, flown with the pad: textured walls, light, flames and a turning
-crystal, drawn as you go. No picture of it was made beforehand.*
+***Ironworks**, a first-person shooter in two zones, with sound: machines that hunt
+you, two weapons, a key, a boss. The chip draws every picture as you play
+([its page](game/ironworks_fps/README.md)).*
 
 In the 1990s a cartridge could carry a processor of its own. We designed one for
 the SNES, and a kit to make games for it.
@@ -30,9 +30,10 @@ the SNES, and a kit to make games for it.
   second, none late. The games for it have run in the emulator only. The FPGA core
   for the cart is not published yet.
 - **How to try it.** `make sffx-core` builds the emulator (once, about 5 minutes on
-  an idle machine with eight cores), `make sffx_room` builds a small game,
-  `python3 tools/play.py build/sffx_room.sfc` opens it in a window, and [`docs/sffx.md`](docs/sffx.md) takes you from there to a game of
-  your own. Your agent can start from this: *"Make me a small 3D game on
+  an idle machine with eight cores), `make ironworks_fps` builds the game, and
+  `python3 tools/play.py build/ironworks_fps.sfc` opens it in a window.
+- **How to make your own.** `make sffx_room` builds a small game that is there to be
+  copied, and [`docs/sffx.md`](docs/sffx.md) takes you from there to a game of your own. Your agent can start from this: *"Make me a small 3D game on
   SuperForge FX."*
 
 ## Featured: ALPENGLOW
@@ -49,7 +50,8 @@ and streamed from the ROM.
 
 `make alpenglow` builds it, and [`docs/alpenglow.md`](docs/alpenglow.md) tells how
 it is made. An earlier cut ran whole on a console and was watched there: 5,079
-pictures, none late. The film as it stands has not run on one yet.
+pictures, none late. The film as it stands has not run on one yet. (A warning for the
+very first consoles is [below](#enhancement-chips).)
 
 ## What your agent gets
 
@@ -354,6 +356,11 @@ any of them.
 | **SA-1** | a second, faster processor for your game code or a bitmap | `sa1_demo` |
 | **MSU-1** | recorded music and video from the flash cart's card | `msu1_demo` |
 
+ALPENGLOW, NIGHTWHEEL, LAST LIGHT and the MSU-1 film player copy data beside HDMA. On
+the very first SNES consoles (CPU version 1) that can crash. Not tested there; our console
+is version 2 ([`docs/chips.md`](docs/chips.md)). The SuperForge FX games
+do not do it.
+
 ### NIGHTWHEEL
 
 ![NIGHTWHEEL — a great wheel docks and turns](docs/img/gif_nightwheel.gif)
@@ -377,7 +384,7 @@ with the release and are not in git; `make last-light-content` renders them agai
 
 | chip | demos | what they show |
 |---|---|---|
-| **SuperForge FX** | `ironworks_fps`, `sffx_room`, `sffx_hall`, `ironworks`, `warden` | a first-person shooter in two zones with sound, a small complete game to copy, the hall above, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
+| **SuperForge FX** | `ironworks_fps`, `sffx_room`, `sffx_hall`, `ironworks`, `warden` | a first-person shooter in two zones with sound, a small complete game to copy, a hall of pillars, flames and stained glass to fly through, two maps of sixteen rooms to fly through, and a fight with a machine that shoots back |
 | **SuperFX** | `gsu_demo`, `gsu_m7_demo` | flat-shaded 3D solids, on a background layer and as sprites over a moving Mode 7 floor |
 | **SA-1** | `sa1_demo`, `sa1_boost_demo` | a rotozoom drawn by either processor, and a game whose whole update runs on the second one |
 | **MSU-1** | `msu1_demo`, `msu1_fmv_demo` | CD-quality music, and a 40 s film in 256 colours at 30 fps, in sync with its soundtrack |

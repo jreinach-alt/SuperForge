@@ -52,7 +52,7 @@ if str(ROOT) not in sys.path:
 # A SuperForge FX rail needs the emulator core with the chip, and a process binds one core
 # when the harness is imported, so it is chosen here. The chip's core plays every other
 # cartridge as the plain one does, but `--all` still keeps to one kind a process.
-SFFX_RAILS = ("sffx_hall",)
+SFFX_RAILS = ("ironworks_fps", "sffx_hall")
 if set(sys.argv[1:]) & set(SFFX_RAILS):
     from vendor import sffx_core
     os.environ["SF_MESEN_CORE"] = sffx_core.core_path()
@@ -176,7 +176,7 @@ def record(rail, out_dir, proof_dir, raw_dir=None):
     out.parent.mkdir(parents=True, exist_ok=True)
 
     kw = dict(drive=mod.make_drive(), captures=mod.CAPTURES,
-              settle_frames=getattr(mod, "SETTLE", 60))
+              settle_frames=getattr(mod, "SETTLE", 60), exact=getattr(mod, "EXACT", False))
     if getattr(mod, "WINDOW", None):
         kw["window"] = mod.WINDOW
         if getattr(mod, "WINDOW_START", None) is not None:

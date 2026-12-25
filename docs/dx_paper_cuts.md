@@ -3639,3 +3639,19 @@ tests in 45 minutes. What stood in its way was ours:
   a fixed-point number, and is let through.
 - **surprise, LOW: Xlib waits two minutes for a display that is not there**, and the emulator's
   mouse code crashes without one. `play.py` knocks at the socket first.
+
+## Ironworks folded in, and its clip (2026-12-25)
+
+- **surprise, HIGH: folding early found what the finished lane could not.** The game used
+  `.macpack longbranch`; an assembler unpacked without root does not find that file
+  (`CC65_HOME` in the Makefile now), and its tests crashed where a tree has no chip
+  emulator instead of skipping. Merge a finished lane into a stranger's tree, not into ours.
+- **surprise, MEDIUM: `boot_rom(frames=60)` stops on frame 60 or 61.** For a clip whose player
+  reacts to the game that is two different fights, about half and half. `boot_to_frame` is
+  exact; a scenario asks for it with `EXACT = True`. Record a clip more than once before
+  believing in it.
+- **surprise, LOW: a player that reads all 24 places for machines where a zone fills fewer**
+  chases what power-on left behind them. The harness's fixed seed hides that in tests; the
+  recorder's random memory shows it.
+- **clunky, LOW: `export X := path    # why` in a Makefile keeps the blanks in X.** The
+  comment goes on a line of its own.

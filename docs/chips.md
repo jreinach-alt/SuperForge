@@ -104,6 +104,14 @@ back in battery RAM. Those builds differ from the ones they stand for only in
 counting and saving.
 `ironworks_fps`, `sffx_hall`, `sffx_room`, `ironworks` and `warden` have run in the emulator only.
 
+**The very first consoles.** ALPENGLOW, NIGHTWHEEL, LAST LIGHT and the MSU-1 film player copy data beside HDMA. On
+the very first SNES consoles (CPU version 1) that can crash. Not tested there; our console
+is version 2. `msu1_fmv_demo`'s last page shows the version as `CPU REV`. The SNES development
+manual describes the fault; [`105`](105_msu1_fmv2.md) §9 and
+[`01`](01_substrate_reference.md) ("Erratum") have the details and list who is exposed.
+The SuperForge FX games use no HDMA while they send pictures: written after the
+manual, tested in the emulator only.
+
 Two limits on that table:
 
 - **Which builds.** For `alpenglow` and `nightwheel` see their rows. `last_light`, `gsu_demo`, `gsu_m7_demo` and `gsu_copytest`

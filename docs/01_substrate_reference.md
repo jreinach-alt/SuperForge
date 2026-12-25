@@ -235,7 +235,9 @@ active-phase HDMA claim in its scene (`check_blank_bands`).
 | `sffx_view`, `sffx_cockpit` | no (`blank_by_cpu`) | safe by the manual |
 | `gsu` (`gsu_demo`): one transfer from VBlank to about line 59 | no HDMA in its scene; nothing enforces it | safe as it is composed |
 | `sit_cam`, `shg_cam` (`seam_irq_trial`, `split_h_irq_grad_demo`): 8 bytes at one line, fired behind that line's HDMA | yes | ends at clock 1,340 of the line at the earliest (trace, 480 transfers): 196 behind the window |
-| **`msu1_fmv2`** with `blank_bands` (`msu1_fmv_demo`, `gsu_msu_proof`'s film) | **yes, on every line** | **exposed** |
+| **`msu1_fmv2`** with `blank_bands` (`msu1_fmv_demo`, `last_light`, `gsu_msu_proof`'s film) | **yes, on every line** | **exposed** |
+| **`nw_scr`** with `blank_bands` (`nightwheel`): windows from line 213 and from line 0, in the same manner | **yes, on every line** | **exposed** |
+| **`fly_scene`** (`alpenglow`): the copies at the top of the screen, lines 1 to 14 | **yes**; below the picture it switches HDMA off first | where they end has not been worked out: **take it as exposed** |
 
 Everything else in `engine/features` fires in VBlank, inside the allocator's budget, or at
 scene enter, where `scene_mgr` has switched HDMA off.

@@ -543,7 +543,9 @@ since, but `last_light`, the same player with it, has: picture and sound
    to matter: fullsnes places version 1 only on the earliest board (the
    audit, §3.3), and a 1992 console is very unlikely to carry it. If the
    status screen ever reads `CPU REV 1`, that is the first suspect for a
-   hang. Untested on a version-1 console.
+   hang. Untested on a version-1 console. ([`01`](01_substrate_reference.md), "Erratum",
+   has the window from the SNES development manual and the other games it concerns: LAST LIGHT,
+   which plays through this feature, NIGHTWHEEL and ALPENGLOW.)
 4. **HDMA after a DMA ending at line 0.** The same page: HDMA can fail if
    a DMA ends at the start of line 0 with a last byte read of 0. W2 (the
    only DMA near line 0) ends at line 257, ~4 lines clear (§4). The gate's

@@ -28,6 +28,9 @@ On a flash cart, copy all three to the card. In an emulator, open the `.sfc`.
   and the totals since power-on. Let go and the film starts from the top.
 - Without the files, or on a cart without MSU-1, the ROM says what to do.
 
+On the very first SNES consoles (CPU version 1) the player can crash
+([`105`](105_msu1_fmv2.md) §9). Not tested there; our console is version 2.
+
 ## Getting the two big files
 
 They come with the release, beside the ROM: `last_light.msu` (126 MB) and

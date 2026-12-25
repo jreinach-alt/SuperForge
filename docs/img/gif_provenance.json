@@ -29,6 +29,12 @@
     "rom_md5": "cc753c68584bc91f3b1922461e0698c2",
     "stored_frames": 115
   },
+  "ironworks_fps": {
+    "gif_md5": "8d39c45d725a58c6bba3a45881b313ad",
+    "rom": "ironworks_fps.sfc",
+    "rom_md5": "ec5b449cb41b3b8faac9591a60850e16",
+    "stored_frames": 108
+  },
   "lakeside": {
     "gif_md5": "8775cfcfe4a75b5f4ee5983f2a3d3831",
     "rom": "lakeside.sfc",
@@ -90,9 +96,9 @@
     "stored_frames": 257
   },
   "sffx_hall": {
-    "gif_md5": "0626de0f0a88bdb61370c92398b38e8f",
+    "gif_md5": "d109d9dea5f4e14148fc97f73c7d774e",
     "rom": "sffx_hall.sfc",
-    "rom_md5": "89fb9350dc8850a0da5be5325445dd4d",
+    "rom_md5": "2355fc85224828845e10b2a119a523f6",
     "stored_frames": 131
   },
   "smelter": {

@@ -147,7 +147,7 @@ def densest_window(frames, length):
 
 def record_clip(rom, out_path, drive=None, captures=160, window=None,
                 window_start=None, settle_frames=60, hold2=None, runner=None,
-                raw_dir=None):
+                raw_dir=None, exact=False):
     """Record up to `captures` samples (EVERY frames apart) from `rom` into a gif.
 
     `drive(runner, i)` is called once per capture and must advance STEP
@@ -181,7 +181,10 @@ def record_clip(rom, out_path, drive=None, captures=160, window=None,
     try:
         # EMULATED frames, so the clip starts at the same instant of the
         # ROM on every host — a gallery clip is a picture.
-        runner.boot_rom(str(rom), frames=settle_frames)
+        # `boot_rom` runs free and stops on that frame or the next one. A take whose
+        # drive answers to the game (a fight) then has two endings: exact=True stops
+        # on the frame itself. Off by default, so that older clips keep their start.
+        (runner.boot_to_frame if exact else runner.boot_rom)(str(rom), settle_frames)
         if hold2:
             runner.set_input(1, **hold2)
         frames = []

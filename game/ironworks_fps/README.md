@@ -8,7 +8,12 @@ is. Everything in it is made from arithmetic in this repository: level, machines
     python3 tools/play.py build/ironworks_fps.sfc       play it, in a window
 
 It needs the emulator with the chip, `make sffx-core` (docs/sffx.md). Without the chip it says so and touches nothing.
-**It has run in the emulator only**, on no console so far.
+**It has run in the emulator only**, on no console so far. The part that sends the pictures to the screen follows
+the rule the SNES development manual gives for the oldest SNES processors (docs/01); that too is written after the manual and
+tested in the emulator only.
+
+**Which bytes.** This tree builds md5 `ec5b449c…`. A first package for a console run, `06d150db…`, is the same
+game with an earlier version of that sending part. No result of a console run is known for either.
 
 | button | does |
 |---|---|
