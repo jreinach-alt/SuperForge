@@ -1,0 +1,227 @@
+SuperForge FX: the hooks the emulated chip needs in Mesen2.
+The added lines are this project's (SPDX-License-Identifier: GPL-2.0-or-later). The context
+lines are Mesen2's source, GPL version 3. The patched tree and what is built from it are
+under GPL version 3.
+
+diff --git a/Core/SNES/BaseCartridge.cpp b/Core/SNES/BaseCartridge.cpp
+index ea48ab5..fd3b0b7 100644
+--- a/Core/SNES/BaseCartridge.cpp
++++ b/Core/SNES/BaseCartridge.cpp
+@@ -34,6 +34,7 @@
+ #include "Utilities/sha1.h"
+ #include "Utilities/CRC32.h"
+ #include "Shared/FirmwareHelper.h"
++#include "SNES/Coprocessors/Sfx/SfxChip.h"
+ 
+ BaseCartridge::~BaseCartridge()
+ {
+@@ -257,6 +258,10 @@ void BaseCartridge::LoadRom()
+ 
+ 	uint8_t rawSramSize = std::min(_cartInfo.SramSize & 0x0F, 8);
+ 	_saveRamSize = rawSramSize > 0 ? 1024 * (1 << rawSramSize) : 0;
++	if(_coprocessorType == CoprocessorType::SFX) {
++		_saveRamSize = SfxRamSize; //the board has 512 KB whatever the header says
++		_sfxImageSize = _prgRomSize;
++	}
+ 	_saveRam = new uint8_t[_saveRamSize];
+ 	_emu->RegisterMemory(MemoryType::SnesSaveRam, _saveRam, _saveRamSize);
+ 	_emu->GetSettings()->InitializeRam(GetRamPowerOnState(), _saveRam, _saveRamSize);
+@@ -266,6 +271,13 @@ void BaseCartridge::LoadRom()
+ 
+ CoprocessorType BaseCartridge::GetCoprocessorType()
+ {
++	//SFX: a cart is ours only if all of it agrees (docs/SPEC_REGS.md 1): slow LoROM, type $F4 or $F5 (a battery), sub-type $53, "SFXD", 128 KB
++	if((_flags & CartFlags::LoRom) && _cartInfo.MapMode == 0x20 && (_cartInfo.RomType == 0xF4 || _cartInfo.RomType == 0xF5)
++		&& _cartInfo.CartridgeType == 0x53 && GetGameCode() == "SFXD" && _cartInfo.ExpansionRamSize == 7) {
++		_hasBattery = _cartInfo.RomType == 0xF5;
++		return CoprocessorType::SFX;
++	}
++
+ 	if((_cartInfo.RomType & 0x0F) >= 0x03) {
+ 		switch((_cartInfo.RomType & 0xF0) >> 4) {
+ 			case 0x00: return GetDspVersion();
+@@ -381,7 +393,7 @@ CartFlags::CartFlags BaseCartridge::GetCartFlags()
+ 
+ void BaseCartridge::LoadBattery()
+ {
+-	if(_saveRamSize > 0) {
++	if(_saveRamSize > 0 && _coprocessorType != CoprocessorType::SFX) {
+ 		_emu->GetBatteryManager()->LoadBattery(".srm", _saveRam, _saveRamSize);
+ 	} 
+ 	
+@@ -396,7 +408,7 @@ void BaseCartridge::LoadBattery()
+ 
+ void BaseCartridge::SaveBattery()
+ {
+-	if(_saveRamSize > 0) {
++	if(_saveRamSize > 0 && _coprocessorType != CoprocessorType::SFX) {
+ 		_emu->GetBatteryManager()->SaveBattery(".srm", _saveRam, _saveRamSize);
+ 	} 
+ 	
+@@ -419,6 +431,14 @@ void BaseCartridge::SaveBattery()
+ 
+ void BaseCartridge::Init(MemoryMappings &mm)
+ {
++	if(_coprocessorType == CoprocessorType::SFX) {
++		SfxChip* chip = new SfxChip(_console, _prgRom, _prgRomSize, _sfxImageSize, _saveRam, _hasBattery);
++		_coprocessor.reset(chip);
++		chip->MapHandlers(mm);
++		LoadBattery();
++		return;
++	}
++
+ 	_prgRomHandlers.clear();
+ 	_saveRamHandlers.clear();
+ 
+@@ -831,6 +851,7 @@ void BaseCartridge::DisplayCartInfo(bool showCorruptedHeaderWarning)
+ 			case CoprocessorType::ST011: coProcMessage += "ST011"; break;
+ 			case CoprocessorType::ST018: coProcMessage += "ST018"; break;
+ 			case CoprocessorType::SGB: coProcMessage += "Super Game Boy"; break;
++			case CoprocessorType::SFX: coProcMessage += "SuperForge FX (cart type $F4)"; break;
+ 		}
+ 		MessageManager::Log(coProcMessage);
+ 	}
+diff --git a/Core/SNES/BaseCartridge.h b/Core/SNES/BaseCartridge.h
+index 80c3aba..20744ba 100644
+--- a/Core/SNES/BaseCartridge.h
++++ b/Core/SNES/BaseCartridge.h
+@@ -62,6 +62,7 @@ private:
+ 	uint32_t _prgRomSize = 0;
+ 	uint32_t _saveRamSize = 0;
+ 	uint32_t _coprocessorRamSize = 0;
++	uint32_t _sfxImageSize = 0; //SFX: the file's size, before padding
+ 	
+ 	unique_ptr<SpcFileData> _spcData;
+ 	vector<uint8_t> _embeddedFirmware;
+diff --git a/Core/SNES/CartTypes.h b/Core/SNES/CartTypes.h
+index 287709b..0573048 100644
+--- a/Core/SNES/CartTypes.h
++++ b/Core/SNES/CartTypes.h
+@@ -45,7 +45,8 @@ enum class CoprocessorType
+ 	ST011,
+ 	ST018,
+ 	CX4,
+-	SGB
++	SGB,
++	SFX //SFX: the SuperForge FX chip
+ };
+ 
+ namespace CartFlags
+diff --git a/Core/SNES/SnesCpu.cpp b/Core/SNES/SnesCpu.cpp
+index e844198..a5f67c2 100644
+--- a/Core/SNES/SnesCpu.cpp
++++ b/Core/SNES/SnesCpu.cpp
+@@ -88,6 +88,7 @@ void SnesCpu::Idle()
+ #ifndef DUMMYCPU
+ 	_memoryManager->SetCpuSpeed(6);
+ 	ProcessCpuCycle();
++	_memoryManager->SfxBusCycle(0, 6, false, true); //SFX
+ 	_memoryManager->IncMasterClock6();
+ 	_emu->ProcessIdleCycle<CpuType::Snes>();
+ #endif
+@@ -102,6 +103,7 @@ void SnesCpu::IdleOrDummyWrite(uint32_t addr, uint8_t value)
+ 	if(_state.EmulationMode) {
+ 		Write(addr, value, MemoryOperationType::DummyWrite);
+ 	} else {
++		_memoryManager->SfxBusCycle(0, 6, false, true); //SFX
+ 		_memoryManager->IncMasterClock6();
+ 		_emu->ProcessIdleCycle<CpuType::Snes>();
+ 	}
+diff --git a/Core/SNES/SnesDmaController.cpp b/Core/SNES/SnesDmaController.cpp
+index 7fc0d5f..f8a11d7 100644
+--- a/Core/SNES/SnesDmaController.cpp
++++ b/Core/SNES/SnesDmaController.cpp
+@@ -47,6 +47,7 @@ void SnesDmaController::CopyDmaByte(uint32_t addressBusA, uint16_t addressBusB,
+ {
+ 	if(fromBtoA) {
+ 		if(addressBusB != 0x2180 || !_memoryManager->IsWorkRam(addressBusA)) {
++			_memoryManager->SfxDmaAddress = addressBusA; //SFX
+ 			uint8_t valToWrite = _memoryManager->ReadDma(addressBusB, false);
+ 			_memoryManager->WriteDma(addressBusA, valToWrite, true);
+ 		} else {
+diff --git a/Core/SNES/SnesMemoryManager.cpp b/Core/SNES/SnesMemoryManager.cpp
+index 8c7b943..6c57727 100644
+--- a/Core/SNES/SnesMemoryManager.cpp
++++ b/Core/SNES/SnesMemoryManager.cpp
+@@ -16,6 +16,7 @@
+ #include "Utilities/Serializer.h"
+ #include "Utilities/HexUtilities.h"
+ #include "Shared/MemoryOperationType.h"
++#include "SNES/Coprocessors/Sfx/SfxChip.h"
+ 
+ void SnesMemoryManager::Initialize(SnesConsole *console)
+ {
+@@ -264,8 +265,16 @@ void SnesMemoryManager::ProcessEvent()
+ 	}
+ }
+ 
++void SnesMemoryManager::SfxBusCycle(uint32_t addr, uint8_t length, bool dma, bool idle)
++{
++	if(Sfx) {
++		Sfx->OnBusCycle(addr, length, dma, idle);
++	}
++}
++
+ uint8_t SnesMemoryManager::Read(uint32_t addr, MemoryOperationType type)
+ {
++	SfxBusCycle(addr, _cpuSpeed, false, false);
+ 	(this->*_execRead)();
+ 
+ 	uint8_t value;
+@@ -292,6 +301,7 @@ uint8_t SnesMemoryManager::Read(uint32_t addr, MemoryOperationType type)
+ 
+ uint8_t SnesMemoryManager::ReadDma(uint32_t addr, bool forBusA)
+ {
++	SfxBusCycle(forBusA ? addr : SfxDmaAddress, 8, true, false); //the write half belongs to the same bus cycle
+ 	IncMasterClock4();
+ 
+ 	uint8_t value;
+@@ -344,6 +354,7 @@ void SnesMemoryManager::PeekBlock(uint32_t addr, uint8_t *dest)
+ 
+ void SnesMemoryManager::Write(uint32_t addr, uint8_t value, MemoryOperationType type)
+ {
++	SfxBusCycle(addr, _cpuSpeed, false, false);
+ 	(this->*_execWrite)();
+ 
+ 	if(_emu->ProcessMemoryWrite<CpuType::Snes>(addr, value, type)) {
+diff --git a/Core/SNES/SnesMemoryManager.h b/Core/SNES/SnesMemoryManager.h
+index 00f9b96..7ccec87 100644
+--- a/Core/SNES/SnesMemoryManager.h
++++ b/Core/SNES/SnesMemoryManager.h
+@@ -15,6 +15,7 @@ class Emulator;
+ class SnesConsole;
+ class SnesPpu;
+ class SnesCpu;
++class SfxChip; //SFX
+ class CheatManager;
+ enum class MemoryOperationType;
+ 
+@@ -71,6 +72,12 @@ private:
+ 	void ProcessEvent();
+ 
+ public:
++	//SFX: the chip gets a memory slot at the start of every bus cycle
++	SfxChip* Sfx = nullptr;
++	//addr is its A-bus address; the other side of a transfer from the B bus is noted before it
++	uint32_t SfxDmaAddress = 0;
++	void SfxBusCycle(uint32_t addr, uint8_t length, bool dma, bool idle);
++
+ 	void Initialize(SnesConsole* console);
+ 	virtual ~SnesMemoryManager();
+ 
+diff --git a/makefile b/makefile
+index f765b32..67931a5 100644
+--- a/makefile
++++ b/makefile
+@@ -216,7 +216,10 @@ pgohelper: InteropDLL/$(OBJFOLDER)/$(SHAREDLIB)
+ 	$(CC) $(CFLAGS) -c $< -o $@
+ 	
+ %.o: %.cpp
+-	$(CXX) $(CXXFLAGS) -c $< -o $@
++	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
++
++#SFX: header dependencies (upstream recompiles only edited .cpp files)
++-include $(COREOBJ:.o=.d) $(DLLOBJ:.o=.d) $(UTILOBJ:.o=.d) $(SDLOBJ:.o=.d) $(LINUXOBJ:.o=.d)
+ 
+ %.o: %.mm
+ 	$(CXX) $(OBJCXXFLAGS) -c $< -o $@
