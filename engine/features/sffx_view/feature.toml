@@ -1,0 +1,158 @@
+# sffx_view - the SuperForge FX chip's pictures on the screen (scene). docs/sffx.md.
+#
+# 224 x 144 pixels, 256 colours with a palette per picture, 30 pictures a second
+# (25 on a PAL console), one line of text over them. The film player's
+# presentation (msu1_fmv2, docs/105) with cart RAM as its source: the letterbox
+# gate (blank_bands), three upload windows a display frame (bottom band, VBlank,
+# top band), two display frames a picture, the split VRAM double buffer, and the
+# player's guards - a late window is never run into a drawn line, every
+# transfer's DAS and end line are checked, and once the shared tiles are being
+# replaced the screen is black until a good flip. Where the player re-seeks its
+# stream, this uploads the same picture again: it is still in cart RAM.
+#
+# It also paces the chip: picture k is drawn into frame store k AND 1, so it may
+# start once picture k-2 has been copied out. The scene writes display lists
+# (sfv_can_build / sfv_submit), everything else runs from the interrupts.
+name = "sffx_view"
+role = "feature"
+depends = ["sffx", "blank_bands", "irq"]
+
+# Band-phase GP-DMA (from the scanline IRQ, inside the letterbox) and the one
+# VBlank transfer, as msu1_fmv2's fv2_bq / fv2_bc / fv2_vq.
+[[claims.hdma]]
+name = "sfv_bq"                  # tiles and the text line, in the bands
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "blank"
+
+[[claims.hdma]]
+name = "sfv_bc"                  # the palette, in the top band, at the flip
+registers = ["CGDATA"]
+mode = 0
+phase = "blank"
+
+[[claims.hdma]]
+name = "sfv_vq"                  # tiles, in VBlank
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "vblank"
+own_channel = true               # msu1_fmv2 rem-2 N2: the NMI re-arm must not
+                                 # have to restore it
+
+# The player's budget (its feature.toml has the measurement): 5,120 B in one
+# VBlank transfer; 5,632 + 5,632 + 512 B in the bands plus the 64-byte text line,
+# in 78 lines; the NMI's CPU time besides the DMA is the player's figure, whose
+# hook does more than this one.
+[claims.dma]
+vblank_bytes_per_frame = 5120
+vblank_transfers_per_frame = 1
+vblank_cpu_mc = 2168
+blank_bytes_per_frame = 11840
+blank_lines_per_frame = 78
+
+# The two buffers' own 344 tiles, the 160 they share + the blank tile. sfv_chr_y
+# carries the text font behind its tiles (33 x 64 B: 64 glyphs and a clear cell,
+# 4bpp): character bases are 4K words apart, and a claim of its own would not fit.
+[[claims.vram]]
+name = "sfv_chr_x"
+kind = "chr"
+tiles = 344
+tile_bytes = 64
+
+[[claims.vram]]
+name = "sfv_chr_y"
+kind = "chr"
+tiles = 377
+tile_bytes = 64
+
+[[claims.vram]]
+name = "sfv_chr_z"
+kind = "chr"
+tiles = 161
+tile_bytes = 64
+
+[[claims.vram]]
+name = "sfv_map_a"
+kind = "tilemap"
+words = 0x400
+
+[[claims.vram]]
+name = "sfv_map_b"
+kind = "tilemap"
+words = 0x400
+
+[[claims.vram]]
+name = "sfv_map_text"
+kind = "tilemap"
+words = 0x400
+
+# Word 0 stays black (the backdrop and "nothing there"), words 1 and 2 are the
+# text's ink and paper: tools/sffx/colour.py reserves all three.
+[[claims.cgram]]
+name = "sfv_pal"
+words = 256
+at = 0
+
+[[claims.reg]]
+name = "sfv_layer"
+registers = ["BGMODE", "TM", "BG1SC", "BG2SC", "BG12NBA", "BG1HOFS", "BG1VOFS",
+             "BG2HOFS", "BG2VOFS"]
+
+# WRIO bit 7 lets $2137 latch the V counter the guards read (msu1_fmv2's
+# fv2_latch).
+[[claims.reg]]
+name = "sfv_latch"
+registers = ["WRIO"]
+
+[[claims.dp]]
+name = "sfv_go"
+bytes = 2                # pictures started
+
+[[claims.dp]]
+name = "sfv_done"
+bytes = 2                # pictures the chip has finished
+
+[[claims.dp]]
+name = "sfv_shown"
+bytes = 2                # pictures that have been on screen
+
+[[claims.dp]]
+name = "sfv_phase"
+bytes = 2                # the upload's next window x 2; negative: none under way
+
+[[claims.dp]]
+name = "sfv_live"
+bytes = 2                # sfv_start .. sfv_stop
+
+[[claims.dp]]
+name = "sfv_busy"
+bytes = 2                # a job is with the chip
+
+[[claims.dp]]
+name = "sfv_ready"
+bytes = 2                # picture sfv_go's list is written
+
+[[claims.dp]]
+name = "sfv_wait"
+bytes = 2                # display frames since GO
+
+[[claims.dp]]
+name = "sfv_prob"
+bytes = 2                # 0, or the first SFV_BAD_* since sfv_start
+
+[[claims.dp]]
+name = "sfv_win"
+bytes = 2                # scratch: the window being serviced
+
+[[claims.dp]]
+name = "sfv_texton"
+bytes = 2                # the text line waits for the bottom band
+
+[[claims.wram]]
+name = "sfv_diag"
+bytes = 28               # SFV_D_* (sffx_view.asm)
+
+[[claims.wram]]
+name = "sfv_text"
+bytes = 64               # the text line: 32 tilemap words
+dma_source = true

@@ -1444,7 +1444,7 @@ class RomClaim:
 # The boards the substrate models beyond the plain LoROM cart (docs/sa1.md).
 # A feature that needs one says so (`cart = "sa1"`); the allocator derives the
 # header, the I/O window and the RAM classes from the composition's one cart.
-CART_KINDS = frozenset({"sa1"})
+CART_KINDS = frozenset({"sa1", "sffx"})
 
 FEATURE_ROLES: dict[str, str] = {
     "feature":   "supplies a demanded capability (bg_text, vwf, col_map)",
@@ -1478,6 +1478,29 @@ GSU_OBJ_HEIGHT = "obj"
 GSU_OBJ_TILE_ROW = 16
 GSU_OBJ_MAX_TILES = 512
 GSU_SCREEN_COLORS = {4: 2, 16: 4, 256: 8}     # colours -> bits per pixel
+
+
+SFFX_RAM_KINDS = ("data", "list", "tables", "frames")
+
+
+@dataclass(frozen=True)
+class SffxRamClaim:
+    """A claim on the SuperForge FX cart's shared RAM ($70:0000-$71:FFFF for
+    the 65816, offsets 0-$1FFFF for the chip; docs/sffx.md).
+
+    kind = "data":   bytes for the game; `battery = true` keeps them.
+    kind = "list":   `buffers` display lists of `bytes` each: the 65816
+                     writes one while the chip reads the other.
+    kind = "tables": `buffers` sets of the chip's HDMA tables, `bytes` each
+                     (an HDMA source: a set never crosses a bank).
+    kind = "frames": the two frame stores. The chip fixes where they are, so
+                     the claim takes no size and no address.
+    Placed PROGRAM-wide: a job keeps running across a scene edge."""
+    name: str
+    kind: str
+    bytes: int = 0              # of one buffer
+    buffers: int = 1
+    battery: bool = False
 
 
 @dataclass(frozen=True)
@@ -1568,6 +1591,8 @@ class FeatureDecl:
     # makes the cart a GSU cart: header bytes, ROM cap and the GSU I/O
     # window all derive from it (allocate.gsu_header_bytes).
     gsu_ram: tuple[GsuRamClaim, ...] = ()
+    # ...and the SuperForge FX cart's shared RAM (docs/sffx.md)
+    sffx_ram: tuple[SffxRamClaim, ...] = ()
 
     def claim_names(self) -> set[str]:
         return {c.name for group in (self.vram, self.dp, self.wram, self.sram,
@@ -1576,7 +1601,8 @@ class FeatureDecl:
                                      self.spc, self.screen, self.blend,
                                      self.video, self.offset,
                                      self.offset_bands, self.msu1,
-                                     self.iram, self.bwram, self.gsu_ram)
+                                     self.iram, self.bwram, self.gsu_ram,
+                                     self.sffx_ram)
                 for c in group}
 
 
@@ -1684,7 +1710,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
             "screen": (list, dict), "blend": (list, dict),
             "video": (list, dict), "offset": (list, dict),
             "offset_bands": (list, dict), "msu1": (list, dict),
-            "gsu_ram": (list, dict)})
+            "gsu_ram": (list, dict), "sffx_ram": (list, dict)})
 
     vram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("vram", []), where)):
@@ -1906,6 +1932,34 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                                    snes_window=t.get("snes_window", False),
                                    obj_tiles=t.get("obj_tiles", 0),
                                    battery=t.get("battery", False)))
+
+    # sffx_ram — the SuperForge FX cart's shared RAM (see SffxRamClaim).
+    # Legal only on that cart (allocate.resolve_cart).
+    sffx_ram = []
+    for i, t in enumerate(_as_list_of_tables(claims.get("sffx_ram", []), where)):
+        w = f"{where} [[claims.sffx_ram]] #{i}"
+        _table(t, w, {"name": str, "kind": str},
+               {"bytes": int, "buffers": int, "battery": bool})
+        kind, size, nb = t["kind"], t.get("bytes", 0), t.get("buffers", 1)
+        if kind not in SFFX_RAM_KINDS:
+            raise SchemaError(f"{w}: kind must be one of {SFFX_RAM_KINDS}")
+        if kind == "frames":
+            if "bytes" in t or "buffers" in t:
+                raise SchemaError(f"{w}: the chip fixes the frame stores' "
+                                  f"place and size - declare neither")
+        elif size <= 0:
+            raise SchemaError(f"{w}: a {kind} claim needs bytes > 0")
+        elif kind == "list" and size % 8:
+            raise SchemaError(f"{w}: a list area is whole 8-byte commands")
+        if nb < 1 or (nb > 1 and kind == "data"):
+            raise SchemaError(f"{w}: buffers must be >= 1, and applies to "
+                              f"list and tables only")
+        if t.get("battery") and kind != "data":
+            raise SchemaError(f"{w}: battery applies to kind=data only (the "
+                              f"state that must survive power-off)")
+        sffx_ram.append(SffxRamClaim(name=_name_ok(t["name"], w), kind=kind,
+                                     bytes=size, buffers=nb,
+                                     battery=t.get("battery", False)))
 
     cgram = []
     for i, t in enumerate(_as_list_of_tables(claims.get("cgram", []), where)):
@@ -2379,14 +2433,15 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                        blank_lines_per_frame=blank_lpf,
                        vblank_cpu_mc=vblank_cpu_mc,
                        cart=cart, iram=tuple(iram), bwram=tuple(bwram),
-                       gsu_ram=tuple(gsu_ram))
+                       gsu_ram=tuple(gsu_ram), sffx_ram=tuple(sffx_ram))
 
     names = [c.name for group in (decl.vram, decl.dp, decl.wram, decl.sram,
                                   decl.cgram, decl.oam, decl.hdma,
                                   decl.dma_init, decl.rom, decl.reg,
                                   decl.spc, decl.screen, decl.blend,
                                   decl.video, decl.offset, decl.msu1,
-                                  decl.iram, decl.bwram, decl.gsu_ram)
+                                  decl.iram, decl.bwram, decl.gsu_ram,
+                                  decl.sffx_ram)
              for c in group]
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:

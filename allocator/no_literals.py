@@ -332,6 +332,13 @@ def _allocated_hit(value: int, placements: list[dict]) -> str | None:
             if long_start <= value < long_end:
                 return (f"GSU RAM claim {p['sym']} "
                         f"[${long_start:06X}..${long_end:06X})")
+        elif cls == "sffx_ram":
+            # the SuperForge FX cart's shared RAM: the long form only, for
+            # gsu_ram's reason (the frame stores are 64 KB wide)
+            long_start, long_end = 0x700000 + start, 0x700000 + end
+            if long_start <= value < long_end:
+                return (f"SuperForge FX RAM claim {p['sym']} "
+                        f"[${long_start:06X}..${long_end:06X})")
         elif cls == "vram" and value >= 0x100 and value == start:
             # exact BASE match only: the smuggle that matters is loading a
             # claim's base as a VMADD target; interior words collide with
@@ -1300,9 +1307,11 @@ def _cart_io(path: Path, io: list[tuple[int, int]]) -> list[tuple[int, int]]:
         cart = _tomllib().loads(toml.read_text()).get("cart")
     except Exception:
         return io
-    if cart != "sa1":
+    # each board's window, by the same argument (docs/sa1.md, docs/sffx.md)
+    window = {"sa1": ("sa1", "io_ports"), "sffx": ("sffx", "io")}.get(cart)
+    if window is None:
         return io
-    lo, hi = _substrate().raw["sa1"]["io_ports"]
+    lo, hi = _substrate().raw[window[0]][window[1]]
     return io + [(lo, hi)]
 
 
@@ -3549,6 +3558,103 @@ def new_stats() -> dict:
     return {"tiers": {}, "cats": {}}
 
 
+# Every instruction that can store to a named address, and the block moves.
+_SFFX_STORE_RE = re.compile(
+    r"^\s*(?:@?\w*:\s*)?(sta|stx|sty|stz|inc|dec|asl|lsr|rol|ror|tsb|trb|mvn|mvp)"
+    r"\b(?P<ops>.*)$", re.I)
+
+
+def scan_sffx_ram_writes(path: Path, lines: list[str]) -> list[Finding]:
+    """The SuperForge FX cart's RAM is written through engine/features/sffx.
+
+    The 65816 may write that RAM only while the chip is idle (docs/sffx.md: a
+    console write just behind a chip slot has no proven margin). sffx_start and
+    sffx_store check that before they copy; a store to an emitted ES_X_ symbol
+    anywhere else does not, so it is a finding. A pointer built from such a
+    symbol and stored through is out of this textual pass's sight."""
+    if path.resolve().parent.parts[-3:] == ("engine", "features", "sffx"):
+        return []
+    out = []
+    for i, raw in enumerate(lines, start=1):
+        m = _SFFX_STORE_RE.match(COMMENT_RE.sub("", raw))
+        if not m:
+            continue
+        ops = m["ops"]
+        if m[1].lower() in ("mvn", "mvp"):      # the destination is the second
+            ops = ops.partition(",")[2]
+        if re.search(r"\bES_X_\w+", ops):
+            out.append(Finding(
+                path, i, "sffx-ram",
+                "a write to the SuperForge FX cart's RAM outside its feature: "
+                "the 65816 writes it only while the chip is idle. Use "
+                "sffx_start (lists) or sffx_store (everything else), which "
+                "refuse while a job runs"))
+    return out
+
+
+MEMSEL = 0x420D
+_WIDTH_RE = re.compile(r"^\s*\.(?P<reg>[ai])(?P<bits>8|16)\b", re.I)
+
+
+def scan_sffx_memsel(path: Path, lines: list[str], raw_map: dict,
+                     dp_syms: dict[str, int] | None = None) -> list[Finding]:
+    """A SuperForge FX cart's program is SlowROM: $420D is only ever written 0.
+
+    The console and the chip share the ROM, and a FastROM read behind a chip
+    slot gets its byte too late (docs/sffx.md, section 1). So on that cart a
+    write that reaches MEMSEL passes only if this file shows it writes 0: `stz`,
+    or a store whose register was last set by one literal-0 immediate load. A
+    value from memory, a transfer or a read-modify-write is refused, and so is a
+    16-bit store to $420C, whose high byte lands here. NO override comment
+    excuses it: the rule is the board's, not this file's.
+
+    Limits, those of the tool: an indexed store is taken at its base, a store
+    through a pointer is not seen, and vendor/rom/init.inc is not scanned (its
+    value, SF_HDR_MEMSEL, is asserted 0 in sffx.asm)."""
+    io = raw_map.get("spaces", {}).get("io_allowed", [])
+    if list(_substrate().raw["sffx"]["io"]) not in [list(r) for r in io]:
+        return []                           # another cart
+    aliases = _port_aliases(lines)
+    dp_states, _, _ = _track_dp(lines, aliases)
+    equates = _dp_equates(lines, aliases)
+    wide = {"a": False, "i": False}
+    out = []
+    for i, raw in enumerate(lines, start=1):
+        line = _strip(raw)
+        w = _WIDTH_RE.match(line)
+        if w:
+            wide[w["reg"].lower()] = w["bits"] == "16"
+            continue
+        m = MNEMONIC_RE.match(LABEL_RE.sub("", line))
+        if (not m or DIRECTIVE_RE.match(line)
+                or ASSIGN_RE.match(line) and not LABEL_RE.match(line)):
+            continue
+        op, rest = m["mn"].lower(), m["rest"] or ""
+        if op not in REG_WRITE_MN or op == "stz":
+            continue
+        port = _store_port(rest, aliases)
+        if port is None and dp_states[i - 1] not in (_DP_UNKNOWN, DP_HOME):
+            off = _dp_operand_offset(rest, dp_syms or {}, equates)
+            if isinstance(off, int):
+                port = (dp_states[i - 1] + off) & 0xFFFF
+        two = wide["i" if op in ("stx", "sty") else "a"]
+        if port != MEMSEL and not (port == MEMSEL - 1 and two):
+            continue
+        if op in _REG_OF:
+            imms, verdict = _provenance(lines, i - 1, _REG_OF[op])
+            if (verdict == "immediate" and len(imms) == 1
+                    and re.fullmatch(NUM, imms[0][1])
+                    and _lit_value(imms[0][1])[0] == 0):
+                continue
+        out.append(Finding(
+            path, i, "sffx-slowrom",
+            f"`{op}` reaches $420D (MEMSEL) on a SuperForge FX cart with a "
+            "value that is not plainly 0: programs for this chip are SlowROM, "
+            "always (docs/sffx.md, section 1). Write 0 (`stz a:$420D`) or "
+            "leave the register alone; no override comment excuses this"))
+    return out
+
+
 def scan_file(path: Path, io, placements, raw_map: dict | None = None,
               stats: dict | None = None) -> list[Finding]:
     findings = []
@@ -3556,6 +3662,7 @@ def scan_file(path: Path, io, placements, raw_map: dict | None = None,
     for i, raw in enumerate(lines, start=1):
         findings += scan_line(path, i, raw, io, placements)
     findings += scan_enables(path, lines)
+    findings += scan_sffx_ram_writes(path, lines)
     findings += scan_channel_encoding(path, lines)
     # per-FILE and unconditional — a narrated chunk count is visible in one
     # file, so unlike the backing question it is not skipped by
@@ -3569,6 +3676,7 @@ def scan_file(path: Path, io, placements, raw_map: dict | None = None,
         # docs/104 §3: the MSU-1 data port's READ side, by the same ownership
         findings += scan_msu1_reads(path, lines, ctx, raw_map)
         findings += scan_gp_dma_masks(path, lines, raw_map)
+        findings += scan_sffx_memsel(path, lines, raw_map, _map_dp_syms(raw_map))
         # item 5: independent of the write-site pass, and deliberately so —
         # it asks about the DECLARATION, not about any one write, so it must
         # not be gated on a context resolving or on a site firing.

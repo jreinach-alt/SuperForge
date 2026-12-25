@@ -1,0 +1,16 @@
+# first_text - sffx_first's text screen: 28 lines, whole, from first_run's map in
+# WRAM, in a VBlank after something has changed. Game code, not engine.
+name = "first_text"
+role = "game_logic"
+depends = ["first_run", "bg_text"]
+
+[[claims.hdma]]
+name = "fr_text"
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+phase = "vblank"
+own_channel = true               # the film gate's rule (msu1_fmv2 rem-2 N2)
+
+[claims.dma]
+vblank_bytes_per_frame = 1792
+vblank_transfers_per_frame = 1

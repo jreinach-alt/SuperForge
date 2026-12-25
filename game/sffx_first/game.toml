@@ -1,0 +1,31 @@
+# sffx_first - the first run of the SuperForge FX chip on a console: one pass, no
+# buttons, eight stages, and a screen that says PLAYED OK or PROBLEM and which stage.
+# NOTHING HAS RUN ON HARDWARE YET. Everything the chip must produce is known before:
+# the expected values are the reference model's (game/sffx_first/expect.json).
+#
+# Nothing is saved: the cart type is the one without a battery, and the screen is the
+# only record. No MSU-1. After PLAYED OK, START flies sffx_hall's nave with the pad.
+#
+# `status` runs stages 1-5, 7 and 8 and holds the result; `fly` is sffx_hall's own
+# scene (its scenes/fly.asm, included from there), flown by a fixed path in stage 6.
+cart = "sffx"
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr",
+           "first_run"]
+
+[[scene]]
+id = "fly"
+features = ["sffx_view"]
+
+[[scene]]
+id = "status"
+features = ["bg_text", "backdrop", "first_text"]
+
+[[edge]]
+from = "fly"
+to = "status"
+style = "fade"
+
+[[edge]]
+from = "status"
+to = "fly"
+style = "fade"

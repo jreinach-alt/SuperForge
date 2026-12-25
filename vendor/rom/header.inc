@@ -96,12 +96,19 @@ SF_HDR_DEST = $01           ; default: $01 = North America.
 .ifdef SF_HDR_XRAM_SIZE
 .segment "XHEADER"          ; $00FFB0-$00FFBF
 .byte "SF"                  ; $FFB0 maker code (2 ASCII)
+.ifdef SF_CART_SFFX
+.byte "SFXD"                ; $FFB2 game code (4 ASCII)
+.else
 .byte "SFGS"                ; $FFB2 game code (4 ASCII)
+.endif
 .byte 0, 0, 0, 0, 0, 0      ; $FFB6 reserved
 .byte 0                     ; $FFBC expansion flash size (none)
 .byte SF_HDR_XRAM_SIZE      ; $FFBD expansion RAM size (2^N KB)
 .byte 0                     ; $FFBE special version
-.byte 0                     ; $FFBF chipset sub-type
+.ifndef SF_HDR_SUBTYPE
+SF_HDR_SUBTYPE = $00        ; the allocator emits our coprocessor's ($53) on a
+.endif                      ; SuperForge FX cart (docs/sffx.md)
+.byte SF_HDR_SUBTYPE        ; $FFBF chipset sub-type
 .endif
 
 .segment "VECTORS"          ; $00FFE0-$00FFFF

@@ -1,0 +1,55 @@
+# sffx_hall user game state.
+
+[global]
+rpt = "u16[8]"           # the last flight's result, HR_* (fly's exit writes it)
+irqs = "u16@dp"          # IRQ entries, counted by MAIN's vector stub (tests)
+
+[scene.fly]
+ex = "u16@dp"
+ey = "u16@dp"
+ez = "u16@dp"
+heading = "u16@dp"
+cycle = "u16@dp"
+shot = "u16@dp"
+bx = "u16@dp"
+by = "u16@dp"
+bz = "u16@dp"
+vx = "u16@dp"
+vy = "u16@dp"
+vz = "u16@dp"
+px = "u16@dp"
+py = "u16@dp"
+pz = "u16@dp"
+hurt = "u16@dp"
+glow = "u16@dp"
+seen = "u16[16]"         # by picture AND 3: health, hits, shot, cycle, for the bar
+hp = "u16@dp"
+hits = "u16@dp"
+blocks = "u16@dp"
+shots = "u16@dp"
+whiffs = "u16@dp"
+xh = "u16@dp"
+route = "u16@dp"
+manual = "u16@dp"
+armed = "u16@dp"         # 0 until pictures and the band IRQ have been started
+pad = "u16@dp"           # the pad the last picture's step used
+yaw = "u16@dp"           # the camera: angles, 65,536 = a turn...
+pitch = "u16@dp"
+x = "u16@dp"             # ...and its place, world units x 256
+y = "u16@dp"
+zl = "u16@dp"            # z needs 18 bits
+zh = "u16@dp"
+vturn = "u16@dp"         # what it is moving by, a picture
+vlook = "u16@dp"
+vfwd = "u16@dp"
+vside = "u16@dp"
+vrise = "u16@dp"
+s = "u16@dp"             # scratch of the step and the list: sine, cosine...
+c = "u16@dp"
+t = "u16@dp"
+k = "u16@dp"             # ...a counter
+drawn = "u16@dp"         # the picture count the text line shows
+
+[scene.status]
+num = "u16@dp"           # scratch: the number being printed
+txt = "u16[16]"          # the line being put together (32 B of ASCII)

@@ -248,6 +248,47 @@ cart_type_battery = 0x15        # $FFD6: ROM + GSU + RAM + battery — chosen
 # the engine's gsu feature runs GSU code from Game Pak RAM with RON = 0, so
 # the 65816 keeps its ROM — and its NMI — while the GSU draws.
 
+[sffx]                          # the SuperForge FX cartridge (docs/sffx.md): our
+                                # own coprocessor core. NO HARDWARE EXISTS YET:
+                                # it runs in a private emulator build only.
+                                # Consulted when the composition's cart is
+                                # "sffx" (engine/features/sffx declares it).
+ram_bytes = 0x20000             # cart RAM both sides reach: $70:0000-$71:FFFF
+                                # for the 65816, offsets 0-$1FFFF for the chip
+                                # (the chip's other 384 KB are not mapped)
+ram_bank = 0x70
+save_bytes = 0x8000             # the part a save file will cover: battery
+                                # claims must sit below it
+frame_base = 0x8000             # THE CHIP fixes the two frame stores: display
+                                # list command FRAME p draws at $8000 + $8000 p
+frame_bytes = 0x8000
+frame_buffers = 2
+io = [0x7000, 0x73FF]           # the register window, banks $00-$3F/$80-$BF
+rom_max_bytes = 0xC00000        # the chip reads 12 MB; the card's firmware
+                                # keeps the 4 MB above
+rom_cpu_bytes = 0x400000        # ...of which the 65816 sees 4 MB, linear at
+                                # $C0-$FF (and 2 MB of it as LoROM windows)
+rom_cpu_bank = 0xC0
+data_offset = 0x80000           # image offset where chip data starts: behind
+                                # the 512 KB program (vendor/rom/sffx.cfg)
+map_mode = 0x20                 # $FFD5: LoROM, slow
+cart_type = 0x17                # $FFD6: coprocessor + RAM
+cart_type_battery = 0x18        # ...+ battery: a claim declared battery = true
+subtype = 0x53                  # $FFBF: which coprocessor - ours
+xram_size = 7                   # $FFBD: 2^7 KB = 128 KB
+snes_memsel = 0                 # $420D: SLOW ROM ONLY. A FastROM read just
+                                # behind a chip slot has too little margin; no
+                                # setting turns it on (sffx.asm asserts it)
+# What one picture holds, for content tools and guides: read it from here, the
+# chip's numbers move (these are its architecture revision 1, and the emulator's).
+max_triangles = 368             # at 144 lines: min(384, 512 - picture height)
+max_vertices = 768
+max_active = 128                # triangles crossing one scanline
+min_width = 32                  # pixels: the chip draws nothing narrower, and
+                                # does not say so (SFFX_CMD_FRAME, dl.py refuse)
+abort_wait = 256                # chip clocks (4 to a master clock) without a
+                                # cart RAM write after ABORT, RESET or an error
+
 [measured]                      # written by allocator/pin_budgets.py
 # Probes: vendor/probes/probe_vblank.asm (allocator-mapped) +
 # vendor/probes/probe_cpu_ref.asm (the instrumented copy of the

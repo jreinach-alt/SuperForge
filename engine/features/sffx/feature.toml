@@ -1,0 +1,76 @@
+# sffx - the SuperForge FX cartridge: textured, lit, depth-buffered 3D from a
+# display list (docs/sffx.md). THE CHIP EXISTS ONLY IN OUR EMULATOR SO FAR.
+#
+# Composing this feature MAKES THE ROM A SUPERFORGE FX CART: `cart = "sffx"` is
+# what the allocator reads (allocate.resolve_cart). It emits the header bytes the
+# chip is recognised by, opens the $7000-$73FF register window, makes the shared
+# cart RAM claimable (claims.sffx_ram), and refuses another coprocessor, an sram
+# claim and mtap beside it. The MSU-1 composes.
+#
+# What it supplies:
+#   sffx_init                 find the chip, or say why not (nothing is written
+#                             to it unless it answered)
+#   sffx_start / sffx_poll / sffx_abort     one job at a time, never a wait loop
+#   sffx_store                a save into cart RAM, refused while a job runs
+#   sffx_clocks / sffx_hundredths           what the last picture cost
+#   sffx_dl_begin / sffx_dl_end, SFFX_CMD.. the display-list builder
+#   sffx_mtx_view / sffx_mtx_yaw            matrices from angles and a position
+# The picture reaches the screen through sffx_view.
+name = "sffx"
+role = "feature"
+cart = "sffx"
+# the power rule: tap_check looks for a multiplayer adapter at boot, and
+# sffx_init does not start the chip beside one
+depends = ["tap_check"]
+
+# The display list: built in WRAM (sfx_shadow), copied to the cart by sffx_start
+# while the chip is idle - the 65816 never writes cart RAM beside a running job.
+# Commands from the bottom, matrices from the middle.
+[[claims.sffx_ram]]
+name = "sfx_list"
+kind = "list"
+bytes = 2048
+
+[[claims.wram]]
+name = "sfx_shadow"
+bytes = 2048
+
+# Where every picture is drawn (the chip fixes the place).
+[[claims.sffx_ram]]
+name = "sfx_frames"
+kind = "frames"
+
+[[claims.dp]]
+name = "sfx_why"
+bytes = 2                # 0 = the chip runs; else SFFX_WHY_*
+
+[[claims.dp]]
+name = "sfx_buf"
+bytes = 2                # the frame store the open list draws into, 0 or 1
+
+[[claims.dp]]
+name = "sfx_len"
+bytes = 2                # command bytes of the closed list
+
+[[claims.dp]]
+name = "sfx_held"
+bytes = 2                # 1 while cart RAM is being written
+
+[[claims.dp]]
+name = "sfx_mtx"
+bytes = 2                # next free matrix byte, from the list's start
+
+[[claims.dp]]
+name = "sfx_ptr"
+bytes = 4                # a pointer for SFFX_CMD_PTR (chip form)
+
+[[claims.dp]]
+name = "sfx_cam"
+bytes = 16               # yaw, pitch (65,536 = a turn), x, y, z (s32, 24.8)
+
+[[claims.dp]]
+name = "sfx_t"
+bytes = 10               # the matrix routines' scratch
+
+[init]
+zero = ["sfx_why", "sfx_held"]

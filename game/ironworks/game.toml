@@ -1,0 +1,28 @@
+# Ironworks: SELECT transfers control from the tour.
+#   up / down   fly forward, back      left / right  turn
+#   L / R       slide                  X / B         rise, sink
+#   Y / A       look up, down          START         the result
+#
+# TWO SCENES: `fly`, and `status` - the result (PLAYED OK or PROBLEM: what), and
+# at boot instead of the flight when the chip is missing or a multiplayer adapter
+# is plugged in. In that case the chip and its RAM are never touched.
+cart = "sffx"
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr"]
+
+[[scene]]
+id = "fly"
+features = ["sffx_view"]
+
+[[scene]]
+id = "status"
+features = ["bg_text", "backdrop"]
+
+[[edge]]
+from = "fly"
+to = "status"
+style = "fade"
+
+[[edge]]
+from = "status"
+to = "fly"
+style = "fade"

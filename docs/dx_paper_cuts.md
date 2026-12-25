@@ -3357,3 +3357,119 @@ be a share of the hits, or re-run the load.
 run of a test over `gsu_copytest` fired no DMA at all: the ROM found its own
 finished result in `Saves/` and showed it. Give such a test its own
 `SF_MESEN_HOME`.
+
+## SuperForge FX SDK lane (2026-12-22)
+
+**A helper that imports the emulator core cannot share a file with symbol
+parsing — surprise, MEDIUM.** The test module imported its probe for one function
+and numpy for the scene; numpy came first and the core's loader crashed with a
+bare segmentation fault. The probe now binds the core inside `main()`, and the
+test imports `mesen_runner` before numpy. The rule is in `mesen_runner.py`'s
+notes, not where a test author looks.
+
+**A second emulator core for one cart — clunky, MEDIUM.** One process binds one
+core and the suite's is the lockstep core, so everything on this cart runs in
+child processes. A chip cart on the wrong core would have booted and politely
+said "no chip"; `vendor/sffx_core.py` turns that into an error that names the fix.
+
+**The chip's repository is GPL, this tree is zlib — surprise, LOW.** The demo's
+mesh and texture code could not be taken over. The builder and the scene here
+were written against the specification; the reference model is used by the tests
+from its own checkout (`SF_SFFX_REF`), never copied.
+
+**A rule that arrives late is cheap when one routine owns the write — easy,
+LOW.** "Write cart RAM only while the chip is idle" came after the first version
+wrote lists straight into it. Moving the builder to WRAM touched one file and no
+line of the game.
+
+**A 6-second pure-Python test module waited 9 minutes for a machine slot —
+clunky, LOW.** Emulator runs and pure-Python tests share the same four slots.
+
+**The rail count is prose in four files — clunky, LOW.** It had to be
+counted again in the merge with the audited fold.
+
+**`import-check` has no word for a module that is not a package — clunky, LOW.**
+The hall's tests load the chip's reference model from a checkout named by
+`SF_SFFX_REF`; pip has nothing to install. They use `importlib.import_module`,
+which the gate says it cannot see, with a comment and a failure that names the
+variable. An allowed-with-a-reason list would be more honest.
+
+### The wait after ABORT and errors (2026-12-23)
+
+**A missing 64-clock wait cannot be seen from outside a subroutine — surprise,
+MEDIUM.** In SlowROM a `jsr` and an `rts` take 88 master clocks, so a write made
+after `sffx_abort` returns is late enough even with the wait taken out: a test at
+that place passes with the fault planted. The twins write in the very next
+instruction after the wait, inside the routine, and there the plant is counted.
+
+**After error 6 the next job can hang for good — surprise, MEDIUM.** With
+`SFX_SLOTS=none` the second job waits for the access the first left behind and
+never reports error 6. The 8-frame bound in `sffx_view` ends it. Whether the chip
+should time that wait out is a question for its own repository.
+
+**The `CONTRACT` grammar cannot say "any width, and none set" — clunky, LOW.** `A?`
+demands a `sep`/`rep`. `sffx_wait` is only nops, so it carries prose instead.
+
+### sffx_first, the first-run ROM (2026-12-23)
+
+**A big WRAM claim turns another feature's constant into an "address" — surprise,
+LOW.** `no_literals` scans every feature's file against every game's map, so a 1,792-
+byte buffer at `$0A82` made `race_logic`'s mask `#4095` a finding in a game that does
+not use it. The claim is pinned elsewhere, with a comment.
+
+**A scene's file has to have the scene's name — clunky, LOW.** The game wraps
+`sffx_hall`'s `fly` scene in code of its own; under `scenes/` the register lint wants
+a scene of that name, beside `main.asm` it reads it against the whole game.
+
+**A test of what is on the screen should compare whole lines — easy, LOW.** Every
+fault run showed the right headline; only the exact match of "DIFFERS AT 701234" found
+the address printed one cell too far right.
+
+### sffx_first after its audit (2026-12-23)
+
+The audit report (AUDIT_FIRST_RUN_ROM_1, with the chip's review papers) found what 36
+green tests had not: a retry without a limit, one of two frame stores never checked, a
+torn picture that passed.
+
+**"Every wait has a limit" was a claim about the code I wrote, not about the code I
+called — surprise, HIGH.** The upload path's guard answers a late window by starting the
+picture again, which is right in a game and endless in a diagnostic. The limit now sits
+on the result (no new picture for a second), so it covers causes nobody listed.
+
+**Every hundredth picture is every even one or every odd one — surprise, MEDIUM.** Six
+checks at 99, 199, ... 599 all fell on store 1. The generator now refuses a set of checks
+that does not hold both.
+
+**A sum of the source says nothing about the copy — surprise, MEDIUM.** The checks read
+cart RAM; the screen shows VRAM. This tree's own rule (assert on the output region)
+applies to a ROM that tests itself as much as to a test of a ROM.
+
+**A child process of the harness crashed once on its way out — clunky, LOW.** Signal 11
+after everything was written, 1 run in 60. The probe now ends with `os._exit`.
+
+### Ironworks, warden and the cockpit (2026-12-24)
+
+**A plain reference to a global symbol switches off every later `.ifdef` on it — surprise, HIGH.** Inside
+`.scope fly`, one `.assert SFV_EARLY_GO = 1` makes ca65 note a symbol of the scope; from then on
+`.ifdef SFV_EARLY_GO` says no, without a word, and the option is silently off. Write `::SFV_EARLY_GO` for
+every use. I compared the two pacings for an hour's worth of runs before the ROMs' equal md5 gave it away:
+compare the md5 of a variant with the plain build before measuring anything.
+
+**A scripted run is not free play — surprise, HIGH.** The two maps' tests peaked at 125 of 128 triangles on a
+line and lost none. 12,000 random views a player can reach lost some in 6, and the flight ended there.
+
+**"Read from the source" gave a wrong budget — surprise, MEDIUM.** Two readings of the pacing said the chip has
+25 ms a picture. A chip slowed step by step keeps 30 pictures a second at a mean of 26 with single pictures of 32.
+The frame store comes free a display frame earlier than both readings assumed.
+
+**A new rail passes its own build and no gate list — clunky, LOW.** `rail-registered` names all five places at
+once, which made it ten minutes.
+
+**A background job outlives its script only if the script lets go of it — clunky, LOW.** A test that waits in
+the same call as a ten-minute limit is stopped with it.
+
+**A window that ends exactly where VBlank begins — surprise, HIGH.** At 128 lines the bottom upload ends on line
+224. On a slow chip the NMI then lands between that window's end and the reading of the V counter, and the
+interrupted handler goes on with the NMI's count and window type: "late", and the picture is sent again, in up to
+nine of ten pictures. At normal speed none of 3,000 pictures showed it. Running the chip slower than it is was
+meant to measure a limit and found a race.

@@ -71,6 +71,7 @@ if ("mesen_runner" not in sys.modules
     os.environ["SF_MESEN_CORE"] = _LOCKSTEP_CORE_WELL_KNOWN
 
 import mesen_runner as _mr
+import sffx_core as _sffx
 from mesen_runner import MemoryType  # re-exported for Machine users
 
 __all__ = ["Machine", "MachineError", "MemoryType", "DEFAULT_POWERON_SEED"]
@@ -282,6 +283,7 @@ class Machine:
                 "mesen_runner — it exports its resolution), or run this "
                 "Machine in its own process."
             )
+        _sffx.require(rom_abs, resolved_core)
         port1, port2, tap_slots = _mr.check_ports(port1, port2, tap_slots)
         lib = _mr._global_initialize(
             resolved_core, _mr._DEFAULT_HOME_DIR, False)

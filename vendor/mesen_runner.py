@@ -1070,6 +1070,15 @@ def _sweep_stale_homes(base: str) -> list:
 
 
 _DEFAULT_CORE_PATH = _detect_core_path()
+
+
+def _require_sffx_core(rom: str, core: str) -> None:
+    """A SuperForge FX cart needs the chip-enabled core (sffx_core.py)."""
+    try:
+        from sffx_core import require
+    except ImportError:         # imported as a package member
+        from vendor.sffx_core import require
+    require(rom, core)
 _DEFAULT_HOME_DIR = _detect_home_dir()
 
 # Default path to RetroArch + bsnes-mercury-accuracy (fallback)
@@ -2094,6 +2103,7 @@ class MesenRunner:
                 self._frame_stepping = False
 
         ensure_port2_device(self._port2)
+        _require_sffx_core(abs_path, _GLOBAL_INIT_PARAMS[0])
         loaded = self._lib.LoadRom(abs_path.encode("utf-8"), None)
         if not loaded:
             raise RuntimeError(f"Mesen2 failed to load ROM: {abs_path}")
@@ -2200,6 +2210,7 @@ class MesenRunner:
 
         # --- 1. Throwaway load: exists only so a debugger can attach --------
         ensure_port2_device(self._port2)
+        _require_sffx_core(abs_path, _GLOBAL_INIT_PARAMS[0])
         loaded = self._lib.LoadRom(abs_path.encode("utf-8"), None)
         if not loaded:
             raise RuntimeError(f"Mesen2 failed to load ROM: {abs_path}")
@@ -2230,6 +2241,7 @@ class MesenRunner:
         # --- 3. Reload while paused: fresh console, fresh (zeroed) counters,
         # first-instruction break planted before the emu thread starts.
         ensure_port2_device(self._port2)
+        _require_sffx_core(abs_path, _GLOBAL_INIT_PARAMS[0])
         loaded = self._lib.LoadRom(abs_path.encode("utf-8"), None)
         if not loaded:
             raise RuntimeError(f"Mesen2 failed to re-load ROM: {abs_path}")
@@ -3427,6 +3439,7 @@ class MesenRunner:
         os.makedirs(output_dir, exist_ok=True)
 
         ensure_port2_device(self._port2)
+        _require_sffx_core(abs_path, _GLOBAL_INIT_PARAMS[0])
         loaded = self._lib.LoadRom(abs_path.encode("utf-8"), None)
         if not loaded:
             raise RuntimeError(f"Mesen2 failed to load ROM: {abs_path}")

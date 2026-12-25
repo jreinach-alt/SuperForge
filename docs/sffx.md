@@ -1,0 +1,370 @@
+# The SuperForge FX chip, for game authors
+
+**This chip exists only in our emulator so far.** It is a coprocessor design for the FPGA of
+an FXPak Pro. No hardware runs it, no console has played any of this, and every number below
+was read from an emulator core we wrote ourselves. A game made with it today runs in that core
+and nowhere else; everywhere else it shows its refusal screen.
+
+What it gives a game: a 224 x 144 picture in 256 colours, 30 times a second, of a textured, lit,
+depth-buffered 3D world, on an otherwise ordinary cart. The 65816 writes a short *display list*
+a picture; the chip does the rest. `make sffx_hall` builds the example: a nave of lanterns the
+player flies through (`game/sffx_hall`).
+
+| piece | where |
+|---|---|
+| the cart: header, cart RAM, list builder, start / poll | `engine/features/sffx` |
+| the pictures on the screen, and the pacing | `engine/features/sffx_view` |
+| the same with a frame and a bar of the game's own | `engine/features/sffx_cockpit`, `tools/sffx/cockpit.py` |
+| meshes, textures, images, the same lists on the PC | `tools/sffx/dl.py`, `tools/sffx/colour.py` |
+| the linker config, the image's last step | `vendor/rom/sffx.cfg`, `tools/sffx/finish.py` |
+| which emulator core to use | `vendor/sffx_core.py` |
+| the chip's own specifications | its repository: SPEC_DL (display list), SPEC_GP, SPEC_PIXEL |
+
+## 1. Rules you must not break
+
+**The 65816 writes cart RAM only while the chip is idle.** A console write just behind one of the
+chip's own accesses has no proven timing margin on the cartridge's pins. The feature keeps the rule
+for you: a list is built in WRAM, and `sffx_start` copies it to the cart and starts the job in one
+call, or refuses (carry set, nothing written) while a job runs. `sffx_store` does the same for a
+save. A store to an `ES_X_` symbol anywhere else stops the build (`no_literals`, class `sffx-ram`).
+What the gate cannot see is a pointer you made yourself: do not. The emulator does see it: every job's
+line in the `SFX_LOG` file counts the bytes written beside it (`busy_writes`, section 6). Reading cart RAM, by CPU or DMA, is
+free at any time.
+
+**After a job was cut short, wait.** One byte of the chip's may still be on its way after ABORT, after
+RESET and after a job that ended with any error. For 256 chip clocks (64 master clocks) the 65816 must
+not write cart RAM, nor GO: counted from the write to CTRL, or from the first read of STATUS that shows the
+error, and nothing may be written before that read. The feature waits for you, inside `sffx_abort` and
+`sffx_poll` (172 master clocks measured, with the call; 212 across a memory refresh), and both routines
+that write cart RAM poll immediately before they write. A picture that ends well costs nothing. The
+feature never writes RESET; code that adds it must call `sffx_wait` after it.
+
+**Programs for this chip are SlowROM, always.** The console and the chip share the ROM, so a FastROM read
+right behind one of the chip's accesses gets its byte about 108 ns after /RD at the slot (calculated),
+inside the range the board's designer measured as too late, whichever build of the cartridge logic is
+loaded. A build with the newer chip-select guard can also lose a FastROM read in a long bus cycle. The
+allocator, `sffx.asm` and `finish.py` refuse a FastROM header, and `no_literals` (class
+`sffx-slowrom`) refuses any store to `$420D` that is not plainly 0, with no override. Time-critical loops
+can run from WRAM.
+
+**No wait loops.** `sffx_poll` asks once. `sffx_view` bounds every job at 8 display frames, then stops
+the chip and sets `ES_SFV_PROB`; a scene that sees it leaves for a screen that says so.
+
+**Detect first.** `sffx_init` runs once, in MAIN, before anything touches cart RAM. If `ES_SFX_WHY`
+is not 0, show a text screen and touch neither the chip nor `$70-$71`: there may be anything there.
+`game/sffx_hall/scenes/status.asm` is that screen.
+
+**No multiplayer adapter.** `mtap` does not compose, and `sffx_init` refuses when `tap_check` finds an
+adapter at boot. This is the Super FX carts' power rule, kept here as a precaution: nobody has
+measured what this chip draws. If a measurement clears it, the refusal in `allocate.resolve_cart` and
+the test in `sffx_init` are the two places.
+
+**No general-purpose DMA on channel 5**, as on every cart (docs/01).
+
+## 2. The cart
+
+`cart = "sffx"` in `game.toml` composes the feature; that makes the ROM this cart. The header is map
+mode $20, type $17 ($18 with a battery claim), sub-type $53, 128 KB of expansion RAM. One
+coprocessor a cart: `sa1`, `gsu_ram` and `sram` claims are refused beside it. **The MSU-1 composes**: it
+is no cart board, and the chip's shell keeps it. (The allocator proves the composition; no game has
+played a track while pictures render.)
+
+**ROM.** Up to 12 MB.
+
+| image offset | 65816 | what |
+|---|---|---|
+| $000000-$07FFFF | banks $00-$0F at $8000, as every rail | the program: code and the allocator's `rom` claims |
+| $080000-$3FFFFF | `$C8:0000`-`$FF:FFFF`, linear | chip data, segment `CHIP`; the 65816 can read it too |
+| $400000-$BFFFFF | none | chip data only the chip can read: `finish.py --tail FILE` |
+
+The chip addresses all of it by image offset, and that is the pointer a display list carries. So data
+behind 4 MB needs nothing special in a list; the 65816 just cannot look at it. What the 65816 needs
+from there, such as a height map, has to be stored a second time in the first 4 MB. `finish.py` pads
+the image to a power of two and writes the size byte.
+
+**Cart RAM.** 128 KB, claimed with `[[claims.sffx_ram]]`:
+
+| kind | what | placed |
+|---|---|---|
+| `frames` | the two frame stores the chip draws into (`sffx` claims them) | $70:8000 and $71:0000, fixed by the chip |
+| `list` | the display list (`sffx` claims it) | anywhere |
+| `tables` | the chip's Mode 7 tables, an HDMA source | not across a bank |
+| `data` | yours; `battery = true` to keep it | battery claims in the first 32 KB |
+
+Each claim emits `ES_X_name` (with `_BANK`, `_LONG`), its chip offset `_OFS` and its list pointer `_PTR`.
+
+## 3. What the chip draws, and how much
+
+Triangles with vertices in 16-bit world units; textures of up to 256 x 256 texels, wrapped or clamped;
+flat colours; cutouts (texel 0 is a hole); camera-facing sprites; light baked into the vertices or one
+directional light; distance fog. All of it depth-tested per pixel and perspective-correct. No
+transparency, no filtering, no mip-maps: keep textures near one texel a pixel or they shimmer.
+`tools/sffx/mip.py` already makes the smaller copies a later chip will pick from, and `dl.material` takes their
+mode byte; today's chip ignores both. `tools/sffx_shimmer.py` measures the shimmer: on `ironworks`' far floors a
+step of a sixteenth of a unit changes the picture about 30 times more than the floor's movement would.
+
+**Limits a picture** (one place holds the first three: `[sffx]` in `allocator/substrate.toml`, emitted
+as `SF_SFFX_MAX_TRIANGLES`, `_VERTICES` and `_ACTIVE`):
+
+- **368 triangles** (at 144 lines) and **768 vertices** that survive culling, clipping and back-face
+  removal. Ordinary content has about 1.9 vertices a triangle, so the two run out together.
+- **128 triangles crossing any one scanline** (error 5). A view down a long room can reach this before
+  the stores fill, because everything far away sits on the few lines round the horizon. The demo's
+  worst line has 108 with only 240 triangles in the picture. Coarser distant detail is the cure.
+- 32 cutout spans on a line; 64 vertices a VERTS command.
+- **A picture is at least 32 pixels wide.** The chip does not refuse a narrower one, so `SFFX_CMD_FRAME`
+  and `dl.cmd` do. `SFFX_CMD` does not take FRAME, so the check cannot be passed by.
+- 128 commands (END included) and 32 matrices a list, by `sffx`'s layout. Bulk goes into lists in ROM
+  that yours CALLs; they do not count here.
+- A texture may repeat over at most 767 texels within one triangle.
+
+What does not fit is left out (errors 3, 4, 5): the picture still completes and is shown. After errors 1
+(bad command), 2 (bad pointer) and 6 (the memory did not answer for 24 ms) it is broken off: it is not
+shown and no further one is started. `ES_SFV_PROB` becomes `SFV_BAD_ERROR` either way, and the demos then
+leave for their PROBLEM page. A game that would rather lose a triangle than stop defines `SFV_COUNT_LOST`
+(section 4): errors 3, 4 and 5 are then counted and the flight goes on.
+
+**Programs for the geometry processor.** The SDK ships none and has no assembler for them: every picture
+runs the chip's built-in program. If you load your own (PROGRAM), it must read SYNC before it HALTs;
+otherwise a byte can land after a job that reported no error, and no wait covers that.
+
+**Time.** A picture is up for 33.3 ms, but the chip cannot use all of it: it starts right after a flip, or
+later, and is only looked at twice a display frame. Measured with `ironworks`' ride on a chip slowed down step
+by step (a private emulator build that drops a share of its memory slots; 1,300 display frames each):
+
+| the chip's times: mean, 95 % under, worst | slow pictures as it is | with `SFV_EARLY_GO` (section 4) |
+|---|---|---|
+| 26.2, 31.0, 32.6 ms | 0 of 646 | 0 of 646 |
+| 28.5, 31.9, 34.7 ms | 38 of 626 | 0 of 645 |
+| 30.7, 33.4, 36.5 ms | 120 of 585 | 7 of 642 |
+| 32.1, 35.7, 38.8 ms | 320 of 485 | 26 of 632 |
+
+`warden` at 144 lines behaves the same: with the option, no slow picture at a mean of 31.6 ms and a worst of 33.5,
+where the old pacing shows 75 of 610.
+
+So single pictures of 32 ms pass, because an upload does not begin until a display frame after the chip should
+be done; it is the mean that counts: **up to 26 ms as it is, 30 with the option.** One case is tighter: started
+in the other of its two steps, the old pacing shows one slow picture the first time a job takes more than
+25.8 ms, and none after that.
+
+What pictures cost, measured with
+`sffx_hall`, 1,970 pictures of a flight with random buttons (66 s; 8 to 240 triangles, 458
+vertices in the fullest pictures), by the chip's own clock counter:
+
+| memory the console leaves the chip | emulator switches | mean | 95 % under | worst | pictures late |
+|---|---|---|---|---|---|
+| what a simulation of the cart's shell gives (the model's default) | none | 14.5 ms | 19.6 | **21.4** | 0 |
+| one access a bus cycle, DMA included | `SFX_SLOTS_PER_CYCLE=1` | 16.3 ms | 20.6 | 22.3 | 0 |
+| two a bus cycle | `SFX_SLOTS_PER_CYCLE=2` | 12.1 ms | 16.6 | 19.2 | 0 |
+| one a bus cycle, none during DMA | `SFX_SLOTS_PER_CYCLE=1 SFX_SLOTS_DMA=0` | 22.0 ms | 27.5 | 34.8 | 44 |
+
+Which row is true is a question for the console. **Plan for 24 ms in the second row** and there is some
+room for the last. The cheapest pictures of that flight, a wall close up with about ten triangles, took
+9.4 ms in the first row; the rest is what visible pixels and triangles add. The line over the demo's picture shows every picture's real cost.
+
+The 65816's side: three DMA windows take 16 KB a display frame, about 115 of 262 lines, all of it in
+the black bands and VBlank; copying a list costs about 56 master clocks a byte (400 bytes: 16 lines).
+
+## 4. A scene
+
+```toml
+cart = "sffx"
+globals = ["scene_mgr", "input", "fade", "text_dp", "font_rom", "enter_scr"]
+[[scene]]
+id = "fly"
+features = ["sffx_view"]
+```
+
+MAIN calls `tap_check_init`, then `sffx_init`. The ROM's IRQ vector goes to `sfv_irq`, its NMI hook calls
+`sfv_nmi`. In the scene: `sfv_arm` at enter; on the first tick `sfv_start` and the band interrupt;
+`sfv_disarm` at exit. Every tick:
+
+```asm
+    jsr sfv_can_build               ; C = 1: the last list still waits
+    bcs @done
+    jsr my_step                     ; one step of the game's world a picture
+    lda z:ES_SFV_GO                 ; the number of the picture being built
+    and #1
+    jsr sffx_dl_begin               ; X = the cursor; keep it
+    SFFX_CMD_FRAME 224, 144, 0      ; always first
+    SFFX_CMD SFFX_PALETTE, 0, 0, MY_PALETTE
+    lda z:ES_SFV_GO
+    bne :+
+    SFFX_CMD SFFX_CALL, 0, 0, MY_SETUP
+:   jsr sffx_mtx_view               ; SFFX_YAW, _PITCH, _POSX/Y/Z -> a matrix
+    SFFX_CMD_PTR SFFX_VIEW, 0, 0
+    SFFX_CMD SFFX_CALL, 0, 0, MY_WORLD
+    SFFX_CMD SFFX_DRAW, 0, 0, 0
+    jsr sffx_dl_end
+    jsr sfv_submit                  ; copied and started when the chip is free
+@done:
+```
+
+- **The first list** after `sfv_start` sets COLORMAP, PROJ and every MATERIAL. The chip keeps them (and
+  the light and fog) from then on. Baked into one list in ROM, that is one CALL.
+- **Every list** sets FRAME and PALETTE first and ends with DRAW. A CALL never disturbs the caller.
+- `SFFX_CMD op, p, w, pointer` takes the four fields of SPEC_DL's table; `SFFX_CMD_PTR` takes the pointer
+  from `ES_SFX_PTR`. All macros keep X as the cursor and use A.
+- A moving object is a matrix and a CALL: put its place in the position words, its angle in A,
+  `jsr sffx_mtx_yaw`, `SFFX_CMD_PTR SFFX_MODEL, 0, 0`, CALL. Do it after the camera's VIEW.
+- A CULL in front of each piece of world skips it for 1 test instead of its vertices. `Mesh.culled`
+  writes it. Pick levels of detail on the 65816, by distance, as `fly_list` does with its bays.
+
+**The line of text**: 32 tilemap words in `ES_SFV_TEXT`, then `ES_SFV_TEXTON` = 1; wait for it to be 0
+before the next. Characters are `SFV_T_ATTR | SFV_FONT_TILE + c - 32`, space to underscore.
+
+**Two choices**, made by a symbol in `main.asm`, outside every scope, before the scenes are included. Without
+them `sffx_view` is byte for byte what it was.
+
+- `SFV_EARLY_GO`: up to five more looks at the chip in mid-picture, while a job of an earlier display frame
+  runs, so that a list that waits starts as soon as the chip is done and its frame store free. They cost
+  about 2.5 lines of 65816 time a display frame. **New games should define it**; the value chooses the delay:
+  - `1`: always 5 display frames from the pad to the screen, and the chip has all of its time. The game builds
+    each list a display frame ahead, so however long its own step takes costs the chip nothing.
+  - `2`: always 4 display frames, the most direct. The list is built just before the chip starts on it, so
+    the time of the game's own step comes off the chip's.
+- `SFV_COUNT_LOST = address`: the long address of a word of yours that counts pictures which lost triangles.
+
+**A frame round the picture.** `sffx_cockpit` in place of `sffx_view`, and `SFV_PICTURE = 144`, `136` or
+`128` in `main.asm`. The 16 pixels on each side of the picture are the frame's, at no cost. At 144 the picture
+keeps all its lines and the frame may draw over it, where its tiles are not clear. At 136 and 128 a bar of 16
+or 30 lines lies right under the picture, 256 wide; that is paid for in picture lines, because the picture is
+uploaded in the black ones.
+
+| picture | bar | black, above and below | the chip's time (`warden`, five runs) |
+|---|---|---|---|
+| 144 | none: figures over the picture's edge | 40 and 40 | 17.8 ms mean, 21.0 worst |
+| 136 | 16 | 36 and 36 | 17.3 and 20.2 |
+| 128 | 30 | 34 and 32 | 16.7 and 19.6 |
+
+Draw the frame as an array of colour numbers 0-31 and pack it with `tools/sffx/cockpit.py`
+(`tools/gen_warden_frame.py` is the example); give its bank and address to `sfv_arm` in place of the font's,
+and its 32 colours to `colour.make(..., reserved=)`. 80 tiles at 144 lines, 122 at 136, 166 at 128. Two rows are
+live, the bar's or, at 144, the picture's last two: map words in `ES_SFV_TEXT`, 64 bytes a row, then `ES_SFV_TEXTON` = 1. FRAME, PROJ and the frame's palette
+have to say the same height. The frame changes colour with the picture's palette: send one whose first 32
+words differ. The line of text is not there.
+
+**What it cost**: `ES_SFV_DIAG` holds the last and the dearest picture (`SFV_D_CLOCKS`, `SFV_D_WORST`;
+`sffx_hundredths` turns either into hundredths of a millisecond), pictures shown in the last second,
+late windows, short transfers, slow pictures, the chip's last error.
+
+**Latency**, from the tick that reads the pad to the first display frame of the picture: 5 display frames, or 6
+if the first pictures were slow; always 5 with `SFV_EARLY_GO = 1` and always 4 with 2.
+
+## 5. The world, on the PC
+
+`tools/gen_sffx_hall.py` is the worked example, about 400 lines with its textures.
+
+```python
+texels, colormap, palette = colour.make(textures, shade)   # RGB in, 255 texel values out
+img = dl.Image()                                           # chip data from offset $080000
+wall_tex = img.add(texels["wall"].tobytes())
+m = dl.Mesh()
+m.quad(corner, u, v, (128, 128), WALL, light, cells=(2, 2))
+wall = img.add_list(m.culled(img))                         # -> what SFFX_CALL wants
+```
+
+- World space has y up. A quad's front is where u x v points; a polygon's corners run clockwise seen
+  from its front.
+- `shade(rgb, light)` is the look of the game: what a colour becomes in the dark and in full light.
+  Palette words 0 to 2 are taken (black, the text line's ink and paper).
+- Split big surfaces near the camera (`cells`) for baked light, not for texture: perspective is exact.
+- The image's equates go into a generated `.inc`; `.incbin` the data in segment `CHIP` and assert it lies
+  at `SF_SFFX_DATA_LONG`.
+
+`dl.view_matrix`, `dl.yaw_matrix` and `dl.List` are the 65816 builder again in the same integers. A test
+can fly the game, read its lists out of cart RAM and compare every byte.
+
+## 6. Running and testing it
+
+One process binds one emulator core. Both harness interfaces refuse a chip cart on a core without the
+chip, naming what to do; without that check the game would only show its refusal screen.
+
+    SF_SFFX_CORE   the chip-enabled MesenCore.so (built by mesen/apply.sh in the chip's repository)
+    SF_SFFX_REF    a checkout of that repository, for tests that compare pictures
+
+The core has to know revision 2 of the chip's contract; an older one is refused. `SFX_LOG=FILE` makes it
+append a line a job: clocks, triangles, the busiest scanline, `error`, `busy_writes`. Delete the file
+first, and assert that `error` and `busy_writes` are 0 in every line. `early_writes` must be 0 too: a wait
+after ABORT or an error that was cut short gets a line of its own. `SFX_SLOTS=none` gives the chip no
+memory, so that a job ends with error 6: the way to see your game's answer to a broken chip.
+
+Start a child process with `sffx_core.child_env()` as its environment, as `tests/test_sffx_hall.py` does
+with `tests/sffx_probe.py`. Worth asserting in any game: the lists against your own oracle; VRAM and
+CGRAM against the reference model for a few pictures; no late window and no slow picture over a long
+flight; the refusal screen on a cart without the chip. `build/sffx_hall_late.sfc` is the demo with
+planted late windows: it proves the guards, and is not for playing. Nor are `sffx_hall_wait.sfc` and
+`sffx_hall_nowait.sfc`: the first writes cart RAM in the next instruction after each wait, the second
+does so with the wait taken out, which the emulator has to report.
+
+`SFX_TEST_NEVER_ENDS=N` makes every job from number N on set BUSY and never finish, for a game's own bound on
+waiting. `early_go` in the log counts GOs written inside the wait of section 1: 0 as well.
+
+## 7. What is open
+
+- Everything about hardware: the chip, its timing on the bus, its power draw.
+- Whether the console leaves the chip memory accesses during DMA (the table in section 3).
+- PAL runs by construction (25 pictures a second) and has not been measured.
+- Only the 224 x 144 mode has presentation code. The chip's 60-a-second modes and its Mode 7 tables
+  have none yet.
+- No sound has been played while pictures render, neither SPC nor MSU-1.
+
+## 8. The first run on a console: `sffx_first`
+
+`make sffx_first` builds the ROM for the chip's first run on real hardware. One launch, no buttons,
+about 31 seconds, eight stages; the first one that fails ends the run (one exception below), and the screen that stays up
+says PLAYED OK or PROBLEM and which stage. Nothing is saved, so that screen is the record. The run
+itself needs a card-ready core and the owner's go-ahead; the ROM comes with a README of its own.
+
+| stage | what it does | time |
+|---|---|---|
+| 1 ROM SUM | reads the whole image through `$00-$1F` and compares it with a sum stamped at build; the chip has not been touched | 2.2 s |
+| 2 CART RAM | fills all 128 KB with a pattern in which every word is different, reads it back; then its complement | 2.0 s |
+| 3 CHIP | identity, interface version, not busy, PROBE, four products of its multiplier | 0.1 s |
+| 4 FIRST JOB | the smallest job there is: four lines of Mode 7 tables. Every byte, and the pattern round them | 0.1 s |
+| 5 FIRST PICTURE | one picture, not shown; the sum of its frame store | 0.2 s |
+| 6 PICTURES | 600 pictures on a fixed path, shown; six of them, three from each frame store: the store's sum, then VRAM and CGRAM against the store | 23 s |
+| 7 ABORT | a picture stopped after 10 ms (after 5, then 2, if it was done by then), the next one's sum | 1.0 s |
+| 8 AFTER | the ROM's sum again, and all 128 KB of cart RAM: stage 2's pattern in the 60 KB nobody writes to, stage 4's output, the last list, both frame stores | 2.4 s |
+
+- The values come from the chip's reference model: `tools/gen_sffx_first.py expect` writes
+  `game/sffx_first/expect.json`, which is committed with a hash of what it depends on. A build that would
+  draw other pictures stops.
+- **The sum**: A = A rotated left + the next word; every 32 bytes a second word adds A. Any one wrong word
+  changes the first, words that changed places the second.
+- **Late pictures** are counted, not judged, up to 60 of 600. The slowest memory the emulator can model
+  (one access a bus cycle, none during DMA) makes 46 late and its default none, so more than 60 means the
+  chip gets less memory than any case we know. A late picture is still a right picture, so too many do not
+  end the run: stages 7 and 8 follow, and the verdict comes at the end.
+- **The stops.** At the six checked pictures the flight stands still for 0.4 s: the frame store takes three
+  display frames to add up, longer than it lives while pictures flow, and the read-back brings 4 KB of
+  VRAM a VBlank. That comparison covers every byte of the six pictures as it lies in video memory, in both
+  VRAM buffers, and their colours. It does not cover the 594 others, the registers that choose what is
+  shown, or anything in time: a tear at the swap, a flicker. The ROM's README asks for eyes and a camera.
+- **Waits.** Every wait for the chip or for a picture has a limit. The two without one in code wait for the
+  console itself: its VBlank, and the end of its automatic pad read. The table below lists them all.
+- **The bus never stands still.** The cart's ROM memory must not stay selected for more than 8 microseconds
+  without a break, and gets one when address bit 1 changes. So this ROM has no DMA from a fixed address and
+  no wait loop of two or three bytes; two tests scan the image for them. The one exception is the WAI that
+  waits for VBlank, up to a display frame.
+- A chip that finishes before all three aborts is not at fault: stage 7 reads NOT TESTED, under PLAYED OK.
+- Stage 2 writes cart RAM directly: no job has been started since power-on or RESET, and nothing has been
+  written to the chip. Stage 7 begins by putting the pattern into the list area the same way, the chip being
+  idle. No other code besides `sffx` writes there.
+- There is one build and no test hook. `tests/test_sffx_first.py` makes a fault in every stage from outside:
+  a changed ROM byte, a stuck cart RAM bit, a dead address line, another core, the emulator's switches.
+
+Every wait in the ROM:
+
+| wait | where | limit |
+|---|---|---|
+| WAI for VBlank | `sm_frame_sync` | one display frame, 16.6 ms; none in code, the console's interrupt ends it |
+| automatic pad read | `input_read`, polls `$4212` bit 0 | about three lines; none in code, the console ends it |
+| a chip job, stages 4, 5 and 7 | `run_job`, one poll a frame | 8 display frames, then ABORT and THE CHIP DID NOT ANSWER |
+| a chip job, stage 6 and the free flight | `sffx_view` | 8 display frames, then the same |
+| no new picture, stage 6 and the free flight | `watch` | 60 display frames, then PICTURE nnn WAS NOT SHOWN, or LAST FLIGHT: STOOD STILL |
+| a piece of a read-back | `read_back` | 60 display frames, then PICTURE nnn CANNOT BE READ |
+| before the abort, stage 7 | `stage_abort`, reads `$4212` each pass | 10, 5 and 2 ms, once each at most |
+| after an ABORT or a chip error | `sffx_wait`, straight-line code | 172 master clocks, 8 microseconds |
+| boot settle; each fade | main loop, a WAI a frame | about 20 display frames; about 15 |
+| the result screen | main loop, a WAI a frame | none, on purpose: it stays until power-off |

@@ -1,0 +1,45 @@
+# first_run - sffx_first's own claims: the cart RAM it tests, its table of expected
+# values, and its text (docs/sffx.md, section 8). Game code, not engine: no other
+# game has a use for it. Global: stage 6 writes the text from the other scene.
+name = "first_run"
+role = "game_logic"
+
+# ALL of the 128 KB the console can reach is claimed: sffx has the frame stores and
+# the list, this the table job's output and the rest. Stage 2 fills the rest with a
+# pattern, the chip has no business there, and stage 8 looks at it again.
+[[claims.sffx_ram]]
+name = "fr_tab"
+kind = "tables"
+bytes = 2048
+
+[[claims.sffx_ram]]
+name = "fr_guard_a"
+kind = "data"
+bytes = 32768
+
+[[claims.sffx_ram]]
+name = "fr_guard_b"
+kind = "data"
+bytes = 28672
+
+# The stamp (the ROM's own sum) and what the chip has to produce: made from
+# game/sffx_first/expect.json by tools/gen_sffx_first.py. The stamp is the first 32
+# bytes of a ROM window: the size keeps this blob ahead of the font in it.
+[[claims.rom]]
+name = "first_exp"
+bytes = 2112
+
+# A piece of the shown picture, read back out of VRAM or CGRAM at a stop of stage 6.
+[[claims.wram]]
+name = "fr_back"
+bytes = 4096
+at = 0x4000
+dma_source = true
+
+# The text screen: 28 lines of 32 cells. Pinned, because unpinned it covers $0FFF,
+# which another feature uses as a mask and no_literals then reads as this address.
+[[claims.wram]]
+name = "fr_map"
+bytes = 1792
+at = 0x3000
+dma_source = true

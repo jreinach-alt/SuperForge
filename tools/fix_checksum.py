@@ -60,6 +60,9 @@ def _sum_mirrored(data: bytes) -> int:
     Anyone who needs it should implement it against a real ROM of that size
     and a test that fails without it."""
     n = len(data)
+    if n == 12 << 20:       # a SuperForge FX image above 8 MB (docs/sffx.md),
+        head = 8 << 20      # the one other size: 8 MB, and 4 MB counted twice
+        return sum(data[:head]) + 2 * sum(data[head:]) & 0xFFFF
     if n & (n - 1):
         raise SystemExit(
             f"fix_checksum: {n} B is not a power of two. The mirrored-sum "
@@ -143,6 +146,9 @@ def _check_rom_size(image: bytes, path: Path) -> None:
     header would be certifying the lie."""
     n = image[OFF_ROMSIZE]
     declared = declared_size(image)
+    if len(image) == 12 << 20 and n == 14 and image[HDR - 1] == 0x53:
+        return          # a SuperForge FX image above 8 MB: 12 MB is its largest
+                        # size, and the byte can only name the 16 above it
     if declared != len(image):
         shown = f"{declared} B" if declared is not None else f"2^{n} KB"
         raise SystemExit(

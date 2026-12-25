@@ -48,7 +48,7 @@ LD65    := ld65
 	msu1_demo msu1-busysim msu1-content \
 	msu1_fmv_demo msu1-fmv-busysim msu1-fmv-content \
 	last_light last-light-content \
-	gsu_demo gsu_m7_demo alpenglow gsu_copytest mtap-probe stomper scroll_run brawler \
+	sffx_hall sffx_first gsu_demo gsu_m7_demo alpenglow gsu_copytest mtap-probe stomper scroll_run brawler \
 	split_h_matrix_demo split_h_persp3_demo \
 	svd-assets split_v_demo svd-nowin split_v_seamtrial \
 	split_h_demo shd-autodemo shp-assets split_h_persp_demo shp-autodemo \
@@ -1153,6 +1153,123 @@ msu1-content: $(BUILD)/msu1_demo.sfc $(BUILD)/mode7_flight.sfc \
 		$(BUILD)/racer.sfc $(BUILD)/platformer_stream.sfc \
 		$(BUILD)/railshooter.sfc
 	$(PY) tools/gen_msu1_content.py --rom $(BUILD)/msu1_demo.sfc
+
+# ---- sffx_hall: textured 3D flown live on the SuperForge FX chip (docs/sffx.md)
+# NO HARDWARE EXISTS: the chip is in a private emulator core (vendor/sffx_core.py).
+# The chip data is one blob from tools/gen_sffx_hall.py, linked at image offset
+# $080000 (sffx.cfg's CHIP segment); finish.py sizes the image.
+SFXH      := game/sffx_hall
+SFXH_MAP  := $(BUILD)/sfxh
+SFXH_GEN  := $(BUILD)/sfxh_gen
+SFXH_ASM  := $(SFXH)/main.asm $(wildcard $(SFXH)/scenes/*.asm) \
+             $(wildcard engine/features/*/*.asm)
+SFXH_INC  := -I $(SFXH_MAP) -I $(SFXH_GEN) -I $(VROM) -I $(SFXH) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/irq -I engine/features/tap_check \
+		-I engine/features/blank_bands \
+		-I engine/features/sffx -I engine/features/sffx_view
+
+$(SFXH_MAP)/engine_state_globals.inc $(SFXH_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(SFXH)/game.toml \
+		$(SFXH)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SFXH) --features-dir engine/features \
+		--out $(SFXH_MAP)
+
+$(SFXH_GEN)/sffx_hall.bin $(SFXH_GEN)/sffx_hall.inc $(SFXH_GEN)/sffx_sin.inc: \
+		tools/gen_sffx_hall.py tools/sffx/dl.py tools/sffx/colour.py | $(BUILD)
+	$(PY) tools/gen_sffx_hall.py $(SFXH_GEN)
+	$(PY) tools/sffx/dl.py sin $(SFXH_GEN)/sffx_sin.inc
+
+$(BUILD)/sffx_hall.sfc: $(SFXH_ASM) $(SFXH)/hall.inc \
+		$(SFXH_MAP)/engine_state_globals.inc \
+		$(SFXH_GEN)/sffx_hall.bin $(SFXH_GEN)/sffx_hall.inc \
+		$(SFXH_GEN)/sffx_sin.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sffx.cfg tools/sffx/finish.py | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SFXH_MAP)/symbol_map.json $(SFXH_ASM)
+	$(CA65) $(SFXH_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFXH_GEN) \
+		-o $(BUILD)/sffx_hall.o $(SFXH)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/sffx_hall.lbl -o $@ $(BUILD)/sffx_hall.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+# The twin with a planted late window now and then (SFV_LATE_SIM, sffx_view.asm):
+# the guards have to catch it and the picture has to come up whole all the same.
+$(BUILD)/sffx_hall_late.sfc: $(BUILD)/sffx_hall.sfc
+	$(CA65) $(SFXH_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFXH_GEN) -D SFV_LATE_SIM=1 \
+		-o $(BUILD)/sffx_hall_late.o $(SFXH)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -o $@ $(BUILD)/sffx_hall_late.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+# Two more twins for the wait after ABORT and after an error (sffx_wait): _wait
+# stops the chip in mid-picture and writes cart RAM the moment the wait is over;
+# _nowait is the same with the wait taken out, which the emulator has to notice.
+$(BUILD)/sffx_hall_wait.sfc $(BUILD)/sffx_hall_nowait.sfc: \
+		$(BUILD)/sffx_hall_%.sfc: $(BUILD)/sffx_hall.sfc
+	$(CA65) -g $(SFXH_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFXH_GEN) -D SFFX_WAIT_SIM=1 \
+		$(if $(filter nowait,$*),-D SFFX_WAIT_PLANT=1) \
+		-o $(BUILD)/sffx_hall_$*.o $(SFXH)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/sffx_hall_$*.lbl -o $@ $(BUILD)/sffx_hall_$*.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+sffx_hall: $(BUILD)/sffx_hall.sfc $(BUILD)/sffx_hall_late.sfc \
+		$(BUILD)/sffx_hall_wait.sfc $(BUILD)/sffx_hall_nowait.sfc
+
+# ---- sffx_first: the SuperForge FX chip's first run on a console (docs/sffx.md, 8)
+# sffx_hall's scene and chip data, two display lists more, and the values the chip has
+# to produce (game/sffx_first/expect.json, the reference model's). The last step
+# stamps the ROM's own sum into it. No -D anywhere: there is one build of this ROM.
+SFX1      := game/sffx_first
+SFX1_MAP  := $(BUILD)/sfx1
+SFX1_GEN  := $(BUILD)/sfx1_gen
+SFX1_ASM  := $(SFX1)/main.asm $(wildcard $(SFX1)/scenes/*.asm) \
+             $(SFXH)/scenes/fly.asm $(wildcard engine/features/*/*.asm)
+SFX1_INC  := -I $(SFX1_MAP) -I $(SFX1_GEN) -I $(VROM) -I $(SFX1) -I $(SFXH) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/irq -I engine/features/tap_check \
+		-I engine/features/blank_bands \
+		-I engine/features/sffx -I engine/features/sffx_view
+
+$(SFX1_MAP)/engine_state_globals.inc $(SFX1_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(SFX1)/game.toml \
+		$(SFX1)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SFX1) --features-dir engine/features \
+		--out $(SFX1_MAP)
+
+$(SFX1_GEN)/sffx_first.bin $(SFX1_GEN)/sffx_first.inc $(SFX1_GEN)/first_exp.bin \
+		$(SFX1_GEN)/sffx_hall.inc $(SFX1_GEN)/sffx_sin.inc: \
+		tools/gen_sffx_first.py tools/gen_sffx_hall.py tools/sffx/dl.py \
+		tools/sffx/colour.py $(SFX1)/expect.json | $(BUILD)
+	$(PY) tools/gen_sffx_first.py data $(SFX1_GEN)
+	$(PY) tools/sffx/dl.py sin $(SFX1_GEN)/sffx_sin.inc
+
+$(BUILD)/sffx_first.sfc: $(SFX1_ASM) $(SFX1)/first.inc $(SFXH)/hall.inc \
+		$(SFX1_MAP)/engine_state_globals.inc \
+		$(SFX1_GEN)/sffx_first.bin $(SFX1_GEN)/sffx_first.inc \
+		$(SFX1_GEN)/first_exp.bin $(SFX1_GEN)/sffx_hall.inc \
+		$(SFX1_GEN)/sffx_sin.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sffx.cfg tools/sffx/finish.py | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SFX1_MAP)/symbol_map.json $(SFX1_ASM)
+	$(CA65) $(SFX1_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFX1_GEN) \
+		-o $(BUILD)/sffx_first.o $(SFX1)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/sffx_first.lbl -o $@ $(BUILD)/sffx_first.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+	$(PY) tools/gen_sffx_first.py stamp $@
+	$(PY) tools/fix_checksum.py --check $@
+
+sffx_first: $(BUILD)/sffx_first.sfc
 
 # ---- msu1_fmv_demo: 8bpp FMV in a forced-blank letterbox (docs/105) -
 # 224x144, 256 colours a frame, 30 fps NTSC / 25 fps PAL, streamed from the
@@ -4266,6 +4383,7 @@ gates: | $(BUILD)
 	run msu1_demo; \
 	run msu1_fmv_demo; run last_light; \
 	run gsu_demo; run gsu_m7_demo; run alpenglow; run gsu_copytest; \
+	run sffx_hall; run sffx_first; run ironworks; run warden; \
 	run stomper; \
 	run scroll_run; run split_h_demo; run shd-autodemo; \
 	run brawler; \
@@ -4287,7 +4405,7 @@ gates: | $(BUILD)
 	for rom in microzero room breaker shmup platformer split_v_fight m7_dungeon \
 	           split_h_2p_demo mode7_explore platformer_stream hud_game \
 	           scroller lakeside heathaze smelter mill aurora camera_follow maze jumper patrol sprite_game \
-	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof \
+	           four_pads sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1_fmv_demo last_light gsu_msu_proof sffx_hall sffx_first ironworks warden \
 	           stomper scroll_run brawler \
 	           split_h_matrix_demo split_h_persp3_demo split_v_demo \
 	           split_v_seamtrial split_h_demo split_h_persp_demo \
@@ -4464,7 +4582,7 @@ test: toy microzero room probes breaker shmup platformer split_v_fight \
 	m7_dungeon split_h_2p_demo sh2-variants mode7_explore platformer_stream \
 	hud_game scroller lakeside heathaze smelter mill mill-direct aurora camera_follow maze jumper patrol sprite_game \
 	four_pads fp-labels mtap-probe sa1_demo sa1_boost_demo nightwheel gsu_demo gsu_m7_demo alpenglow gsu_copytest msu1_demo msu1-busysim \
-	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof \
+	msu1_fmv_demo msu1-fmv-busysim last_light gsu_msu_proof sffx_hall sffx_first ironworks warden \
 	stomper \
 	scroll_run brawler split_h_matrix_demo split_h_persp3_demo \
 	split_v_demo svd-nowin split_v_seamtrial split_h_demo shd-autodemo \
@@ -4803,3 +4921,84 @@ $(BUILD)/rpg.sfc: $(RPG_ASM) $(RPG_MAP)/engine_state_globals.inc \
 	$(PY) tools/fix_checksum.py $@
 
 rpg: $(BUILD)/rpg.sfc
+
+.PHONY: ironworks
+ironworks: $(BUILD)/ironworks.sfc
+SFXI      := game/ironworks
+SFXI_MAP  := $(BUILD)/iron
+SFXI_GEN  := $(BUILD)/iron_gen
+SFXI_ASM  := $(SFXI)/main.asm $(wildcard $(SFXI)/scenes/*.asm) \
+             $(wildcard engine/features/*/*.asm)
+SFXI_INC  := -I $(SFXI_MAP) -I $(SFXI_GEN) -I $(VROM) -I $(SFXI) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/irq -I engine/features/tap_check \
+		-I engine/features/blank_bands \
+		-I engine/features/sffx -I engine/features/sffx_view
+
+$(SFXI_MAP)/engine_state_globals.inc $(SFXI_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(SFXI)/game.toml \
+		$(SFXI)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SFXI) --features-dir engine/features \
+		--out $(SFXI_MAP)
+
+$(SFXI_GEN)/ironworks.bin $(SFXI_GEN)/ironworks.inc $(SFXI_GEN)/sffx_sin.inc: \
+		tools/gen_ironworks.py tools/gen_sffx_hall.py tools/sffx/dl.py tools/sffx/colour.py | $(BUILD)
+	$(PY) tools/gen_ironworks.py $(SFXI_GEN)
+	$(PY) tools/sffx/dl.py sin $(SFXI_GEN)/sffx_sin.inc
+
+$(BUILD)/ironworks.sfc: $(SFXI_ASM) $(SFXI)/hall.inc \
+		$(SFXI_MAP)/engine_state_globals.inc \
+		$(SFXI_GEN)/ironworks.bin $(SFXI_GEN)/ironworks.inc \
+		$(SFXI_GEN)/sffx_sin.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sffx.cfg tools/sffx/finish.py | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SFXI_MAP)/symbol_map.json $(SFXI_ASM)
+	$(CA65) $(SFXI_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFXI_GEN) \
+		-o $(BUILD)/ironworks.o $(SFXI)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/ironworks.lbl -o $@ $(BUILD)/ironworks.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@
+
+.PHONY: warden
+warden: $(BUILD)/warden.sfc
+SFXW      := game/warden
+SFXW_MAP  := $(BUILD)/ward
+SFXW_GEN  := $(BUILD)/ward_gen
+SFXW_ASM  := $(SFXW)/main.asm $(wildcard $(SFXW)/scenes/*.asm) \
+             $(wildcard engine/features/*/*.asm)
+SFXW_INC  := -I $(SFXW_MAP) -I $(SFXW_GEN) -I $(VROM) -I $(SFXW) \
+		-I engine/features/scene_mgr -I engine/features/input \
+		-I engine/features/fade -I engine/features/bg_text \
+		-I engine/features/irq -I engine/features/tap_check \
+		-I engine/features/blank_bands \
+		-I engine/features/sffx -I engine/features/sffx_view \
+		-I engine/features/sffx_cockpit
+
+$(SFXW_MAP)/engine_state_globals.inc $(SFXW_MAP)/symbol_map.json: \
+		allocator/substrate.toml allocator/allocate.py allocator/schemas.py \
+		$(wildcard engine/features/*/feature.toml) $(SFXW)/game.toml \
+		$(SFXW)/state.toml | $(BUILD)
+	$(PY) allocator/allocate.py --game $(SFXW) --features-dir engine/features \
+		--out $(SFXW_MAP)
+
+$(SFXW_GEN)/warden.bin $(SFXW_GEN)/warden.inc $(SFXW_GEN)/sffx_sin.inc: \
+		tools/gen_warden.py tools/gen_warden_frame.py tools/sffx/cockpit.py tools/gen_ironworks.py tools/gen_sffx_hall.py tools/sffx/dl.py tools/sffx/colour.py | $(BUILD)
+	$(PY) tools/gen_warden.py $(SFXW_GEN)
+	$(PY) tools/sffx/dl.py sin $(SFXW_GEN)/sffx_sin.inc
+
+$(BUILD)/warden.sfc: $(SFXW_ASM) $(SFXW)/hall.inc $(SFXW)/combat.inc \
+		$(SFXW_MAP)/engine_state_globals.inc \
+		$(SFXW_GEN)/warden.bin $(SFXW_GEN)/warden.inc \
+		$(SFXW_GEN)/sffx_sin.inc $(BUILD)/assets/font_2bpp.bin \
+		$(VROM)/header.inc $(VROM)/init.inc $(VROM)/ppu_reset.inc \
+		$(VROM)/sffx.cfg tools/sffx/finish.py | $(BUILD)
+	$(PY) allocator/no_literals.py --map $(SFXW_MAP)/symbol_map.json $(SFXW_ASM)
+	$(CA65) $(SFXW_INC) --bin-include-dir $(BUILD)/assets \
+		--bin-include-dir $(SFXW_GEN) \
+		-o $(BUILD)/warden.o $(SFXW)/main.asm
+	$(LD65) -C $(VROM)/sffx.cfg -Ln $(BUILD)/warden.lbl -o $@ $(BUILD)/warden.o
+	$(PY) tools/sffx/finish.py $@
+	$(PY) tools/fix_checksum.py $@

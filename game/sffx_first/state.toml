@@ -1,0 +1,52 @@
+# sffx_first user game state. [scene.fly] is sffx_hall's, whose scene code this uses.
+
+[global]
+rpt = "u16[8]"           # fly's exit writes it (sffx_hall's HR_*)
+irqs = "u16@dp"          # IRQ entries, counted by MAIN's vector stub
+dirty = "u16@dp"         # the text has changed and waits for VBlank
+stage = "u16@dp"         # the stage to run next, 1..8; 9: the result stands
+failed = "u16@dp"        # the stage that failed, 0: none
+free = "u16@dp"          # flying by pad, after PLAYED OK
+s1 = "u16@dp"            # a sum under way (fr_sum): the running word...
+s2 = "u16@dp"            # ...and the sum of it, every 32 bytes
+lo = "u16@dp"            # what was wrong: the address, what was there, what should
+bank = "u16@dp"
+got = "u16@dp"
+want = "u16@dp"
+num = "u16@dp"           # scratch of the printing
+cnt = "u16@dp"           # scratch of the stages: a counter
+cpi = "u16@dp"           # stage 6: the next picture to check (index x 2)
+hold = "u16@dp"          #   1: waiting for it, 2: under way again
+snap = "u16@dp"          #   slow pictures when the wait began
+skip = "u16@dp"          #   slow pictures the waits themselves made
+seen = "u16@dp"          #   the pictures shown when it was last looked at...
+still = "u16@dp"         #   ...and for how long that has not moved
+back = "u16@dp"          #   reading the picture back: 1 asked for, 2 a piece is here
+piece = "u16@dp"         #   which piece (index x 8)
+late = "u16@dp"          #   its late pictures; judged at the end
+note = "u16@dp"          # stage 7 could not be tested: the chip was faster
+stall = "u16@dp"         # a flight by pad stopped showing pictures
+
+[scene.fly]
+armed = "u16@dp"         # 0 until pictures and the band IRQ have been started
+pad = "u16@dp"           # the pad the last picture's step used
+yaw = "u16@dp"           # the camera: angles, 65,536 = a turn...
+pitch = "u16@dp"
+x = "u16@dp"             # ...and its place, world units x 256
+y = "u16@dp"
+zl = "u16@dp"            # z needs 18 bits
+zh = "u16@dp"
+vturn = "u16@dp"         # what it is moving by, a picture
+vlook = "u16@dp"
+vfwd = "u16@dp"
+vside = "u16@dp"
+vrise = "u16@dp"
+s = "u16@dp"             # scratch of the step and the list: sine, cosine...
+c = "u16@dp"
+t = "u16@dp"
+k = "u16@dp"             # ...a counter
+drawn = "u16@dp"         # the picture count the text line shows
+
+
+[scene.status]
+settle = "u16@dp"        # counts down the boot's fade before the first stage
