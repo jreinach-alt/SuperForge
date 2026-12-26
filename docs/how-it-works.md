@@ -72,8 +72,8 @@ the two one-time deferrals with the addenda that converted them.
 
 The clips are recorded from the ROMs in this repository, at full speed, and cut so that they
 loop: [`reports/gallery_loop_seams.md`](../reports/gallery_loop_seams.md) has the seams.
-The showcases with a chip have pages of their own: [IRONWORKS](../game/ironworks/README.md),
-[ALPENGLOW](alpenglow.md), [NIGHTWHEEL](nightwheel.md) and [LAST LIGHT](106_last_light.md).
+[IRONWORKS](../game/ironworks/README.md), [ALPENGLOW](alpenglow.md) and
+[NIGHTWHEEL](nightwheel.md) have pages of their own.
 
 ### `mode7_flight` — "SKY RUNNER"
 

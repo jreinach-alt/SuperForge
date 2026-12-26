@@ -81,37 +81,30 @@ SUPERFORGE GT is a full-size racing game built with this kit. No special chip ne
 
 # Also in the box
 
-<table>
-<tr>
-<td width="50%" align="center"><img src="docs/img/gif_nightwheel.gif" alt="NIGHTWHEEL: a great wheel docks and turns" width="100%"><br><b>NIGHTWHEEL</b><br><sub>Somebody has to haul the moon up. Watch the keeper do it, or touch the pad and try it yourself. <a href="docs/nightwheel.md">SA-1</a></sub></td>
-<td width="50%" align="center"><img src="docs/img/last_light.png" alt="LAST LIGHT: a racing film" width="100%"><br><b>LAST LIGHT</b><br><sub>Seventy seconds of fast cars, loud music and city lights. Bring popcorn. <a href="docs/106_last_light.md">MSU-1</a></sub></td>
-</tr>
-</table>
-
-And a shelf of smaller demos. Build one by its name: `make racer`.
+A shelf of smaller demos. Build one by its name: `make racer`.
 [What each one does](docs/how-it-works.md#what-each-demo-does).
 
 <table>
 <tr>
+<td width="20%" align="center"><img src="docs/img/gif_nightwheel.gif" alt="NIGHTWHEEL: Somebody has to haul the moon up." width="100%"><br><sub><b>NIGHTWHEEL</b><br><code>nightwheel</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_mode7_flight.gif" alt="SKY RUNNER: Open skies, day and night. L and R climb and dive." width="100%"><br><sub><b>SKY RUNNER</b><br><code>mode7_flight</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_racer.gif" alt="RACER: Sixteen corners. Stay off the grass." width="100%"><br><sub><b>RACER</b><br><code>racer</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_split_v_fight.gif" alt="SPLIT FIGHT: Two players. Back away and the screen splits." width="100%"><br><sub><b>SPLIT FIGHT</b><br><code>split_v_fight</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_m7_oshoot.gif" alt="SPIN ARENA: Run and gun while the floor turns." width="100%"><br><sub><b>SPIN ARENA</b><br><code>m7_oshoot</code></sub></td>
-<td width="20%" align="center"><img src="docs/img/gif_boss_saucer.gif" alt="SAUCER: It dives. You dodge. Shoot it from below." width="100%"><br><sub><b>SAUCER</b><br><code>boss_saucer</code></sub></td>
 </tr>
 <tr>
+<td width="20%" align="center"><img src="docs/img/gif_boss_saucer.gif" alt="SAUCER: It dives. You dodge. Shoot it from below." width="100%"><br><sub><b>SAUCER</b><br><code>boss_saucer</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_railshooter.gif" alt="RAIL SHOOTER: Fly forward. Hit what is in the way." width="100%"><br><sub><b>RAIL SHOOTER</b><br><code>railshooter</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_mode7_explore.gif" alt="OVERWORLD: A big map, and a town to walk into." width="100%"><br><sub><b>OVERWORLD</b><br><code>mode7_explore</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_meteor_event.gif" alt="METEOR: A quiet walk. Then look up." width="100%"><br><sub><b>METEOR</b><br><code>meteor_event</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_split_h_2p_demo.gif" alt="TWO WINDOWS: One world, seen from two places at once." width="100%"><br><sub><b>TWO WINDOWS</b><br><code>split_h_2p_demo</code></sub></td>
-<td width="20%" align="center"><img src="docs/img/gif_lakeside.gif" alt="LAKESIDE: Water you can see the bottom of." width="100%"><br><sub><b>LAKESIDE</b><br><code>lakeside</code></sub></td>
 </tr>
 <tr>
+<td width="20%" align="center"><img src="docs/img/gif_lakeside.gif" alt="LAKESIDE: Water you can see the bottom of." width="100%"><br><sub><b>LAKESIDE</b><br><code>lakeside</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_heathaze.gif" alt="HEAT HAZE: A desert road at noon." width="100%"><br><sub><b>HEAT HAZE</b><br><code>heathaze</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_smelter.gif" alt="SMELTER: Hop the plates. Mind the metal." width="100%"><br><sub><b>SMELTER</b><br><code>smelter</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_mill.gif" alt="MILL: Hammers go down. Belts go sideways." width="100%"><br><sub><b>MILL</b><br><code>mill</code></sub></td>
 <td width="20%" align="center"><img src="docs/img/gif_aurora.gif" alt="AURORA: The end credits, under the northern lights." width="100%"><br><sub><b>AURORA</b><br><code>aurora</code></sub></td>
-<td width="20%" align="center"><img src="docs/img/gif_sffx_hall.gif" alt="LANTERN HALL: Fly through it yourself. SuperForge FX." width="100%"><br><sub><b>LANTERN HALL</b><br><code>sffx_hall</code></sub></td>
 </tr>
 </table>
 
@@ -191,7 +184,6 @@ We play on a 1992 American SNES with an FXPak Pro.
 | SUPERFORGE GT | ✅ Played | A flash cart that takes 6 MB games |
 | ALPENGLOW | ✅ Played | A cart with SuperFX |
 | NIGHTWHEEL | ✅ Played | A cart with SA-1 |
-| LAST LIGHT | ✅ Played | A cart with MSU-1, and its two big files |
 | IRONWORKS | ✅ Played | An FXPak Pro with our chip and firmware. Not out yet |
 | The 43 plain games | Should work | A flash cart |
 
@@ -199,11 +191,8 @@ We play on a 1992 American SNES with an FXPak Pro.
 
 - **PAL consoles:** 36 of the 43 games are made to run at the right speed at 50 Hz. We
   haven't tried one on a real PAL console.
-- **Very early consoles:** ALPENGLOW, NIGHTWHEEL, LAST LIGHT and `msu1_fmv_demo` may
-  crash on the first model of the SNES (CPU version 1). Ours is version 2, so we can't check.
-- **LAST LIGHT** needs `last_light.msu` and `last_light-1.pcm` from the
-  [release](https://github.com/jreinach-alt/SuperForge/releases). Keep all three files
-  together and don't rename them.
+- **Very early consoles:** ALPENGLOW, NIGHTWHEEL and the MSU-1 film demos may crash on the
+  first model of the SNES (CPU version 1). Ours is version 2, so we can't check.
 
 [Exactly what has run where](docs/chips.md#what-has-run-on-a-real-console). If you try one,
 [tell us how it went](https://github.com/jreinach-alt/SuperForge/issues)!

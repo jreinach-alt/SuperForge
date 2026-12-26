@@ -37,17 +37,12 @@ for SA-1, `msu1_demo` for MSU-1. Each is the smallest that shows a picture made 
 
 ## The showcases
 
-One for each of the older chips. None is a game you can finish; NIGHTWHEEL can be played with.
+Neither is a game you can finish; NIGHTWHEEL can be played with.
 
 | rail | what it is | what is live and what is not | build |
 |---|---|---|---|
 | `alpenglow` | **ALPENGLOW**, SuperFX: a film of 2:49, a mail plane's last flight of the day ([`alpenglow.md`](alpenglow.md)) | The SuperFX draws the solids live, up to 30 pictures a second, and places the sprites. The ground, the sky and the far peaks were painted in advance; they are streamed, turned (the ground), scrolled and coloured live. Cars, lamps, sun and moon are stored art. **The canyon is the exception:** for about 12 s its walls and its ground are finished pictures, drawn in advance and streamed from the ROM; the plane is still drawn live. What happens when is fixed: nobody steers | `make alpenglow` |
 | `nightwheel` | **NIGHTWHEEL**, SA-1: a 192-line wheel, its pinion and a moon in a tower the view climbs ([`nightwheel.md`](nightwheel.md)) | Wheel, pinion and moon are turned and scaled live from textures in the ROM. The tower, the keeper, steam and sparks are stored art | `make nightwheel` |
-| `last_light` | **LAST LIGHT**, MSU-1: a 70 s racing film, looping ([`106`](106_last_light.md)) | **Nothing is drawn live.** The film was rendered in advance on a PC; the console plays it from the cart | `make last_light` |
-
-`last_light` needs `last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB)
-beside the ROM. They come with the release and are not in git.
-`make last-light-content` renders them again, in hours.
 
 ## The demos
 
@@ -67,6 +62,7 @@ beside the ROM. They come with the release and are not in git.
 | `sa1_boost_demo` | a game's whole update on the SA-1; also builds as a plain cart | `make sa1_boost_demo` |
 | `msu1_demo` | looping CD-quality music, and a 224x128 video at 20 fps | `make msu1_demo msu1-content` |
 | `msu1_fmv_demo` | a 40 s film, 224x144 in 256 colours at 30 fps, in sync with its music | `make msu1_fmv_demo msu1-fmv-content` |
+| `last_light` | a 70 s racing film with sound, on a loop, rendered in advance on a PC ([`106`](106_last_light.md)). Rendering it takes hours | `make last_light last-light-content` |
 
 These are technology demos. They prove the engine drives the chip; they are
 not finished games. The `-content` targets record the music and video from this

@@ -106,8 +106,8 @@ to more: `sffx_hall`, `sffx_first` and `sffx_room` to 1 MB, `alpenglow`, `nightw
 
 ### Enhancement-chip rails (16)
 
-Three showcases (`alpenglow`, `nightwheel`, `last_light`), six technology demos
-and one hardware test, not finished games.
+Two showcases (`alpenglow`, `nightwheel`); the rest are technology demos and hardware
+tests, except `ironworks` and `sffx_room`, which are games.
 [`chips.md`](chips.md) says which chip to reach for and what has run on a real
 console.
 

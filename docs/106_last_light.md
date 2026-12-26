@@ -1,11 +1,4 @@
-# LAST LIGHT
-
-**Seventy seconds. No speed limit.**
-
-![LAST LIGHT](img/last_light.png)
-
-The city's asleep. Two cars aren't. Dim the lights, turn it up and press nothing. This one's
-a film.
+# 106 — LAST LIGHT: a film, and the ROM that plays it
 
 `last_light` is a 70 second racing film for a console with MSU-1: 224x144,
 256 colours, 30 pictures a second (25 on a PAL console), with its own music
@@ -40,8 +33,8 @@ On the very first SNES consoles (CPU version 1) the player can crash
 
 ## Getting the two big files
 
-They come with the release, beside the ROM: `last_light.msu` (126 MB) and
-`last_light-1.pcm` (12 MB). They are never committed. To make them yourself:
+`last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB) are too big for git and
+are not published. To make them yourself:
 
     make last_light last-light-content
 
