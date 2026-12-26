@@ -1,4 +1,30 @@
-# Nightwheel — one enormous machine, turning live
+# NIGHTWHEEL
+
+**Somebody has to haul the moon up.**
+
+![NIGHTWHEEL: a great wheel docks and turns](img/gif_nightwheel.gif)
+
+Under the hill there's an engine, and one keeper who looks after it. Every night he cycles to
+work, wakes the great wheel and pulls the moon into the sky. Then he cycles home.
+
+It runs by itself. Touch the pad and it's your shift:
+
+| Button | |
+|---|---|
+| Left / Right | Drive the wheel. Up on the roof, that moves the moon |
+| Up | Bring the wheel forward, then climb to the roof |
+| Down | Come back down, and put the wheel to bed |
+| A | Open the valve. Mind the steam |
+
+Let go for six seconds and the keeper takes over again.
+
+    make nightwheel
+    python3 tools/play.py build/nightwheel.sfc
+
+The rest of this page is for people who want to know how the machine works.
+
+---
+
 
 > Status: STAGE 2, **confirmed on a console, and watched there** (2026-12-24, an NTSC SNES with an FXPak
 > Pro, read back over the cart's USB link: §6, §10). `game/nightwheel`, `make nightwheel`,

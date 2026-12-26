@@ -1,8 +1,23 @@
-# alpenglow: "the last mail of the day", a film (SuperFX)
+# ALPENGLOW
 
-`game/alpenglow` is a film of 2:49 in nine scenes: a small red mail plane carries the evening
-post from a busy city to a mountain village. Nobody steers. Start begins it (or half a minute's
-patience does) and, at its end, begins it again. (Before 2026-12-23 the same name was a free flight
+**The last mail of the day.**
+
+![ALPENGLOW: a mail plane over the harbor at sunset](img/gif_alpenglow.gif)
+
+It's sunset, and there's one sack of letters left. A little red mail plane takes it from the
+busy city to a village in the mountains, two minutes and forty-nine seconds away.
+
+Press START to take off. Press nothing at all and it leaves without you after half a minute.
+There's nothing to steer, so enjoy the view. At the end, START flies it again.
+
+    make alpenglow
+    python3 tools/play.py build/alpenglow.sfc
+
+The rest of this page is for people who want to know how it was made.
+
+---
+
+`game/alpenglow` is a film in nine scenes for the SuperFX. (Before 2026-12-23 the same name was a free flight
 over a valley of 1,024 px. Its source is not in this repository.)
 
 **State.** All nine scenes are staged, from the title to GOOD NIGHT.

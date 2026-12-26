@@ -1,4 +1,11 @@
-# 106 — LAST LIGHT: a film, and the ROM that plays it
+# LAST LIGHT
+
+**Seventy seconds. No speed limit.**
+
+![LAST LIGHT](img/last_light.png)
+
+The city's asleep. Two cars aren't. Dim the lights, turn it up and press nothing. This one's
+a film.
 
 `last_light` is a 70 second racing film for a console with MSU-1: 224x144,
 256 colours, 30 pictures a second (25 on a PAL console), with its own music

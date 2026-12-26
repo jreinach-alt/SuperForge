@@ -48,7 +48,7 @@ refuses to load it there, naming the command.
 
 Walking a game idea in from zero? [`docs/lessons/`](docs/lessons/) is the
 five-step arc — see it run → idea vs envelope → small change → scaffold →
-prove the mechanic — and the README's "Try it" section is the same arc as
+prove the mechanic — and the README's "Make your own" section is the same arc as
 prompts.
 
 ---

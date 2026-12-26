@@ -1,4 +1,7 @@
-# The SuperForge FX chip, for game authors
+# Making games for SuperForge FX
+
+Welcome! By the end of section 0 you'll be walking round a small 3D room. After that it's
+your room.
 
 <img src="img/gif_sffx_hall.gif" width="512" alt="sffx_hall: a flight through a hall of pillars, flames and stained glass, drawn by the chip as you go">
 
@@ -20,9 +23,10 @@ make in the emulator.
 - `ironworks` on 2026-12-25, played for about eight minutes: PLAYED OK, 14,649 pictures, longest
   24.56 ms, 1 slow, 0 uploads late, 0 wrong words in the last picture.
 
-**Both were earlier builds** (`cdd2f36e…`, `06d150db…`): they had the chip's old cart type (section 2) and
-still made the black bands with HDMA. What this tree builds (`ironworks`: `eb9ab8f9…`) has run in the
-emulator only. Every other game here, and every other number on this page, is the emulator's.
+Those two were earlier builds (`cdd2f36e…`, `06d150db…`) with the chip's old cart type (section 2) and black
+bands made with HDMA. What this tree builds (`sffx_first`: `a530bd53…`, `ironworks`: `eb9ab8f9…`) ran there
+as well, on 2026-12-25, and looked and played right; its numbers were not written down. Every other game here, and
+every other number on this page, is the emulator's.
 
 | piece | where |
 |---|---|
