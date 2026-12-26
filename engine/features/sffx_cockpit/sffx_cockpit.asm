@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sffx_cockpit.asm - the chip's picture in a frame of the game's own, sent in one go
 ; =============================================================================
-; docs/sffx.md, section 4. sffx_view.asm with SFV_COCKPIT defined, and this file's upload
+; docs/notes/sffx.md, section 4. sffx_view.asm with SFV_COCKPIT defined, and this file's upload
 ; in place of its three windows. A game:
 ;
 ;   SFV_COCKPIT = 8                 ; the bar's lines, 8 or 0: in main.asm, outside every

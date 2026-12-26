@@ -116,11 +116,11 @@ CLAIM_CLASSES = [
     # states", and a claim class it does not know about breaks it silently.
     ("video", "video"), ("offset", "offset"),
     ("offset_bands", "offset_bands"),
-    # The SA-1 cart's memories (docs/sa1.md).
+    # The SA-1 cart's memories (docs/notes/sa1.md).
     ("iram", "iram"), ("bwram", "bwram"),
-    # SuperFX Game Pak RAM (docs/gsu.md) — program-wide, like sram.
+    # SuperFX Game Pak RAM (docs/notes/gsu.md) — program-wide, like sram.
     ("gsu_ram", "gsu_ram"),
-    # The SuperForge FX cart's shared RAM (docs/sffx.md).
+    # The SuperForge FX cart's shared RAM (docs/notes/sffx.md).
     ("sffx_ram", "sffx_ram"),
     # The MSU-1 chip's program-wide occupant (docs/104).
     ("msu1", "msu1"),

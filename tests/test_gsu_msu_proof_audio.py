@@ -1,6 +1,6 @@
 """runtime: ~1 min — one audio boot, one 20 s recording.
 
-gsu_msu_proof — what the MSU-1 played while the SuperFX drew (docs/gsu.md §9),
+gsu_msu_proof — what the MSU-1 played while the SuperFX drew (docs/notes/gsu.md §9),
 read from a recording of the emulator's output. The tones name themselves by
 pitch and side, the film's soundtrack by its 1 kHz marks, so the recording
 says which track sounded when:

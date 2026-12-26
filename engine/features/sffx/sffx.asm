@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sffx.asm - the SuperForge FX chip: find it, start it, ask it, feed it
 ; =============================================================================
-; docs/sffx.md is the guide. sffx_first has run on a console.
+; docs/notes/sffx.md is the guide. sffx_first has run on a console.
 ;
 ; ONE JOB AT A TIME, AND NOBODY WAITS. sffx_start hands the chip a display list
 ; and returns; sffx_poll says whether it has finished. A caller bounds the wait
@@ -42,7 +42,7 @@
 .import SF_LD_CART_SFFX                 ; only vendor/rom/sffx.cfg exports it
 .assert SF_LD_CART_SFFX = 1, lderror, "sffx: link with vendor/rom/sffx.cfg"
 ; SlowROM, always: a FastROM read behind a chip slot has too little margin
-.assert SF_HDR_MEMSEL = 0, error, "sffx: 65816 code on this cart is SlowROM (docs/sffx.md)"
+.assert SF_HDR_MEMSEL = 0, error, "sffx: 65816 code on this cart is SlowROM (docs/notes/sffx.md)"
 .assert SF_HDR_MAP_MODE = $20, error, "sffx: the header must say slow LoROM"
 
 ; ---- registers ---------------------------------------------------------------
@@ -53,7 +53,7 @@ SFFX_LIST    = $7004                    ; 32 bits: a pointer
 SFFX_MULA    = $7010                    ; two s16...
 SFFX_MULB    = $7012
 SFFX_MULR    = $7014                    ; ...their s32 product, at once
-SFFX_PERF    = $7020                    ; the last finished job (docs/sffx.md)
+SFFX_PERF    = $7020                    ; the last finished job (docs/notes/sffx.md)
 SFFX_ID      = $70F0
 SFFX_PROBE   = $70F4                    ; reads the complement of what was written
 
@@ -344,7 +344,7 @@ sffx_wait:
     .endrepeat
     rts
 
-; Where the wait belongs. In the test twins (docs/sffx.md, section 6) a word goes
+; Where the wait belongs. In the test twins (docs/notes/sffx.md, section 6) a word goes
 ; to cart RAM in the very next instruction, with no call or return in between to
 ; help; SFFX_WAIT_PLANT takes the wait out, and the emulator must then count it.
 ; WIDTH-RISK: any width in, the same out; flags kept; no register is touched.

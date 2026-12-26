@@ -168,7 +168,7 @@ class Allocation:
     share_why: str = ""
     # the composition's board (resolve_cart): None = the plain LoROM cart
     cart: str | None = None
-    # BOOST (docs/sa1_boost.md): None for a game that does not declare
+    # BOOST (docs/notes/sa1_boost.md): None for a game that does not declare
     # `boost` in game.toml (every rail before it — nothing is emitted);
     # otherwise {"on": bool, "page_cpu": D on the S-CPU, "page_sa1": D on the
     # SA-1, "db": the update's data bank}.
@@ -1677,7 +1677,7 @@ def place_sram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
 
 
 def resolve_cart(global_feats, scene_feats) -> str | None:
-    """The composition's ONE cart (docs/sa1.md), or None for the plain board.
+    """The composition's ONE cart (docs/notes/sa1.md), or None for the plain board.
 
     A feature that needs a board declares it (`cart = "sa1"`). The answer is
     PROGRAM-wide — a ROM is one board — so every scene's closure is read.
@@ -1692,7 +1692,7 @@ def resolve_cart(global_feats, scene_feats) -> str | None:
       * a `gsu_ram` claim on an SA-1 cart — those claims are what makes a
         composition a SuperFX cart, and no board carries both processors.
 
-    The SuperForge FX cart (docs/sffx.md) has the same set: `sffx_ram` only
+    The SuperForge FX cart (docs/notes/sffx.md) has the same set: `sffx_ram` only
     there; no `sram`, no `gsu_ram`, and no `mtap` beside it.
     """
     carts: dict[str, list[str]] = {}
@@ -1743,14 +1743,14 @@ def resolve_cart(global_feats, scene_feats) -> str | None:
                     f"CART: {f.name} claims sram '{c.name}' on a SuperForge "
                     f"FX cart. $70:0000 is the chip's shared RAM there. It "
                     f"will be an sffx_ram data claim with battery = true; "
-                    f"a game for this chip cannot save yet (docs/sffx.md, "
+                    f"a game for this chip cannot save yet (docs/notes/sffx.md, "
                     f"section 7).")
         if "mtap" in feats:
             raise AllocationError(
                 "CART: mtap (a four-pad adapter) on a SuperForge FX cart. "
                 "The power rule of the Super FX carts is kept until the "
                 "chip's current draw has been measured: no adapter while a "
-                "coprocessor runs (docs/sffx.md). engine/features/sffx "
+                "coprocessor runs (docs/notes/sffx.md). engine/features/sffx "
                 "brings tap_check, which finds one at boot.")
     if cart == "sa1":
         for f in feats.values():
@@ -1991,7 +1991,7 @@ def check_gsu_rom_cap(alloc_placements: list[Placement], sub: Substrate):
 
 
 def place_sffx_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]:
-    """The SuperForge FX cart's shared RAM - program-wide (docs/sffx.md).
+    """The SuperForge FX cart's shared RAM - program-wide (docs/notes/sffx.md).
 
     `frames` goes where the chip draws, and is carved out whether claimed or
     not: FRAME writes there on any list. Battery claims go below save_bytes.
@@ -2002,7 +2002,7 @@ def place_sffx_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]
         raise AllocationError(
             "CART: FastROM on a SuperForge FX cart. The 65816 runs from slow "
             "ROM there: a fast read just behind a chip slot has too little "
-            "margin (docs/sffx.md)")
+            "margin (docs/notes/sffx.md)")
     fl = FreeList(0, x["ram_bytes"])
     fsize = x["frame_bytes"] * x["frame_buffers"]
     assert fl.carve(x["frame_base"], fsize)
@@ -2024,7 +2024,7 @@ def place_sffx_ram(global_feats, scene_feats, sub: Substrate) -> list[Placement]
             f"${x['cart_type_battery']:02X} the cartridge's firmware takes all "
             f"{x['ram_bytes'] >> 10} KB of cart RAM for the save, the frame "
             f"stores included, and so writes the card all through play. Drop "
-            f"battery = true (docs/sffx.md, section 7)")
+            f"battery = true (docs/notes/sffx.md, section 7)")
     out = []
     # battery first (the tightest ceiling), then largest first
     for c, who in sorted(claims, key=lambda t: (not t[0].battery,
@@ -3158,7 +3158,7 @@ def pin_game_channels(manifest: GameManifest, feats) -> dict:
 
 def allocate(sub: Substrate, features: dict[str, FeatureDecl],
              state: StateDecl, manifest: GameManifest) -> Allocation:
-    # -- 0. the board as a project setting (docs/sa1_boost.md) -------------
+    # -- 0. the board as a project setting (docs/notes/sa1_boost.md) -------------
     # `cart = "sa1"` in game.toml composes the board's feature, so a game
     # switches cart by setting, not by editing its globals list.
     if manifest.cart and manifest.cart not in manifest.globals_:
@@ -3213,7 +3213,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # of sram beside it lives in the packer).
     gsu_map = place_gsu_ram(global_feats, scene_feats, sub)
 
-    # BOOST (docs/sa1_boost.md): on a boosted build, game-update state —
+    # BOOST (docs/notes/sa1_boost.md): on a boosted build, game-update state —
     # every state.toml var and every `boost = true` dp/wram claim — leaves
     # the S-CPU's DP/WRAM for the SA-1's memories. Split it out here, so the
     # ordinary packers below never see it.
@@ -3622,7 +3622,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
 
 
 # --------------------------------------------------------------------------
-# BOOST — the game's update on the SA-1 (docs/sa1_boost.md)
+# BOOST — the game's update on the SA-1 (docs/notes/sa1_boost.md)
 # --------------------------------------------------------------------------
 # The update runs with D = the boost PAGE and DB = the update's data bank, on
 # either CPU, and touches only update state. The page is one direct page:
@@ -4482,12 +4482,12 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
     hdr = sram_header_bytes(alloc.globals_map, sub)
     if alloc.cart == "sa1":
         # The SA-1 board's header + the shared-bus rule, derived from the
-        # cart (docs/sa1.md). header.inc / init.inc read these through their
+        # cart (docs/notes/sa1.md). header.inc / init.inc read these through their
         # .ifndef defaults, so every plain rail stays byte-identical.
         mm, ct, n = sa1_header_bytes(alloc.globals_map, sub)
         bw = sum(p.size for p in alloc.globals_map if p.cls == "bwram")
         glines += [
-            "; ---- cart: SA-1 (docs/sa1.md) ----",
+            "; ---- cart: SA-1 (docs/notes/sa1.md) ----",
             "SF_CART_SA1 = 1",
             f"SF_HDR_MAP_MODE = ${mm:02X}    ; $FFD5: SA-1 map mode",
             f"SF_HDR_CART_TYPE = ${ct:02X}    ; $FFD6: SA-1 chipset"
@@ -4500,12 +4500,12 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             "",
         ]
     if alloc.cart == "sffx":
-        # The SuperForge FX board (docs/sffx.md): header bytes, the ROM view.
+        # The SuperForge FX board (docs/notes/sffx.md): header bytes, the ROM view.
         x = sub.raw["sffx"]
         bat = any(p.battery for p in alloc.globals_map if p.cls == "sffx_ram")
         cpu = (x["rom_cpu_bank"] << 16) + x["data_offset"]
         glines += [
-            "; ---- cart: SuperForge FX (docs/sffx.md) ----",
+            "; ---- cart: SuperForge FX (docs/notes/sffx.md) ----",
             "SF_CART_SFFX = 1",
             f"SF_HDR_MAP_MODE = ${x['map_mode']:02X}    ; $FFD5",
             f"SF_HDR_CART_TYPE = ${x['cart_type_battery' if bat else 'cart_type']:02X}"
@@ -4527,7 +4527,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
     if alloc.boost is not None:
         b = alloc.boost
         glines += [
-            "; ---- boost (docs/sa1_boost.md): where the game update runs ----",
+            "; ---- boost (docs/notes/sa1_boost.md): where the game update runs ----",
             f"SF_BOOST = {1 if b['on'] else 0}"
             + ("    ; the update runs on the SA-1" if b["on"] else
                "    ; the update runs on the S-CPU"),
@@ -4823,7 +4823,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                           + ([list(sub.raw["gsu"]["io"])]
                              if any(p.cls == "gsu_ram"
                                     for p in alloc.globals_map) else [])
-                          # the SuperForge FX register window (docs/sffx.md)
+                          # the SuperForge FX register window (docs/notes/sffx.md)
                           + ([list(sub.raw["sffx"]["io"])]
                              if alloc.cart == "sffx" else []),
             # The same window as a silicon fact, emitted always: no_literals
@@ -5008,7 +5008,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="build",
                     help="output dir for .inc / report / symbol map")
     ap.add_argument("--board", choices=("plain", "sa1"), default=None,
-                    help="override game.toml's cart (docs/sa1_boost.md): one "
+                    help="override game.toml's cart (docs/notes/sa1_boost.md): one "
                          "source tree, built for either board")
     ap.add_argument("--boost", choices=("on", "off"), default=None,
                     help="override game.toml's boost setting")

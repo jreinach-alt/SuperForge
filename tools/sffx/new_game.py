@@ -65,7 +65,7 @@ def main():
     a = ap.parse_args()
     for f in make(a.name, a.title or a.name.replace("_", " ").upper()[:21]):
         print(f"  {f}")
-    print(f"next: make {a.name}, then docs/sffx.md section 0. make rail-registered checks the lists.")
+    print(f"next: make {a.name}, then docs/notes/sffx.md section 0. make rail-registered checks the lists.")
 
 
 if __name__ == "__main__":

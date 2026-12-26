@@ -2,7 +2,7 @@
 ; gsu_m7_demo — SuperFX polygon solids as sprites over a Mode 7 floor
 ; =============================================================================
 ; See game.toml for the scene, the controls and the power rule, and
-; docs/gsu.md §8 for the pipeline. Every address comes from the allocator's
+; docs/notes/gsu.md §8 for the pipeline. Every address comes from the allocator's
 ; generated maps; the GSU-side labels from tools/gsu/asm.py's gsu_opoly.inc.
 .p816
 .smart
@@ -106,7 +106,7 @@ m7c_pal_bin:
 .include "scenes/fly.asm"
 
 ; ---- VBlank: the picture, the floor it was drawn for, then the rest -------
-; THE VBLANK BUDGET (docs/gsu.md §8.3). The 4 KB atlas copy is ~24 of the 37
+; THE VBLANK BUDGET (docs/notes/gsu.md §8.3). The 4 KB atlas copy is ~24 of the 37
 ; NTSC VBlank lines; the engine's HDMA re-arm runs after this hook and must
 ; end before line 0. Two pieces of this hook never share one VBlank: a pose
 ; change (persp_set_pose, ~1.4 lines) and the HUD text commit (~0.8 line).

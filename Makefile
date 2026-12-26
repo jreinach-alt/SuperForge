@@ -718,7 +718,7 @@ $(BUILD)/gsu_rom2m_usb.sfc: $(BUILD)/gsu_rom2m.sfc $(R2M)/save.asm $(R2U_MAP)/en
 .PHONY: gsu_rom2m_usb
 gsu_rom2m_usb: $(BUILD)/gsu_rom2m_usb.sfc
 
-# ---- gsu_msu_proof: the SuperFX and the MSU-1 in ONE ROM (docs/gsu.md §9) ----
+# ---- gsu_msu_proof: the SuperFX and the MSU-1 in ONE ROM (docs/notes/gsu.md §9) ----
 # gsu_m7_demo's scene (its scenes/fly.asm and gm7.inc, included from there; its
 # GSU image and tables reused from $(GM7_GEN), assembled for the same offset)
 # while the MSU-1 plays a track and 64 KB of the .msu file is loaded and
@@ -870,7 +870,7 @@ $(BUILD)/four_pads.sfc: $(FP_ASM) $(FP)/fp.inc \
 
 four_pads: $(BUILD)/four_pads.sfc
 
-# ---- sa1_demo: a second CPU on the cart (docs/sa1.md) -----------------------
+# ---- sa1_demo: a second CPU on the cart (docs/notes/sa1.md) -----------------------
 # A rotozoom drawn by EITHER CPU through one kernel and delivered to VRAM by
 # the SA-1's character conversion; A switches the CPU, the HUD shows measured
 # frames per image for each. The only rail on an SA-1 board: composing `sa1`
@@ -923,7 +923,7 @@ $(BUILD)/sa1_demo.lbl: $(BUILD)/sa1_demo.sfc
 
 sa1_demo: $(BUILD)/sa1_demo.sfc $(BUILD)/sa1_demo.lbl
 
-# ---- nightwheel: a machine whose great parts turn and scale live (docs/nightwheel.md)
+# ---- nightwheel: a machine whose great parts turn and scale live (docs/notes/nightwheel.md)
 # The SA-1 draws a 192-pixel wheel and a 64-pixel pinion from ROM textures at
 # any angle and size, 30 pictures a second; the S-CPU delivers them through
 # three windows a frame. The art is vendor/art/nightwheel (converted renders).
@@ -1005,7 +1005,7 @@ nightwheel_diag: $(CO_DIAG)
 
 nightwheel: $(BUILD)/nightwheel.sfc $(BUILD)/nightwheel_strain.sfc $(CO_DIAG)
 
-# ---- sa1_boost_demo: the whole update on the SA-1 (docs/sa1_boost.md) -------
+# ---- sa1_boost_demo: the whole update on the SA-1 (docs/notes/sa1_boost.md) -------
 # ONE SOURCE, TWO CARTS. game.toml asks for `cart = "sa1"` + `boost = true`:
 # the allocator places the update's state in I-RAM/BW-RAM and the rail links
 # against sa1_512k.cfg. `--board plain` re-allocates the SAME game for a plain
@@ -1219,7 +1219,7 @@ $(BUILD)/sffx_room.sfc: $(SFXR_ASM) $(SFXR)/room.inc \
 
 sffx_room: $(BUILD)/sffx_room.sfc
 
-# ---- sffx_hall: textured 3D flown live on the SuperForge FX chip (docs/sffx.md)
+# ---- sffx_hall: textured 3D flown live on the SuperForge FX chip (docs/notes/sffx.md)
 # To run it: `make sffx-core` (vendor/sffx_core.py), or a cartridge with the chip.
 # The chip data is one blob from tools/gen_sffx_hall.py, linked at image offset
 # $080000 (sffx.cfg's CHIP segment); finish.py sizes the image.
@@ -1286,7 +1286,7 @@ $(BUILD)/sffx_hall_wait.sfc $(BUILD)/sffx_hall_nowait.sfc: \
 sffx_hall: $(BUILD)/sffx_hall.sfc $(BUILD)/sffx_hall_late.sfc \
 		$(BUILD)/sffx_hall_wait.sfc $(BUILD)/sffx_hall_nowait.sfc
 
-# ---- sffx_first: the SuperForge FX chip's first run on a console (docs/sffx.md, 8)
+# ---- sffx_first: the SuperForge FX chip's first run on a console (docs/notes/sffx.md, 8)
 # sffx_hall's scene and chip data, two display lists more, and the values the chip has
 # to produce (game/sffx_first/expect.json, the reference model's). The last step
 # stamps the ROM's own sum into it. No -D anywhere: there is one build of this ROM.
@@ -1393,7 +1393,7 @@ msu1-fmv-content: $(BUILD)/msu1_fmv_demo.sfc $(BUILD)/msu1_demo.sfc \
 		$(BUILD)/platformer_stream.sfc $(BUILD)/mill.sfc $(BUILD)/lakeside.sfc
 	$(PY) tools/gen_msu1_fmv_content.py --rom $(BUILD)/msu1_fmv_demo.sfc
 
-# ---- last_light: LAST LIGHT, a 70 s film for MSU-1 (docs/106) --------------
+# ---- last_light: LAST LIGHT, a 70 s film for MSU-1 (docs/notes/106) --------------
 # The player only: msu1_fmv2 in its letterbox, looping. The FILES BESIDE IT
 # (last_light.msu, last_light-1.pcm) are the film. They are large and never
 # committed: `make last-light-content` renders them (hours on a graphics
@@ -5068,7 +5068,7 @@ $(BUILD)/warden.sfc: $(SFXW_ASM) $(SFXW)/hall.inc $(SFXW)/combat.inc \
 	$(PY) tools/sffx/finish.py $@
 	$(PY) tools/fix_checksum.py $@
 
-# ---- ironworks: a first-person shooter in two zones (docs/sffx.md, section 9)
+# ---- ironworks: a first-person shooter in two zones (docs/notes/sffx.md, section 9)
 .PHONY: ironworks
 ironworks: $(BUILD)/ironworks.sfc
 IWF       := game/ironworks

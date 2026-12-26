@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""film_make.py - LAST LIGHT from nothing to the files beside the ROM (docs/106).
+"""film_make.py - LAST LIGHT from nothing to the files beside the ROM (docs/notes/106).
 
     film_make.py --rom build/last_light.sfc         everything: render, score, encode -> .msu, -1.pcm, .mp4
     film_make.py --only render,encode ...           some of the steps

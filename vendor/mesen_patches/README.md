@@ -98,7 +98,7 @@ is off unless `SF_SA1_CART` is set: 1 = a conversion whose source address does n
 bank `$40` keeps only 13 bits of it; 2 = the SA-1 stands still from a conversion's first
 read to its close; 3 = both. The address rule was confirmed by simulating the core's
 own source, and it reproduces a console video picture by picture
-(docs/nightwheel.md section 10).
+(docs/notes/nightwheel.md section 10).
 
 In a private copy of the lockstep tree:
 

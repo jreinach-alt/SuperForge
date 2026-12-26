@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure gsu_demo's faces-vs-fps table in the emulator (docs/gsu.md).
+"""Measure gsu_demo's faces-vs-fps table in the emulator (docs/notes/gsu.md).
 
 For each mix (mixed solids / icosahedra), each GSU clock (CLSR 0 = 10.74 MHz,
 1 = 21.48 MHz) and each object count 1..12, the demo's own state words are

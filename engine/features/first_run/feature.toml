@@ -1,5 +1,5 @@
 # first_run - sffx_first's own claims: the cart RAM it tests, its table of expected
-# values, and its text (docs/sffx.md, section 8). Game code, not engine: no other
+# values, and its text (docs/notes/sffx.md, section 8). Game code, not engine: no other
 # game has a use for it. Global: stage 6 writes the text from the other scene.
 name = "first_run"
 role = "game_logic"

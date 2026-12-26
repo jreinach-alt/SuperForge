@@ -10,14 +10,14 @@
 # L or R (edge) toggle the GSU clock 10.74 <-> 21.48 MHz; Select (edge)
 # mixed solids <-> icosahedra only; Start (edge) pause the rotation;
 # X (edge) re-run the self-check (HUD row 25: Game Pak RAM vs VRAM CRC,
-# MATCH / MISMATCH, and the GO-timeout code; docs/gsu.md sec. 5a).
+# MATCH / MISMATCH, and the GO-timeout code; docs/notes/gsu.md sec. 5a).
 #
 # THE POWER RULE (fullsnes "GSU Power Consumption"): a running GSU adds to
 # the console's current draw, and a multiplayer adaptor on top of it can
 # overload the supply. `mtap` detects an adaptor at boot; the demo then never
 # starts the GSU and says so on the HUD.
 # REGION PARITY IS NOT THIS RAIL'S SUBJECT. Its measured quantity is GSU
-# pictures per VBlank (docs/gsu.md §5), and its spin is a frame-indexed test
+# pictures per VBlank (docs/notes/gsu.md §5), and its spin is a frame-indexed test
 # pattern whose angles the tests read back and re-render: one angle step per
 # FRAME is the contract, on NTSC and PAL alike. (On PAL the frame is 312
 # lines, so the GSU gets more of each one; the table is NTSC-measured.)

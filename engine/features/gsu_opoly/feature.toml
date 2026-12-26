@@ -1,6 +1,6 @@
 # gsu_opoly — flat-shaded polygon objects drawn by the GSU into gsu_obj's
 # sprite atlas, each standing at its projected point on a Mode 7 floor.
-# Scene-scoped. docs/gsu.md §8.
+# Scene-scoped. docs/notes/gsu.md §8.
 #
 # The program (opoly.gsu) is assembled by tools/gsu/asm.py AT the Game Pak RAM
 # offset of the `gopoly_img` claim, copied there from ROM at scene enter, and

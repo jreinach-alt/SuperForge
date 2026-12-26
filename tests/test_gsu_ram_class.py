@@ -1,6 +1,6 @@
 """The `gsu_ram` claim class: SuperFX Game Pak RAM placement, refusals, header.
 
-What the class owns (docs/gsu.md):
+What the class owns (docs/notes/gsu.md):
   * screens sized from geometry, every buffer on a 1 KB boundary (SCBR);
   * `snes_window` claims inside the first 8 KB;
   * the SuperFX header derivation ($FFD5 $20, $FFD6 $14, $FFBD size); a

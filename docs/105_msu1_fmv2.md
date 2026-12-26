@@ -498,11 +498,11 @@ with an FXPak Pro on firmware 1.11.2. The status screen then read `CPU REV 2`,
 short transfer, no stale record, no late flip, no overrun. That answers risks
 1, 2 and 5 below for that console and that SD card. It is one machine, and
 two builds of the film were run; which one the counters were read from was not
-recorded ([`chips.md`](chips.md)). **Nobody reported on its sound.** Those
+recorded ([`chips.md`](notes/chips.md)). **Nobody reported on its sound.** Those
 builds left the console's sound output muted (docs/104 §9), so it was very
 likely silent. `apu_unmute` was added on 2026-12-22. This demo has not run
 since, but `last_light`, the same player with it, has: picture and sound
-([`106`](106_last_light.md)).
+([`106`](notes/106_last_light.md)).
 
 1. **Sustained data rate and the cart's buffer.** 0.98 MB/s of video plus
    176 KB/s of audio from the SD card through the cart's MSU-1 port, ~3.2×

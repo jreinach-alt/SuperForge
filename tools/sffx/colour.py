@@ -1,4 +1,4 @@
-"""colour.py - textures in RGB -> texels, a colormap and one palette (docs/sffx.md).
+"""colour.py - textures in RGB -> texels, a colormap and one palette (docs/notes/sffx.md).
 
 The chip looks every pixel up: colour = colormap[16 light rows][texel]. So a set
 of textures shares 255 texel values (0 is "nothing" in a cutout) and the palette

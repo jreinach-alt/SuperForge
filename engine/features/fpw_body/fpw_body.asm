@@ -1,7 +1,7 @@
 ; =============================================================================
 ; fpw_body.asm - one body, one step
 ; =============================================================================
-; docs/sffx.md, section 9. The walk grid has the body's radius built in, so a body is a
+; docs/notes/sffx.md, section 9. The walk grid has the body's radius built in, so a body is a
 ; point here. The two axes are tried one after the other: what a wall stops along one it
 ; does not stop along the other, and that is the slide.
 ;

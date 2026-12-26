@@ -1,7 +1,7 @@
 ; =============================================================================
 ; fpw_world.asm - what is at a place in a first-person level; its doors
 ; =============================================================================
-; docs/sffx.md, section 9. Coordinates are u16, world units x 32, so a level is 2,048
+; docs/notes/sffx.md, section 9. Coordinates are u16, world units x 32, so a level is 2,048
 ; units on a side and the high byte of a coordinate is its cell. Heights are s16 in the
 ; same unit.
 ;

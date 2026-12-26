@@ -322,7 +322,7 @@ gmp_wait:
     sta z:US_GMP_ST
 :   rts
 
-; TICK: ok — one chunk a frame is the loading budget, measured (docs/gsu.md §9)
+; TICK: ok — one chunk a frame is the loading budget, measured (docs/notes/gsu.md §9)
 gmp_read:
     .a16
     .i16

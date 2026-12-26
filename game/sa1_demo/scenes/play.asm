@@ -27,7 +27,7 @@ HUD_ROW_SPD   = 25
 HUD_ROW_NOW   = 26
 HUD_VAL_C     = 25                  ; the four digits' column
 HUD_LBL_C     = 2
-; The console-run lines (docs/sa1.md §9): one pass must be decisive.
+; The console-run lines (docs/notes/sa1.md §9): one pass must be decisive.
 ;   row 2/3  the sa1 feature's diagnostic record, hex: FLAG = the timeout /
 ;            refusal bits, BOOT = READY polls, WAIT = the init job's polls,
 ;            CCPK = the most first-tile polls a conversion needed, CCTO =
@@ -612,7 +612,7 @@ bcd16:
 s_title:   .byte "SA-1 ROTOZOOM  CHAR CONV 1", 0
 s_sa1:     .byte "SA-1 FRAMES/IMAGE X10", 0
 s_cpu:     .byte "SNES FRAMES/IMAGE X10", 0
-s_spd:     .byte "IMAGES/S GAIN X10", 0   ; the PIPELINE ratio (docs/sa1.md §7)
+s_spd:     .byte "IMAGES/S GAIN X10", 0   ; the PIPELINE ratio (docs/notes/sa1.md §7)
 s_now:     .byte "DRAWING (A SWITCHES)", 0
 s_dg_hdr:  .byte "SA-1 FLAG BOOT WAIT CCPK CCTO", 0
 s_dg:      .byte "DIAG", 0

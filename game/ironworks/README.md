@@ -96,7 +96,7 @@ textures and the sound.
 | `walk.asm`, `weapon.asm`, `items.asm` | The player's feet, hands and pockets; the doors |
 | `actors.asm`, `warden.asm` | The machines and their boss |
 | `fx.asm`, `draw.asm`, `figures.asm` | Explosions, messages and sound; drawing; the bar |
-| `../../engine/features/fpw_*` | Parts any first-person game can use: [the chip guide](../../docs/sffx.md), section 9 |
+| `../../engine/features/fpw_*` | Parts any first-person game can use: [the chip guide](../../docs/notes/sffx.md), section 9 |
 
 `IWF_BAR=0 make ironworks` leaves out the bar under the picture.
 

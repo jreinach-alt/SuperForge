@@ -1,35 +1,43 @@
-# Ironworks tour | SuperForge FX
+# IRONWORKS TOUR
 
-This came first: another agent, Codex, built it as a bench for large scenes, and the game [`ironworks`](../ironworks/README.md) grew out of it. If you want to play, go there.
+Sixteen rooms of pipes, crates and bad lighting, seen from a slow ride. It lasts about 51
+seconds, then goes round again. There are two maps, FOUNDRY and UNDERTOW.
 
-Two original industrial maps of sixteen rooms each for the SuperForge FX chip (docs/sffx.md): a bench for large scenes, not a game. They run on the emulator core that `make sffx-core` builds and have not run on a console. To begin a game of your own, copy `game/sffx_room` instead.
+Looking for the game with the guns? That's [IRONWORKS](../ironworks/README.md), which grew
+out of this one. Codex, another AI agent, built the tour to see how big a place
+[SuperForge FX](../../docs/sffx.md) could draw.
 
-## Run
-`make ironworks_tour` builds the first map. Each boots directly into a 1,536-picture loop, around 51.2 seconds at 30 Hz. Camera poses are in ROM. The chip draws all pixels from textured triangles on each pass. Both maps are silent.
+    make sffx-core                              # once
+    make ironworks_tour                         # FOUNDRY
+    python3 tools/play.py build/ironworks_tour.sfc
 
-Press SELECT during the tour to take over. D-pad up/down flies forward/back, left/right turns, L/R strafes, X/B rises/sinks, Y/A looks up/down. START shows the flight result. Restart the flight from the result screen to resume the tour. This is a free camera with horizontal collision, not a walking player. No enemies, physics, AI or game simulation are timed.
+For UNDERTOW, build it in a folder of its own:
 
-## Scope
-Each map has 16 chambers on a 2,048 × 2,048 world grid with a 16-edge circuit plus four cross-links. Original materials include brick, oxidized metal, numbered plates, vents, emissive lamps, crates, caution stripes and sump surfaces. Both maps share architectural modules. Rendering selects the current chamber and direct neighbors with the same geometry and vertex lighting. Beyond that, doors can open onto darkness, and fog now darkens distant openings sooner. Pools are opaque and lighting uses the chip colormap, vertex shading and fog.
+    WORKS=1 make ironworks_tour BUILD=build/undertow
+    python3 tools/play.py build/undertow/ironworks_tour.sfc
 
-## Reproduction
-The toolchain is the one `tools/setup.sh` and `make sffx-core` install. The second layout needs its own build directory. Use a fresh directory when changing WORKS.
+## Taking the controls
 
-    OPENBLAS_NUM_THREADS=1 WORKS=0 make ironworks_tour BUILD=build/foundry
-    OPENBLAS_NUM_THREADS=1 WORKS=1 make ironworks_tour BUILD=build/undertow
-    python3 tools/bench_iron.py build/foundry final
-    python3 tools/bench_iron.py build/undertow final
-    python3 tools/bench_iron.py build/foundry pad
-    python3 tools/bench_iron.py build/undertow pad
-    python3 tools/export_iron.py build/release
+Press SELECT during the ride.
 
-## Evidence
-The default NTSC chip model sustained 30 pictures per second. Foundry averaged 18.39 ms and peaked at 22.98 ms. Undertow averaged 18.67 ms and peaked at 23.16 ms. See [Warden](../warden/README.md) for the separate combat test.
+| Button | |
+|---|---|
+| Up / Down | Fly forward and back |
+| Left / Right | Turn |
+| L / R | Slide sideways |
+| X / B | Rise and sink |
+| Y / A | Look up and down |
+| START | See how the flight went |
 
-Mesen SFFX default bus model, NTSC. Each tour test drives 3,120 display frames including boot and loop rollover. Results use the first 1,536 complete jobs for timing. CSV includes the extra jobs. Clock conversion is 8 MHz × 161 / 15. Across both tests the displayed count advanced once every two display frames after warmup, with zero reported late, slow or failed transfers and zero dropped triangles. Separate pad tests ran 817 display frames per map. Video previews decode shown VRAM tiles and CGRAM from the tour in order, scaled 3× at 30 fps without the separate text overlay. They are not live hardware captures or independent timing evidence.
+You can't fly through walls. There's nobody home and no sound, so take your time.
 
+## Good to know
 
-## Lighting revision
-One shared mesh per chamber now keeps fixtures, floor panels and lighting interpolation identical across thresholds. Post trim uses a texture in place of extra geometry. The fog range is 350 to 544 units and the lowest shade row meets the black background. The floor uses a 2×2 grid in standard rooms, the ceiling a single quad. These are fixed costs, independent of the viewer's room.
+- The chip draws the room you're in and the ones next door. Past those, a doorway may look
+  into the dark.
+- Now and then a view has too much in it for the chip. The flight stops there and says so.
+- It has only run in the emulator.
 
-After rebuilding, run python3 tools/check_iron_seams.py build/foundry build/undertow from the SDK checkout. This creates diagnostic ROMs in the seam subfolders only, leaving playable files intact. Each pair crosses a room boundary by 1/256 world unit with camera angles and lamp animation held constant. We count pixels with absolute change of at least 32/255 in any RGB channel from the displayed VRAM and palette. Across 16 doors per map, Foundry went from 84,270 to 882 such pixel changes, Undertow from 85,917 to 919. This measures discontinuities in the sampled views, including changes from fog, geometry and shading. The controller tests hit 111 active triangles on Foundry and 125 on Undertow, close to the 128 per line limit. No physical FPGA run is included.
+To start a 3D game of your own, copy `game/sffx_room` instead.
+
+How it was measured is in [the notes](../../docs/notes/ironworks_tour.md).

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""finish.py - the last build step of a SuperForge FX image (docs/sffx.md).
+"""finish.py - the last build step of a SuperForge FX image (docs/notes/sffx.md).
 
     python3 tools/sffx/finish.py ROM.sfc [--tail FILE]
 
 Appends FILE at image offset $400000 (data only the chip can read), pads the
 image to the next power of two (to 12 MB above 8 MB) and writes the header's
 size byte. tools/fix_checksum.py runs after it. An image whose header says
-FastROM is refused: programs for this chip are SlowROM (docs/sffx.md, section 1).
+FastROM is refused: programs for this chip are SlowROM (docs/notes/sffx.md, section 1).
 """
 import argparse
 import sys
@@ -20,7 +20,7 @@ def finish(image: bytes, tail: bytes = b"") -> bytes:
         raise SystemExit(f"finish: {len(image)} B is not a program linked with sffx.cfg")
     if image[0x7FD5] & 0x10:
         raise SystemExit(f"finish: map byte ${image[0x7FD5]:02X} says FastROM; a program for this chip is "
-                         "SlowROM, always (docs/sffx.md, section 1)")
+                         "SlowROM, always (docs/notes/sffx.md, section 1)")
     b = bytearray(image)
     if tail:
         if len(b) > TAIL_AT:

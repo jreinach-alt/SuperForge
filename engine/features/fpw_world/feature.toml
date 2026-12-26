@@ -1,4 +1,4 @@
-# fpw_world - a first-person level the 65816 can ask about (docs/sffx.md, section 9).
+# fpw_world - a first-person level the 65816 can ask about (docs/notes/sffx.md, section 9).
 #
 # The level is two grids in ROM, 256 x 256 cells of 8 world units, a byte a cell
 # (tools/sffx/fpw.py makes them with the triangles): `ray` says what stands in a

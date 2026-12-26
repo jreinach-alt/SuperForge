@@ -1,4 +1,4 @@
-"""runtime: ~5 min — the console gate: SuperFX and MSU-1 in one ROM (docs/gsu.md §9).
+"""runtime: ~5 min — the console gate: SuperFX and MSU-1 in one ROM (docs/notes/gsu.md §9).
 
 gsu_msu_proof needs no button: gsu_m7_demo's scene while the MSU-1 plays the
 tones and the game loads 64 KB from the .msu, 1 KB a frame, three times,

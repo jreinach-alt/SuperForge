@@ -1,5 +1,5 @@
 ; =============================================================================
-; last_light.inc - last_light's vocabulary (docs/106)
+; last_light.inc - last_light's vocabulary (docs/notes/106)
 ; =============================================================================
 JOY_START  = 1 << 12             ; the ES_INP_* bit layout (JOY1's)
 JOY_SELECT = 1 << 13

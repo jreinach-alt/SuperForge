@@ -1,4 +1,4 @@
-"""The SA-1 board in the allocator (docs/sa1.md §2): the `cart` declaration,
+"""The SA-1 board in the allocator (docs/notes/sa1.md §2): the `cart` declaration,
 the `iram` / `bwram` claim classes, their refusals, the header bytes they
 derive, and the literal gate over them.
 

@@ -1,4 +1,4 @@
-"""mip.py - smaller copies of a texture, for a chip that picks one by distance (docs/sffx.md).
+"""mip.py - smaller copies of a texture, for a chip that picks one by distance (docs/notes/sffx.md).
 
 NO CHIP READS THESE YET: revision 2 will (its handoff, section 2.2). The levels lie one
 behind the other, each half as wide and half as high, down to one texel on the shorter

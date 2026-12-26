@@ -1,4 +1,4 @@
-"""gen_iwf.py - everything game/ironworks shows and walks on (docs/sffx.md; tools/sffx/fpw.py).
+"""gen_iwf.py - everything game/ironworks shows and walks on (docs/notes/sffx.md; tools/sffx/fpw.py).
 
     python3 tools/gen_iwf.py OUT_DIR
 

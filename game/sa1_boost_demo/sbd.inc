@@ -30,5 +30,5 @@ SCENE_PLAY = 0
 
 ; The FastROM mirror: bank $80 + n maps the ROM of bank n at 6 master clocks
 ; per fetch once MEMSEL = 1. Only the plain build jumps there (the SA-1 board
-; keeps the S-CPU on slow ROM, docs/sa1.md §4).
+; keeps the S-CPU on slow ROM, docs/notes/sa1.md §4).
 SBD_FASTROM_BANK = $800000

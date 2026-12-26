@@ -1,5 +1,5 @@
 """warden: the sentry fight in sffx_cockpit's frame, and that feature's upload in one chain
-(docs/sffx.md, section 4).
+(docs/notes/sffx.md, section 4).
 
 runtime: ~3 min - seven runs of about 10 s of the game in child processes, four builds.
 

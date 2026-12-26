@@ -749,7 +749,7 @@ present:
 ; Updates per real second: publishes counted over a region refresh-worth of
 ; frames (60 NTSC, 50 PAL). Then the round robin: n, ups, best, and on the
 ; boosted build the five diagnostic fields, in hex, straight from WRAM:
-; sa1's FLAG / WAIT / REFUSED (docs/sa1.md §9) and boost's SKIP / STOP.
+; sa1's FLAG / WAIT / REFUSED (docs/notes/sa1.md §9) and boost's SKIP / STOP.
 hud:
     .a16
     .i16

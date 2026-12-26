@@ -3,7 +3,7 @@
 runtime: ~25 min - some forty whole runs in child processes, half of them the full
 30 seconds of the ROM.
 
-docs/sffx.md, section 8. Everything here runs in the emulator. There is one build
+docs/notes/sffx.md, section 8. Everything here runs in the emulator. There is one build
 of this ROM and no test hook in it: each fault is made from outside. It is either in the
 ROM image (a copy with a byte changed, stamped again when the ROM's own sum is not the
 point), or done to the emulated machine while the shipped image runs (cart RAM and ROM

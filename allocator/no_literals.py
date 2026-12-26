@@ -1314,7 +1314,7 @@ def _cart_io(path: Path, io: list[tuple[int, int]]) -> list[tuple[int, int]]:
         cart = _tomllib().loads(toml.read_text()).get("cart")
     except Exception:
         return io
-    # each board's window, by the same argument (docs/sa1.md, docs/sffx.md)
+    # each board's window, by the same argument (docs/notes/sa1.md, docs/notes/sffx.md)
     window = {"sa1": ("sa1", "io_ports"), "sffx": ("sffx", "io")}.get(cart)
     if window is None:
         return io
@@ -3574,7 +3574,7 @@ _SFFX_STORE_RE = re.compile(
 def scan_sffx_ram_writes(path: Path, lines: list[str]) -> list[Finding]:
     """The SuperForge FX cart's RAM is written through engine/features/sffx.
 
-    The 65816 may write that RAM only while the chip is idle (docs/sffx.md: a
+    The 65816 may write that RAM only while the chip is idle (docs/notes/sffx.md: a
     console write just behind a chip slot has no proven margin). sffx_start and
     sffx_store check that before they copy; a store to an emitted ES_X_ symbol
     anywhere else does not, so it is a finding. A pointer built from such a
@@ -3608,7 +3608,7 @@ def scan_sffx_memsel(path: Path, lines: list[str], raw_map: dict,
     """A SuperForge FX cart's program is SlowROM: $420D is only ever written 0.
 
     The console and the chip share the ROM, and a FastROM read behind a chip
-    slot gets its byte too late (docs/sffx.md, section 1). So on that cart a
+    slot gets its byte too late (docs/notes/sffx.md, section 1). So on that cart a
     write that reaches MEMSEL passes only if this file shows it writes 0: `stz`,
     or a store whose register was last set by one literal-0 immediate load. A
     value from memory, a transfer or a read-modify-write is refused, and so is a
@@ -3657,7 +3657,7 @@ def scan_sffx_memsel(path: Path, lines: list[str], raw_map: dict,
             path, i, "sffx-slowrom",
             f"`{op}` reaches $420D (MEMSEL) on a SuperForge FX cart with a "
             "value that is not plainly 0: programs for this chip are SlowROM, "
-            "always (docs/sffx.md, section 1). Write 0 (`stz a:$420D`) or "
+            "always (docs/notes/sffx.md, section 1). Write 0 (`stz a:$420D`) or "
             "leave the register alone; no override comment excuses this"))
     return out
 

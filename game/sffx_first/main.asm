@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sffx_first - the SuperForge FX chip's first run on a console. ROM skeleton
 ; =============================================================================
-; docs/sffx.md, section 8. sffx_hall's skeleton, except that MAIN does not touch the
+; docs/notes/sffx.md, section 8. sffx_hall's skeleton, except that MAIN does not touch the
 ; chip: stage 3 does, after the ROM and the cart RAM have been looked at.
 .p816
 .smart

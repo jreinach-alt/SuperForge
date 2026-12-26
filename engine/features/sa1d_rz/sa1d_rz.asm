@@ -327,7 +327,7 @@ sa1d_job:
     jsr rz_setup
     jsr ES_I_SA1D_CODE          ; rz_rows, running from I-RAM: an opcode
     pld                         ;   fetch there never waits on the S-CPU's
-    rts                         ;   ROM accesses (docs/sa1.md §6)
+    rts                         ;   ROM accesses (docs/notes/sa1.md §6)
 
 .pushseg
 .segment "RODATA"

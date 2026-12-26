@@ -1,6 +1,6 @@
 """alpenglow - the title: the little plane waits, START, and it leaves.
 
-ALPENGLOW is a film (docs/alpenglow.md): START begins it and nobody steers. This take is its
+ALPENGLOW is a film (docs/notes/alpenglow.md): START begins it and nobody steers. This take is its
 beginning: the title screen as it stands when the console is switched on, then START, and the
 first seconds after it.
 

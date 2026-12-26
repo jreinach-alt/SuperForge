@@ -1,7 +1,7 @@
 ; =============================================================================
 ; boost.asm — the game update on the SA-1, the commit on the S-CPU
 ; =============================================================================
-; docs/sa1_boost.md is the author's guide; this file is the mechanism. Shared
+; docs/notes/sa1_boost.md is the author's guide; this file is the mechanism. Shared
 ; code, top-level. ONE SOURCE, TWO BUILDS: SF_BOOST (allocator-emitted) says
 ; whether this ROM runs the update on the SA-1 (1) or on the S-CPU (0); every
 ; difference between the two is a `.if SF_BOOST` here, never in the game.
@@ -28,7 +28,7 @@
 ; An update that runs past a frame simply misses it: nothing is published,
 ; the screen keeps the last picture, and the next kick reports dt = 2.
 ;
-; FAILURE (docs/sa1_boost.md §7). Every carry the sa1 feature returns is
+; FAILURE (docs/notes/sa1_boost.md §7). Every carry the sa1 feature returns is
 ; passed up: boost_init, boost_run and boost_frame return C SET when the
 ; update CPU failed them. A failure is recorded, never published:
 ;   BST_SKIP  +1 for every update that was not started (refused) or was
@@ -36,7 +36,7 @@
 ;   BST_STOP  the cause bits (BST_STOP_*). Non-zero = boost is stopped:
 ;             no update is started again and nothing is published again, so
 ;             the screen keeps the last picture an update FINISHED
-; together with the sa1 diagnostic record (docs/sa1.md §9), which a game's
+; together with the sa1 diagnostic record (docs/notes/sa1.md §9), which a game's
 ; HUD shows so a console failure reads as a cause, not a frozen screen.
 
 BST_FRONT = ES_BST_CTL + 0
@@ -271,7 +271,7 @@ boost_frame:
     jsr boost_publish
 @idle:
     .a16
-    ; One job at a time (docs/sa1.md §3): the inbox below is the job's input,
+    ; One job at a time (docs/notes/sa1.md §3): the inbox below is the job's input,
     ; so it is written only once the mailbox says nothing is in flight.
     jsr sa1_poll
     bne @refused
@@ -337,7 +337,7 @@ boost_publish:
 ;   assumes:  boost_init copied the stub. WHY IT EXISTS: the SA-1 waits a
 ;             cycle whenever the S-CPU's bus is on the same memory, and an
 ;             S-CPU halted in `wai` still "holds" the memory it last fetched
-;             from (docs/sa1.md §4). Fetching the wait loop from WRAM leaves
+;             from (docs/notes/sa1.md §4). Fetching the wait loop from WRAM leaves
 ;             cart ROM to the SA-1 for the whole sleep
 ;   tail:     rts
 boost_frame_sync:

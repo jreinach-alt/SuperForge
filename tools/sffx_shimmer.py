@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""sffx_shimmer.py - how much far surfaces of ironworks_tour shimmer (docs/sffx.md, section 5).
+"""sffx_shimmer.py - how much far surfaces of ironworks_tour shimmer (docs/notes/sffx.md, section 5).
 
     python3 tools/sffx_shimmer.py BUILD [OUT]        BUILD: a build directory of ironworks_tour
 

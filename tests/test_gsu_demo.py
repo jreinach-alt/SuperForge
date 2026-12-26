@@ -1,4 +1,4 @@
-"""gsu_demo — SuperFX (GSU-2) polygons, end to end (docs/gsu.md).
+"""gsu_demo — SuperFX (GSU-2) polygons, end to end (docs/notes/gsu.md).
 
 Lockstep `Machine` only. WHAT THE DEMO CLAIMS, and the output each claim is
 read from:

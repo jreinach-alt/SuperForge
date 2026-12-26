@@ -1,7 +1,7 @@
 ; =============================================================================
 ; gsu_obj_exit.asm — leaving a gsu_obj scene: the GSU stopped, its IRQ quiet
 ; =============================================================================
-; docs/gsu.md §9. gsu_m7_demo is one scene and never leaves it. A game that
+; docs/notes/gsu.md §9. gsu_m7_demo is one scene and never leaves it. A game that
 ; switches from a gsu_obj scene to another must stop the job in flight, mask
 ; the GSU's STOP interrupt and read a latched one away: the cart holds the IRQ
 ; line until SFR's high byte is read, so a STOP left behind re-enters the next

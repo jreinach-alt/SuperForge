@@ -20,7 +20,7 @@
 ;   24     six ways, 10 bytes each: wrong tiles; the first one's number; a bit for
 ;          each of the 13 rows that had one; the first wrong word as it came back;
 ;          that word's place (16 a tile)
-;   84 12  the sa1 feature's record (docs/sa1.md section 9)
+;   84 12  the sa1 feature's record (docs/notes/sa1.md section 9)
 ;   96  2  the sum of the bytes before it   98  2  the sum of those running sums
 ; The magic goes in last: a file with it holds a whole result. The show's own block
 ; (snap.asm) shares bytes 0-19, the sums, and these routines.

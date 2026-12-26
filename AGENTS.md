@@ -18,7 +18,7 @@ The read order, when nobody is briefing you:
    the build proves the declaration. It changes what "add a feature" means.
 3. [`docs/01_substrate_reference.md`](docs/01_substrate_reference.md) — the
    budget a frame, VBlank and the DMA path actually afford.
-4. [`docs/capability_envelope.md`](docs/capability_envelope.md) — what already
+4. [`docs/notes/capability_envelope.md`](docs/notes/capability_envelope.md) — what already
    exists, proven game by game. Check it before designing anything new.
 
 Then build something before reading more — `make toy && make microzero` — and
@@ -33,20 +33,20 @@ header first: it says what the game is and why it is built so.
 
 | you want | copy | read |
 |---|---|---|
-| a complete small game, several scenes | `game/microzero` | [lesson 4](docs/lessons/04_scaffold_your_game.md) |
-| a 2D platformer · a shooter · a top-down room | `platformer` · `shmup` · `maze` | `docs/capability_envelope.md` part 1 |
+| a complete small game, several scenes | `game/microzero` | [lesson 4](docs/notes/lessons/04_scaffold_your_game.md) |
+| a 2D platformer · a shooter · a top-down room | `platformer` · `shmup` · `maze` | `docs/notes/capability_envelope.md` part 1 |
 | a Mode 7 flight or race | `mode7_flight` · `racer` | the same |
-| **a 3D game: rooms, corridors, a first-person view, textured objects** | **`game/sffx_room`**, on the SuperForge FX chip | **[`docs/sffx.md`](docs/sffx.md), section 0: first picture, then `python3 tools/sffx/new_game.py NAME`** |
-| solid shapes in flat colours on the original SuperFX | `gsu_demo` | [`docs/gsu.md`](docs/gsu.md) |
-| more CPU for the game's own code, or a bitmap | `sa1_boost_demo` · `sa1_demo` | [`docs/sa1_boost.md`](docs/sa1_boost.md), [`docs/sa1.md`](docs/sa1.md) |
+| **a 3D game: rooms, corridors, a first-person view, textured objects** | **`game/sffx_room`**, on the SuperForge FX chip | **[`docs/notes/sffx.md`](docs/notes/sffx.md), section 0: first picture, then `python3 tools/sffx/new_game.py NAME`** |
+| solid shapes in flat colours on the original SuperFX | `gsu_demo` | [`docs/notes/gsu.md`](docs/notes/gsu.md) |
+| more CPU for the game's own code, or a bitmap | `sa1_boost_demo` · `sa1_demo` | [`docs/notes/sa1_boost.md`](docs/notes/sa1_boost.md), [`docs/notes/sa1.md`](docs/notes/sa1.md) |
 | recorded music, video | `msu1_demo` · `msu1_fmv_demo` | [`docs/104`](docs/104_msu1.md), [`docs/105`](docs/105_msu1_fmv2.md) |
 
-[`docs/chips.md`](docs/chips.md) says which chip fits which idea and what has run on a
+[`docs/notes/chips.md`](docs/notes/chips.md) says which chip fits which idea and what has run on a
 console. A SuperForge FX ROM runs only on the emulator core of `make sffx-core`
 (vendor/sffx_chip, GPL); every other core shows its "no chip" screen, and the harness
 refuses to load it there, naming the command.
 
-Walking a game idea in from zero? [`docs/lessons/`](docs/lessons/) is the
+Walking a game idea in from zero? [`docs/notes/lessons/`](docs/notes/lessons/) is the
 five-step arc — see it run → idea vs envelope → small change → scaffold →
 prove the mechanic — and the README's "Make your own" section is the same arc as
 prompts.
@@ -130,7 +130,7 @@ make width-check             # width-tracking lint, STRICT, zero findings tolera
 make sffx-core               # the emulator core with the SuperForge FX chip: built from
                              # vendor/sffx_chip once (minutes), then a check of a second.
                              # Without it the chip's tests SKIP and say so; `make gates`
-                             # builds it first and lets nothing skip. docs/sffx.md
+                             # builds it first and lets nothing skip. docs/notes/sffx.md
 make sffx-chip-test          # that emulated chip against its reference model; run it
                              # after a change in vendor/sffx_chip. Not in `make gates`.
 make time-check              # the TIME-COUPLING lint (docs/45): wall-clock waits

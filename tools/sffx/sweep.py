@@ -4,7 +4,7 @@
     python3 tools/sffx/sweep.py sffx_room [--worst 5] [--step 50] [--turns 16]
 
 A picture holds 368 triangles, and no line of the screen more than 128 of them
-(docs/sffx.md section 3). Screenshots do not show how near a world is to that: the crowded
+(docs/notes/sffx.md section 3). Screenshots do not show how near a world is to that: the crowded
 views are the long ones, from a corner through a door. This draws the world from every
 place and in every direction that tools/gen_NAME.py's sweep() names, on the chip's
 reference model, and lists the fullest. It ends with an error when triangles were left out.

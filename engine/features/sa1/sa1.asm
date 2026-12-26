@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sa1.asm — the SA-1 cart: boot, the call-a-routine API, character conversion
 ; =============================================================================
-; docs/sa1.md is the author's guide; this file is the mechanism. Shared code,
+; docs/notes/sa1.md is the author's guide; this file is the mechanism. Shared code,
 ; top-level (global symbols): the mailbox and boot record are global iram
 ; claims, so every scene sees the same symbols.
 ;
@@ -28,7 +28,7 @@ SA1_BOOT_MSG = $05              ; the CCNT message nibble at release; the
 
 ; THE DIAGNOSTIC RECORD (feature.toml, sa1_diag). Every hardware wait below is
 ; BOUNDED: a console that never sets a flag the emulator always sets must show
-; a code on screen, not hang (docs/sa1.md §9).
+; a code on screen, not hang (docs/notes/sa1.md §9).
 SA1_DG_FLAGS  = ES_SA1_DIAG + 0
 SA1_DG_BOOT   = ES_SA1_DIAG + 2
 SA1_DG_WAIT   = ES_SA1_DIAG + 4
@@ -45,7 +45,7 @@ SA1_DF_BUSY = $08                ; sa1_call refused (a job in flight)
 ; never waited on. A conversion's first tile is due 2-5 polls after the DDA
 ; write (~250-500 mc: the converter must sustain one byte per 8 mc once the
 ; DMA starts). A poll is ~122 master cycles, and since a timeout now still
-; runs the present's DMA (docs/sa1.md §9) the bound must leave the whole
+; runs the present's DMA (docs/notes/sa1.md §9) the bound must leave the whole
 ; present inside VBlank: the NMI ends on line 257 of NTSC's 261, so ~4 lines
 ; (~5,400 mc, ~44 polls) are spare. 24 polls = ~2,900 mc = ~2.1 lines (5-12
 ; times the expected arrival), measured NMI end 259 with the wait forced to
@@ -115,7 +115,7 @@ sa1_boot:
     lda #3
     sta a:$2223
     stz a:$2201                 ; SIE: no SA-1 interrupts reach the S-CPU —
-                                ;   completion is polled (docs/sa1.md §3)
+                                ;   completion is polled (docs/notes/sa1.md §3)
     lda #$A0
     sta a:$2202                 ; SIC: clear both S-CPU-side flags
     stz a:$2224                 ; BMAPS: BW-RAM block 0 at $6000
@@ -243,7 +243,7 @@ sa1_poll:
 ;             the frame loop. The loop reads I-RAM from ROM-resident code,
 ;             so every iteration can cost the SA-1 a wait cycle on a
 ;             shared-bus conflict — prefer sa1_poll from a frame loop that
-;             blocks in WAI (docs/sa1.md §4)
+;             blocks in WAI (docs/notes/sa1.md §4)
 ;   tail:     rts
 sa1_wait:
     .a16
@@ -290,14 +290,14 @@ sa1_wait:
 ;             sa1_cc1_close: whether the data is right then tells a flag
 ;             that never rises (the DMA delivers good tiles) from a
 ;             conversion that is dead (it does not) — sa1_demo's self-check
-;             reads MATCH or MISMATCH (docs/sa1.md §9). The record's peak
+;             reads MATCH or MISMATCH (docs/notes/sa1.md §9). The record's peak
 ;             keeps the most polls any ARRIVED conversion needed
 ;   clobbers: A, N, Z, C
 ;   assumes:  the SA-1 armed DCNT with sa1x_cc1_arm; the bitmap lies in the
 ;             first 64 KiB of BW-RAM. SDA's top byte is written $40, the
 ;             bank BW-RAM has on the bus: the FXPak core takes a source
 ;             address whole only then, and keeps 13 bits of it otherwise
-;             (every conversion would read the first 8 KiB; docs/sa1.md
+;             (every conversion would read the first 8 KiB; docs/notes/sa1.md
 ;             section 5; tests/test_sa1_source_bank.py). Emulators do not
 ;             mind either way; the
 ;             S-CPU touches no other BW-RAM until close. It runs inside the

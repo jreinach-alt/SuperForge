@@ -4,7 +4,7 @@
 ; Not part of the show: assembled with -D NW_DIAG, it takes the machine over after
 ; boot, under forced blank, with no interrupts and no sound. The same 416 tiles, which
 ; are known and all different, go from BW-RAM to VRAM in six ways, 8 times each, and
-; are read back out of VRAM and compared (docs/nightwheel.md §10):
+; are read back out of VRAM and compared (docs/notes/nightwheel.md §10):
 ;   1  as the show does: conversion, address bank 0, the SA-1 drawing
 ;   2  the same, the SA-1 asleep, its BW-RAM window left on the other picture
 ;   3  the same, asleep, the window put on the 8 KiB being sent

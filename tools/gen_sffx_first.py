@@ -36,7 +36,7 @@ PATH = [(24, ""), (29, "up r"), (112, "up"), (170, "left"), (196, ""), (262, "up
 # The stops: summed, and read back off the screen's memory. Both frame stores (a picture's
 # is its number AND 1); the last has to be the path's last picture.
 CHECKS = [98, 199, 298, 399, 498, 599]
-# More late pictures than this is a PROBLEM (docs/sffx.md, section 8)
+# More late pictures than this is a PROBLEM (docs/notes/sffx.md, section 8)
 LATE_MAX = 60
 FIRST = dict(z=300 << 8, x=40 << 8, yaw=0xE000)                     # stage 5
 AFTER = dict(z=640 << 8, yaw=0x8800, y=30 << 8, pitch=0x400)        # stage 7

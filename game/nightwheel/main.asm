@@ -1,8 +1,8 @@
 ; =============================================================================
 ; nightwheel — main.asm: boot, the vectors, the frame loop
 ; =============================================================================
-; An SA-1 cart (docs/sa1.md). The SA-1 draws; the S-CPU delivers the picture,
-; runs the show and moves the small things (docs/nightwheel.md).
+; An SA-1 cart (docs/notes/sa1.md). The SA-1 draws; the S-CPU delivers the picture,
+; runs the show and moves the small things (docs/notes/nightwheel.md).
 .p816
 .smart
 

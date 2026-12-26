@@ -1,4 +1,4 @@
-"""sa1_demo — a second CPU on the cart (docs/sa1.md), verified from emulator
+"""sa1_demo — a second CPU on the cart (docs/notes/sa1.md), verified from emulator
 state on BOTH console regions.
 
 Every assertion reads an output region:
@@ -236,7 +236,7 @@ def test_no_frame_shows_a_torn_or_half_converted_image(runs, region, mode):
 
 @pytest.mark.parametrize("region", REGIONS)
 def test_the_self_check_reports_match_and_catches_corruption(runs, region):
-    """The console run's readout (docs/sa1.md §9, H2). On an honest run it
+    """The console run's readout (docs/notes/sa1.md §9, H2). On an honest run it
     says MATCH: the automatic check (the 8th image, the SA-1 drawing) and
     one on an X press (the S-CPU drawing). Then a check corrupted on purpose
     while in progress — two on-screen CHR tiles, and one bitmap byte under

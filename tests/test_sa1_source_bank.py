@@ -2,7 +2,7 @@
 
 The FXPak core (sd2snes+ 3.0.1) takes the SA-1 DMA unit's BW-RAM source address whole
 only if it names bank $40; otherwise it keeps 13 bits and every conversion reads the
-first 8 KiB (docs/sa1.md section 5, docs/nightwheel.md section 10). Mesen reads the
+first 8 KiB (docs/notes/sa1.md section 5, docs/notes/nightwheel.md section 10). Mesen reads the
 right bytes either way, so no picture test on it can see the mistake. Two things can:
 
   * the machine code. Every store to $2234 in the built ROMs is found and what it

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gsu_opoly reference — GSU polygons drawn as SPRITES over a Mode 7 floor.
 
-The OBJ-canvas sibling of poly_ref.py (docs/gsu.md §8). Same two jobs in one
+The OBJ-canvas sibling of poly_ref.py (docs/notes/gsu.md §8). Same two jobs in one
 file, so the GSU program (engine/features/gsu_opoly/opoly.gsu) and its oracle
 cannot drift apart:
 

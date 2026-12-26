@@ -724,7 +724,7 @@ class BytesClaim:             # dp / wram blocks
                               # out — the cfg window must match and an lderror
                               # assert bridges the two) or packed. The
                               # VramClaim.at / CgramClaim.at precedent.
-    # BOOST (docs/sa1_boost.md): a dp/wram claim that is GAME-UPDATE state.
+    # BOOST (docs/notes/sa1_boost.md): a dp/wram claim that is GAME-UPDATE state.
     # On a plain build it is an ordinary
     # dp/wram claim; on a boosted build the allocator moves it to the SA-1's
     # memories — dp -> the boost page in I-RAM, wram -> the boost block in
@@ -1441,7 +1441,7 @@ class RomClaim:
 # neither is build-visible or checkable, and a declared field that no gate can
 # ever enforce is a second hand-maintained list -- exactly what the generator
 # exists to abolish.
-# The boards the substrate models beyond the plain LoROM cart (docs/sa1.md).
+# The boards the substrate models beyond the plain LoROM cart (docs/notes/sa1.md).
 # A feature that needs one says so (`cart = "sa1"`); the allocator derives the
 # header, the I/O window and the RAM classes from the composition's one cart.
 CART_KINDS = frozenset({"sa1", "sffx"})
@@ -1486,7 +1486,7 @@ SFFX_RAM_KINDS = ("data", "list", "tables", "frames")
 @dataclass(frozen=True)
 class SffxRamClaim:
     """A claim on the SuperForge FX cart's shared RAM ($70:0000-$71:FFFF for
-    the 65816, offsets 0-$1FFFF for the chip; docs/sffx.md).
+    the 65816, offsets 0-$1FFFF for the chip; docs/notes/sffx.md).
 
     kind = "data":   bytes for the game; `battery = true` keeps them.
     kind = "list":   `buffers` display lists of `bytes` each: the 65816
@@ -1585,7 +1585,7 @@ class FeatureDecl:
     blank_by_cpu: bool = False
     # NMI CPU time besides the DMA, master clocks (charged at the DMA rate)
     vblank_cpu_mc: int = 0
-    # The CART a feature requires (docs/sa1.md), and the two memories only
+    # The CART a feature requires (docs/notes/sa1.md), and the two memories only
     # that cart has. Defaulted for the same reason as the vocabularies above:
     # every feature that predates the chip declares none of them.
     cart: str | None = None
@@ -1595,7 +1595,7 @@ class FeatureDecl:
     # makes the cart a GSU cart: header bytes, ROM cap and the GSU I/O
     # window all derive from it (allocate.gsu_header_bytes).
     gsu_ram: tuple[GsuRamClaim, ...] = ()
-    # ...and the SuperForge FX cart's shared RAM (docs/sffx.md)
+    # ...and the SuperForge FX cart's shared RAM (docs/notes/sffx.md)
     sffx_ram: tuple[SffxRamClaim, ...] = ()
 
     def claim_names(self) -> set[str]:
@@ -1844,7 +1844,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
     # byte + $FFD6 battery type at emit time — see allocate.sram_header_bytes.
     sram = bytes_claims("sram", dma_source_allowed=False)
 
-    # iram / bwram — the SA-1 cart's two memories (docs/sa1.md). BytesClaims
+    # iram / bwram — the SA-1 cart's two memories (docs/notes/sa1.md). BytesClaims
     # placed PROGRAM-wide like sram (allocate.place_program_wide): both CPUs
     # share them and the SA-1 keeps running across scene edges, so a scene-
     # scoped reuse would hand one scene's buffer to a job the other CPU is
@@ -2619,7 +2619,7 @@ class GameManifest:
     globals_: tuple[str, ...]
     scenes: tuple[SceneDecl, ...]
     edges: tuple[EdgeDecl, ...]
-    # The board, as a PROJECT setting (docs/sa1_boost.md): `cart = "sa1"`
+    # The board, as a PROJECT setting (docs/notes/sa1_boost.md): `cart = "sa1"`
     # composes engine/features/sa1 into the globals. `boost` is three-valued:
     # None = not a boost game (nothing emitted — every existing rail), False =
     # a boost game built with the update on the S-CPU (a plain cart only:

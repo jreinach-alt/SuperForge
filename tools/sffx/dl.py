@@ -1,4 +1,4 @@
-"""dl.py - display lists, meshes and images for the SuperForge FX chip (docs/sffx.md).
+"""dl.py - display lists, meshes and images for the SuperForge FX chip (docs/notes/sffx.md).
 
 The PC side of the builder. engine/features/sffx makes the same bytes on the
 65816: view_matrix() and yaw_matrix() here are its integer routines, bit for bit,

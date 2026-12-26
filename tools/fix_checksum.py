@@ -60,7 +60,7 @@ def _sum_mirrored(data: bytes) -> int:
     Anyone who needs it should implement it against a real ROM of that size
     and a test that fails without it."""
     n = len(data)
-    if n == 12 << 20:       # a SuperForge FX image above 8 MB (docs/sffx.md),
+    if n == 12 << 20:       # a SuperForge FX image above 8 MB (docs/notes/sffx.md),
         head = 8 << 20      # the one other size: 8 MB, and 4 MB counted twice
         return sum(data[:head]) + 2 * sum(data[head:]) & 0xFFFF
     if n & (n - 1):
@@ -104,7 +104,7 @@ def _validate_layout(image: bytes, path: Path) -> None:
             f"LoROM layout this tool patches (HiROM? headered .smc?)")
     mapmode = image[OFF_MAPMODE]
     # Low nibble: 0 = LoROM, 1 = HiROM, 3 = the SA-1 board (LoROM-layout
-    # header at $7FC0, docs/sa1.md), 5 = ExHiROM. Bit 0 alone would call the
+    # header at $7FC0, docs/notes/sa1.md), 5 = ExHiROM. Bit 0 alone would call the
     # SA-1's $23 a HiROM.
     if (mapmode & 0x0F) in (0x1, 0x5):
         raise SystemExit(f"{path}: map mode ${mapmode:02X} is HiROM; this "

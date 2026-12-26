@@ -1,7 +1,7 @@
 ; =============================================================================
 ; fpw_ray.asm - a line through the ray grid, cell by cell enough
 ; =============================================================================
-; docs/sffx.md, section 9. The line goes in steps the caller gives; a cell in the same class
+; docs/notes/sffx.md, section 9. The line goes in steps the caller gives; a cell in the same class
 ; as the last costs no row of the table.
 ;
 ; THE GAME SUPPLIES FPW_RAY_STEP, units x 32: the longest step fpw_ray_to takes along an axis.

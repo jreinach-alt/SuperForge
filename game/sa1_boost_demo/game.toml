@@ -1,5 +1,5 @@
 # sa1_boost_demo — "Boost": the whole per-frame update on the SA-1
-# (docs/sa1_boost.md).
+# (docs/notes/sa1_boost.md).
 #
 # A swarm of sparks chasing a wandering attractor, every spark integrated
 # through SBD_SUBSTEPS physics substeps a frame with the engine's multiply.

@@ -1,4 +1,4 @@
-# sffx_view - the SuperForge FX chip's pictures on the screen (scene). docs/sffx.md.
+# sffx_view - the SuperForge FX chip's pictures on the screen (scene). docs/notes/sffx.md.
 #
 # 224 x 144 pixels, 256 colours with a palette per picture, 30 pictures a second
 # (25 on a PAL console), one line of text over them. The film player's

@@ -1,5 +1,5 @@
 # sa1d_bg — sa1_demo's BG1: the software-rendered bitmap, delivered to VRAM by
-# CHARACTER CONVERSION type 1 (docs/sa1.md §5).
+# CHARACTER CONVERSION type 1 (docs/notes/sa1.md §5).
 #
 # The bitmap is a 128x128 packed 4-bit array in BW-RAM — not tiles. Each VBlank
 # of a present, the S-CPU opens a conversion over one half of it (64 rows =
@@ -13,7 +13,7 @@
 # lines of VRAM window to spare on NTSC (VBlank ends after line 261) and 59
 # on PAL (after 311). The DMA's length is fixed by the hardware, so the
 # console should land within a line or two of this; the conversion self-check
-# would show a miss as MISMATCH (docs/sa1.md §9). With the ready flag forced
+# would show a miss as MISMATCH (docs/notes/sa1.md §9). With the ready flag forced
 # never to rise (sa1_cc1_open times out, SA1_CC_POLLS = 24, and the DMA runs
 # anyway) the hook ends on 254 and the NMI on 259 on both regions.
 #

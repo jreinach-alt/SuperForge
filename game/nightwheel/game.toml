@@ -1,5 +1,5 @@
 # nightwheel — one enormous machine, its great wheel and its pinion turned and
-# scaled LIVE by the SA-1, and then the moon it hauls up (docs/nightwheel.md).
+# scaled LIVE by the SA-1, and then the moon it hauls up (docs/notes/nightwheel.md).
 # A round of 87 seconds that plays by itself; the pad takes over whenever it is
 # touched.
 globals = ["scene_mgr", "input", "fade", "sa1", "nw_rom", "nw_kern",

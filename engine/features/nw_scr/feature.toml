@@ -11,7 +11,7 @@
 #
 # THE DELIVERY. A picture is 11 rows of 32 wheel tiles (1,024 B a row) and 2
 # rows of pinion: 13,312 B in two display frames, through three windows a
-# frame, all by character conversion (docs/sa1.md §5):
+# frame, all by character conversion (docs/notes/sa1.md §5):
 #   W1  bottom band, IRQ at line 213   1 row (wheel, then pinion), OAM (224 B; 544
 #                                      with letters or stars), the chain (128 B),
 #                                      a tower row's cells (64 B)

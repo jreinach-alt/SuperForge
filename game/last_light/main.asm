@@ -1,11 +1,11 @@
 ; =============================================================================
-; last_light - LAST LIGHT, a film for MSU-1 (docs/106). ROM skeleton.
+; last_light - LAST LIGHT, a film for MSU-1 (docs/notes/106). ROM skeleton.
 ; =============================================================================
 ; NOTHING HERE IS HAND-PLACED: every RAM/VRAM/CGRAM address and channel comes
 ; from the allocator's emitted includes; hardware I/O ports are the only
 ; literals (no_literals-gated).
 ;
-; THE FILES BESIDE THE ROM (`make last-light-content`, docs/106):
+; THE FILES BESIDE THE ROM (`make last-light-content`, docs/notes/106):
 ;   last_light.msu     the picture: an NTSC and a PAL stream (docs/105 §3)
 ;   last_light-1.pcm   the soundtrack, played once a showing
 ;

@@ -35,7 +35,7 @@ GSU_ERR_GO_TIMEOUT = 1              ; gsu_run_sync: GO never cleared
 ; gsu_run_sync's bound: GSU_SYNC_OUTER x 65536 polls of SFR. One poll is 13
 ; CPU cycles from slow ROM (~100 master clocks), so the bound is ~52 M master
 ; clocks, ~146 NTSC frames (~2.4 s). The slowest legal job is a frame of 24
-; icosahedra at 10.74 MHz, 4 frames (docs/gsu.md sec. 5): ~36x headroom.
+; icosahedra at 10.74 MHz, 4 frames (docs/notes/gsu.md sec. 5): ~36x headroom.
 ; tests/test_gsu_demo.py measures the bound on a ROM whose init job hangs.
 GSU_SYNC_OUTER  = 8
 GSU_SCMR_RAN    = $08               ; SCMR: Game Pak RAM to the GSU
@@ -43,7 +43,7 @@ GSU_SFR_GO      = $20               ; SFR low byte: GO
 GSU_CFGR_IRQOFF = $80               ; CFGR: STOP raises no 65816 IRQ (MS0 = 0)
 GSU_BLANK_TILE  = ES_G_GSU_CANVAS_BUF_BYTES / 32  ; the tile after the canvas tiles
 GSU_CANVAS_LINE = 72                ; first display line of the canvas: below
-                                    ; the band's measured end (docs/gsu.md)
+                                    ; the band's measured end (docs/notes/gsu.md)
 GSU_CANVAS_VOFS = (256 - GSU_CANVAS_LINE) & $FF
 
 GSU_REGS = $4300 + ES_D_GSU_COPY_CH * 16
@@ -285,7 +285,7 @@ gsu_nmi_collect:
     sta a:GSU_REGS + 1
     lda #(1 << ES_D_GSU_COPY_CH)
     sta a:$420B                     ; 16 KB: the CPU halts ~96 lines
-    ; the band's real end, for the record (docs/gsu.md, tests): latch the
+    ; the band's real end, for the record (docs/notes/gsu.md, tests): latch the
     ; counters and read OPVCT low then high
     lda a:$213F                     ; reset the OPVCT read flip-flop
     lda a:$2137                     ; SLHV: latch H/V

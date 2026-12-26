@@ -2,7 +2,7 @@
 #
 # THE SUPERFX POWER RULE needs exactly this answer and nothing else: a running
 # GSU raises the console's current draw, and software must not start it when an
-# adaptor is attached (fullsnes "GSU Power Consumption", docs/gsu.md §1).
+# adaptor is attached (fullsnes "GSU Power Consumption", docs/notes/gsu.md §1).
 # `mtap` answers it too, but it is players 3 and 4: 18 B of DP, a per-frame
 # read, and WRIO ($4201) for the whole program, whose bit 7 it drops to select
 # the adaptor's far slots. A scene that times itself off the V counter

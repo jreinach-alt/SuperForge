@@ -1,6 +1,6 @@
 """runtime: ~40 s - lockstep, plus one PAL child process.
 
-last_light - the MSU-1 film player that loops (docs/106).
+last_light - the MSU-1 film player that loops (docs/notes/106).
 
 The film itself is large and never committed, so these run on a short
 synthetic pack: 12 LOSSLESS pictures a region (tools/msu1_video8.py's
@@ -47,7 +47,7 @@ MAP = SUPERFORGE / "build" / "ll" / "symbol_map.json"
 BASE = "last_light"
 W, V, C = MemoryType.SnesWorkRam, MemoryType.SnesVideoRam, MemoryType.SnesCgRam
 
-# The design, written out (docs/106): not read from the source under test.
+# The design, written out (docs/notes/106): not read from the source under test.
 N = 12                               # frames in the synthetic film
 PARKS = 2                            # display frames a picture stays up
 HOLD = 60                            # frames the last picture holds

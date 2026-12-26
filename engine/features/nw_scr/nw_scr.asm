@@ -1219,7 +1219,7 @@ nw_answer:
 ;   clobbers: A, N, Z
 ;   assumes:  the band IRQ is armed. The stub runs from WRAM: a sleeping S-CPU
 ;             still holds the memory it last fetched from, and the SA-1 would
-;             wait a cycle on each of its ROM reads (docs/sa1.md §4)
+;             wait a cycle on each of its ROM reads (docs/notes/sa1.md §4)
 ;   tail:     rts
 nw_sync:
     .a16

@@ -1,105 +1,61 @@
-# 106 — LAST LIGHT: a film, and the ROM that plays it
+# LAST LIGHT
 
-`last_light` is a 70 second racing film for a console with MSU-1: 224x144,
-256 colours, 30 pictures a second (25 on a PAL console), with its own music
-and effects. The film was modelled, rendered and scored in this repo. The
-ROM is a small looping player built on `msu1_fmv2` ([`105`](105_msu1_fmv2.md)).
+A racing film, 70 seconds long, with music. It plays on a loop from an MSU-1 cartridge.
+Nobody drives, so you may as well sit back.
 
-| piece | where |
+| Button | |
 |---|---|
-| the player | `game/last_light/` |
-| the shots, the sets, the cut, the sound | `art/fgt/film/` |
-| the cars | `art/fgt/cars/`, `art/fgt/ui/blender/` |
-| the tests | `tests/test_last_light.py` |
+| START | Play it again from the top |
+| SELECT | Hold it to see if anything went wrong. Let go, and the film starts over |
 
-## Playing it
+## Making the film
 
-Three files, in one folder, with these names:
-
-    last_light.sfc      the ROM (`make last_light`)
-    last_light.msu      the pictures
-    last_light-1.pcm    the sound
-
-On a flash cart, copy all three to the card. In an emulator, open the `.sfc`.
-
-- The film plays, holds its dark last picture for a second, and starts again.
-- **START** starts it again at once.
-- **SELECT**, held, shows the player's own checks: NO FAULTS or FAULTS FOUND,
-  and the totals since power-on. Let go and the film starts from the top.
-- Without the files, or on a cart without MSU-1, the ROM says what to do.
-
-On the very first SNES consoles (CPU version 1) the player can crash
-([`105`](105_msu1_fmv2.md) §9). Not tested there; our console is version 2.
-
-## Getting the two big files
-
-`last_light.msu` (126 MB) and `last_light-1.pcm` (12 MB) are too big for git and
-are not published. To make them yourself:
+The film is too big to come with the kit, and we haven't put it up anywhere. You make your
+own, from the scripts in `art/fgt/`:
 
     make last_light last-light-content
 
-That renders 2,096 pictures, makes the sound, and writes both files beside
-`build/last_light.sfc`, plus an `.mp4` under `build/last_light_film/`. It
-needs, beyond `tools/setup.sh`:
+You'll need these, on top of what `tools/setup.sh` gives you:
 
-- Blender, on the PATH or named by `BLENDER=` (the film was made with 4.2);
-- `ffmpeg`, for the `.mp4`;
-- scipy, for the sound: `python3 -m pip install scipy`;
-- time: about 7 s a picture on the 2019 graphics card it was made on, four
-  hours in all; about four times that without a CUDA card. Under 1 GB of disk.
+- Blender. We used 4.2. If it isn't on your path, name it with `BLENDER=`
+- ffmpeg
+- scipy: `python3 -m pip install scipy`
+- time. It took four hours on a 2019 graphics card. Without a CUDA card, allow four times
+  that
+- nearly 1 GB of disk.
 
-Every picture is written whole or not at all, so it can be stopped and run
-again. `art/fgt/film/film_make.py --draft` makes a rough version of the whole
-film to look at first.
+You can stop it and start it again, and it carries on where it left off. For a quick rough
+version first, use `python3 art/fgt/film/film_make.py --draft`.
 
-## How the film is made
+## Playing it
 
-- `film_cut.py` is the one list everything reads: each shot, its first frame,
-  and its length in beats. The music is 172 beats a minute, a cut falls on
-  the film frame nearest its beat, so the longest any cut is off the beat is
-  half a picture (17 ms).
-- `film_shots.py` is one function a shot; `film_sets.py` holds the places,
-  the cars, the camera and the particles. A shot is rendered at twice the
-  screen's size, with the console's 8:7 pixels, at 16 samples a pixel.
-- Every shot run also prints `HITS`: the frames where two cars' footprints
-  overlap by more than 6 cm. The finished film has none but the door-to-door
-  touch the story wants.
-- `film_post.py` adds the glow and the contrast and hands each picture to
-  the engine's encoder. A shot shares one palette, so its colours do not
-  shimmer; each picture of a fade has its own.
-- `film_sound.py` writes the whole soundtrack from the cut list: music,
-  engines, tyres, the hit, the train. There are no recordings in it.
-- PAL: the console shows 25 pictures a second, so its stream takes the
-  nearest of the 30 at each instant. Both streams stay on the soundtrack.
-- There are no slow streams (docs/105 §4). They would add two thirds to the
-  file, and the one console this player has run on kept the normal rate.
+You get three files. Keep them together, and don't change their names.
 
-## What is proven, and where
+| File | What it is |
+|---|---|
+| `last_light.sfc` | The player |
+| `last_light.msu` | The pictures, 126 MB |
+| `last_light-1.pcm` | The sound, 12 MB |
 
-In the emulator, with the finished files, from power-on:
+In an emulator with MSU-1, open the `.sfc`. For a flash cart, copy all three to the card. If
+a file is missing, the ROM tells you what to do.
 
-- all 2,096 pictures go up in order, each for exactly two display frames, and
-  the film starts again by itself;
-- from picture 17 (the ROM fades in over the ones before) to the last, a
-  capture of the screen equals the file pixel for pixel, with a black
-  letterbox: 2,110 captures, none different. After the loop the order and
-  the fault totals were checked, not the pixels;
-- every fault total (short transfers, order, late pictures, re-seeks,
-  overruns, late bands) stays at zero throughout;
-- the console's sound output is off mute at every display frame (read from
-  the S-DSP: FLG = $A0, all four volumes 0);
-- at cuts from the first to the last, the sound sits the same distance from
-  the picture: 11.7 ms at the first, 11.6 ms at the last, under one display
-  frame.
+## Making a film of your own
 
-The tests (`tests/test_last_light.py`) prove the player on a 12 picture film,
-so they need none of the big files. They also play a PAL stream; the finished film's own has
-not been played.
+| File in `art/fgt/film/` | What's in it |
+|---|---|
+| `film_cut.py` | The list of shots, counted in beats of the music. Start here |
+| `film_shots.py` | What happens in each shot |
+| `film_sets.py` | The places, the cars and the camera |
+| `film_post.py` | The glow, and the colors for the SNES |
+| `film_sound.py` | The music and the noises |
 
-**On a console** (one 1992 NTSC SNES with an FXPak Pro, 2026-12-22) this build
-passed: picture and sound. The build before it showed the picture and played
-**no sound**. The emulator had played the sound, and could not have shown the
-fault: the ROM never took the console's sound chip off mute, and that mute
-silences the cartridge too ([`104`](104_msu1.md) §9). `apu_unmute` now does it
-at boot. A person watched and listened; no readings were written down. No PAL
-console has run the film.
+The player is in `game/last_light/`, and it'll play other films too.
+[How the format works](105_msu1_fmv2.md).
+
+## On a real SNES
+
+It has run on our 1992 American SNES with an FXPak Pro, picture and sound. It hasn't been
+tried on a PAL console. On the very first SNES consoles (CPU version 1) it may crash.
+
+How the film was made and checked is in [the notes](notes/106_last_light.md).

@@ -341,7 +341,7 @@ tick:
     ; Started here, the job runs from right after the NMI instead of after
     ; this tick's input work: a job of nearly a frame (geo x4 at 21.48 MHz)
     ; then ends, with its OAM image built, before the next NMI, and the rate
-    ; holds 60 instead of locking to 30 (docs/gsu.md §8.4). The cost is one
+    ; holds 60 instead of locking to 30 (docs/notes/gsu.md §8.4). The cost is one
     ; frame between the pad and the picture; the floor follows the picture
     ; shown, so the two never disagree.
     jsr gop_commit

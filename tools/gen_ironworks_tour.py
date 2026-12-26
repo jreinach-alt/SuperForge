@@ -125,7 +125,7 @@ def build(dest, encounter=None):
     # Fade the darkest fog row into the empty portal background.
     cmap = bytes(256) + cmap[256:]
     # IRON_MIPS=1: every texture with its smaller copies behind it, and the material's mode
-    # byte. Today's chip ignores the byte: the same pictures (docs/sffx.md, section 5).
+    # byte. Today's chip ignores the byte: the same pictures (docs/notes/sffx.md, section 5).
     mips = bool(int(os.environ.get("IRON_MIPS", "0")))
     offsets = {k: image.add(mip.chain(art[k], t, texel_rgb) if mips else t.tobytes()) for k, t in tex.items()}
     mode = {k: mip.k(8, 140, 1.0, floor=k in FLOORS) if mips else 0 for k in tex}

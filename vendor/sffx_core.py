@@ -1,4 +1,4 @@
-"""sffx_core.py - which emulator core a SuperForge FX cart needs (docs/sffx.md).
+"""sffx_core.py - which emulator core a SuperForge FX cart needs (docs/notes/sffx.md).
 
 `make sffx-core` builds it from vendor/sffx_chip: a drop-in for the lockstep core that
 also has the coprocessor. The other cores load such a cart as a plain one, and a game on
@@ -27,7 +27,7 @@ PLACES = (Path("/tmp/Mesen2-sffx/InteropDLL/obj.linux-x64/MesenCore.so"),
 CHIP = ROOT / "vendor" / "sffx_chip"    # the chip's sources and its reference model (GPL)
 _MARK = b"SuperForge FX (cart type $F4)"    # in the core's log line: a core that still knows
                                         # the chip under its first cart type is refused too
-_HOW = "Run `make sffx-core` (docs/sffx.md, section 0)"
+_HOW = "Run `make sffx-core` (docs/notes/sffx.md, section 0)"
 
 
 class SffxCoreError(RuntimeError):

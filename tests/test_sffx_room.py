@@ -1,4 +1,4 @@
-"""sffx_room, the smallest game on the SuperForge FX chip (docs/sffx.md) - and the test to
+"""sffx_room, the smallest game on the SuperForge FX chip (docs/notes/sffx.md) - and the test to
 copy with it.
 
 runtime: ~30 s on an idle machine - one run of 25 s of the game in a child process on the emulator core with

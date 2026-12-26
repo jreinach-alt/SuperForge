@@ -1,4 +1,4 @@
-"""Faces vs fps for gsu_m7_demo (docs/gsu.md §8.4): mesh sets x objects x both
+"""Faces vs fps for gsu_m7_demo (docs/notes/gsu.md §8.4): mesh sets x objects x both
 GSU clocks, every row from a COLD start. Run after `make gsu_m7_demo`.
 
     python tools/gsu/opoly_fps_table.py [out.json] [--sets fleet,ico,geo]

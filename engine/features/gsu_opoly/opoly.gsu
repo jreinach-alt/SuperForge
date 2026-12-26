@@ -1,7 +1,7 @@
 ; =============================================================================
 ; opoly.gsu — GSU polygons as SPRITES: one 32 x 32 OBJ cell per object.
 ; =============================================================================
-; The OBJ-canvas sibling of gsu_poly's poly.gsu (docs/gsu.md §8). Assembled
+; The OBJ-canvas sibling of gsu_poly's poly.gsu (docs/notes/gsu.md §8). Assembled
 ; by tools/gsu/asm.py at the Game Pak RAM offset of the `gopoly_img` claim
 ; and run from there with PBR = $70 and RON = 0 (the 65816 keeps the ROM).
 ;

@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sffx_view.asm - the chip's pictures through the film player's windows
 ; =============================================================================
-; docs/sffx.md. The schedule, the VRAM layout and the guards are msu1_fmv2's
+; docs/notes/sffx.md. The schedule, the VRAM layout and the guards are msu1_fmv2's
 ; (docs/105 has the measurements); its header says why each is as it is. What is
 ; different: the source is a frame store in cart RAM, so a window that failed is
 ; answered by uploading the SAME picture again; there is no clock to keep, so a
@@ -60,12 +60,12 @@ SFV_TM_PICTURE = $03                           ; BG1 the picture, BG2 the text
 SFV_TM_NONE    = $02                           ; no picture: the frame stays
 .endif
 ; TICK: ok -- a bound on waiting and the upload's own two display frames; a PAL
-; console shows 25 pictures a second by design (docs/sffx.md)
+; console shows 25 pictures a second by design (docs/notes/sffx.md)
 SFV_MAX_WAIT   = 8                             ; display frames a job may take
 SFV_PER        = 2                             ; TICK: ok -- display frames a picture
 
 ; TWO CHOICES A GAME MAKES, by a symbol before it includes this file; without them
-; not a byte here changes (docs/sffx.md, section 4):
+; not a byte here changes (docs/notes/sffx.md, section 4):
 ;   SFV_EARLY_GO = 1 or 2  the chip gets its next list as soon as it has finished and
 ;                          the frame store is free: five more looks at it, in
 ;                          mid-picture. The value says when the game builds a list:

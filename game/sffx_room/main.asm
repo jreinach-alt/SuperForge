@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sffx_room - the gem room, on the SuperForge FX chip. ROM skeleton
 ; =============================================================================
-; docs/sffx.md. Everything here is the same in every game for the chip but the
+; docs/notes/sffx.md. Everything here is the same in every game for the chip but the
 ; names: the vectors, the includes, the chip data, the scene tables and MAIN.
 .p816
 .smart
@@ -9,7 +9,7 @@
 .define SF_HDR_TITLE "SUPERFORGE FX ROOM"
 SF_HDR_TITLE_SET = 1
 .include "engine_state_globals.inc" ; GENERATED - system + game-lifetime map
-SFV_EARLY_GO = 1                    ; sffx_view: more of each picture's time (docs/sffx.md 4)
+SFV_EARLY_GO = 1                    ; sffx_view: more of each picture's time (docs/notes/sffx.md 4)
 .include "room.inc"
 SFV_COUNT_LOST = US_RPT_LONG + RR_LOST ; a picture too full loses triangles, not the game
 .include "sffx_room.inc"            ; GENERATED - the chip data's offsets, the game's numbers

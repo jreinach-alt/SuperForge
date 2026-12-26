@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sa1_demo — main.asm: boot, the NMI hook, the frame loop
 ; =============================================================================
-; An SA-1 cart (docs/sa1.md). Composing `sa1` makes the allocator emit the
+; An SA-1 cart (docs/notes/sa1.md). Composing `sa1` makes the allocator emit the
 ; board's header bytes and keep the S-CPU on slow ROM (SF_HDR_MEMSEL = 0, which
 ; init.inc writes); the link is against vendor/rom/sa1_512k.cfg, the only
 ; config that satisfies sa1.asm's board import.

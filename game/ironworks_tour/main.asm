@@ -1,7 +1,7 @@
 ; =============================================================================
 ; ironworks_tour - a connected industrial complex, flown live on the SuperForge FX chip. ROM skeleton
 ; =============================================================================
-; docs/sffx.md. NMI = scene_mgr's core (the VBlank window runs in its hook);
+; docs/notes/sffx.md. NMI = scene_mgr's core (the VBlank window runs in its hook);
 ; IRQ = sffx_view's band windows, through hall_irq, which counts entries so a
 ; test can see that none fires outside the flight.
 .p816

@@ -1,7 +1,7 @@
 ; =============================================================================
 ; tap_check.asm — a multiplayer adaptor in port 2? One boot-time detection
 ; =============================================================================
-; The SuperFX power rule's question (docs/gsu.md §1), for a game that has no
+; The SuperFX power rule's question (docs/notes/gsu.md §1), for a game that has no
 ; use for players 3 and 4. The sequence is mtap_init's (docs/102 §2, fullsnes):
 ; strobe high, 8 clocks of $4017 bit 1 -> byte A; strobe low, 8 more -> byte B;
 ; an adaptor is there iff A = $FF and B <> $FF.

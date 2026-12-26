@@ -3,7 +3,7 @@
 #
 # The sibling of `gsu` (whose canvas is a BG layer). On a Mode 7 scene BG1 is
 # the floor and no other background exists, so OBJ is the only place a GSU
-# picture can go; that is what this feature is for (docs/gsu.md §8).
+# picture can go; that is what this feature is for (docs/notes/gsu.md §8).
 #
 # THE ATLAS. SCMR's height field = 3 (OBJ mode) makes PLOT tile its 256 x 256
 # screen as tile = (y/128)*512 + (x/128)*256 + (y/8 & 15)*16 + (x/8 & 15)
@@ -18,7 +18,7 @@
 # lines at SlowROM speed; now an unrolled copy of the re-armed channels'
 # configuration, charged to the budget). With oam_sprites' 544-B shadow
 # upload on top, the re-arm landed past line 0 and HDMA ran un-initialised
-# for a frame (a measured failure, docs/gsu.md §8). So this feature owns
+# for a frame (a measured failure, docs/notes/gsu.md §8). So this feature owns
 # OAM: it parks all 128 entries once at enter and per picture DMAs only its
 # 34 bytes. It does not compose with oam_sprites (the byte budget refuses
 # it, and gsu_obj.asm refuses it by name). The declared budget below is what
@@ -84,7 +84,7 @@ own_channel = true
 vblank_bytes_per_frame = 4130     # 4,096 atlas + 32 + 2 OAM
 vblank_transfers_per_frame = 3
 # The NMI hook's CPU time BESIDES those bytes, in master clocks (gsu_v2
-# audit-3 R4; rem-4 re-measure; docs/gsu.md §8.3). The engine charges
+# audit-3 R4; rem-4 re-measure; docs/notes/gsu.md §8.3). The engine charges
 # scene_mgr's own NMI time (its core and the re-arm) separately, so this is
 # the GAME HOOK's whole CPU on the worst frame: the copy NMI's gsu_obj work
 # (gobj_nmi_collect: OAM image, per-copy register writes, the late guard;

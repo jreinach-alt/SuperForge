@@ -19,9 +19,9 @@
 
 .ifndef SF_HDR_MAP_MODE
 SF_HDR_MAP_MODE = $30       ; default: LoROM + FastROM. The allocator emits
-                            ; $23 (the SA-1 board, docs/sa1.md) or $20 (slow
+                            ; $23 (the SA-1 board, docs/notes/sa1.md) or $20 (slow
                             ; LoROM: a SuperFX board maps no FastROM banks,
-                            ; docs/gsu.md) into the generated globals inc when
+                            ; docs/notes/gsu.md) into the generated globals inc when
                             ; the composition's cart is one — never hand-set.
 .endif
 .byte SF_HDR_MAP_MODE       ; $FFD5 map mode
@@ -107,7 +107,7 @@ SF_HDR_DEST = $01           ; default: $01 = North America.
 .byte 0                     ; $FFBE special version
 .ifndef SF_HDR_SUBTYPE
 SF_HDR_SUBTYPE = $00        ; the allocator emits our coprocessor's ($53) on a
-.endif                      ; SuperForge FX cart (docs/sffx.md)
+.endif                      ; SuperForge FX cart (docs/notes/sffx.md)
 .byte SF_HDR_SUBTYPE        ; $FFBF chipset sub-type
 .endif
 

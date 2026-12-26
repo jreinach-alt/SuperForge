@@ -116,7 +116,7 @@ sa1d_bg_arm:
 ;   clobbers: A, X, Y, N, Z, C
 ;             On a conversion timeout (SFR.5 never rose) the DMA still runs,
 ;             so the present's cost is up to SA1_CC_POLLS polls longer —
-;             measured to still end inside VBlank (docs/sa1.md §9)
+;             measured to still end inside VBlank (docs/notes/sa1.md §9)
 ;   assumes:  VBlank, from the rail's sm_nmi_hook (A8/I16). The SA-1 armed
 ;             DCNT (sa1d_init_job). The S-CPU reads no other BW-RAM while a
 ;             conversion is open

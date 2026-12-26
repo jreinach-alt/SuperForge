@@ -2,7 +2,7 @@
 ; gsu_msu_proof — the SuperFX and the MSU-1 in one ROM, at 60 fps
 ; =============================================================================
 ; See game.toml for what it shows, proof.asm for the loader and the result
-; line, docs/gsu.md §9 for the measured costs. The scene and the VBlank hook
+; line, docs/notes/gsu.md §9 for the measured costs. The scene and the VBlank hook
 ; are gsu_m7_demo's own.
 .p816
 .smart
@@ -139,7 +139,7 @@ scene_irq = film::mfv2_irq           ; for the vector's stub above, which stands
                                     ; scope (ca65 2.18 knows no scope ahead of its text)
 
 ; ---- VBlank: the picture, the floor it was drawn for, then the rest -------
-; THE VBLANK BUDGET (docs/gsu.md §8.3). The 4 KB atlas copy is ~24 of the 37
+; THE VBLANK BUDGET (docs/notes/gsu.md §8.3). The 4 KB atlas copy is ~24 of the 37
 ; NTSC VBlank lines; the engine's HDMA re-arm runs after this hook and must
 ; end before line 0. Two pieces of this hook never share one VBlank: a pose
 ; change (persp_set_pose, ~1.4 lines) and the HUD text commit (~0.8 line).

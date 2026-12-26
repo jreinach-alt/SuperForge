@@ -254,7 +254,7 @@ gop_params_to_ram:
 ; GSU draws instead of before it. Measured: a job that finishes near the
 ; bottom of the frame leaves its STOP handler (~20 lines of OAM building)
 ; running into the VBlank, and the copy waits a whole frame for it — the
-; earlier start keeps borderline loads at 60 fps (docs/gsu.md §8.4).
+; earlier start keeps borderline loads at 60 fps (docs/notes/gsu.md §8.4).
 gop_commit:
     .a16
     .i16

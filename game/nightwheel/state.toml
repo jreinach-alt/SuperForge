@@ -1,5 +1,5 @@
 # nightwheel user state. The show counts sixtieths of a
-# second; on PAL it takes six steps in five frames (docs/nightwheel.md §7).
+# second; on PAL it takes six steps in five frames (docs/notes/nightwheel.md §7).
 [scene.show]
 busy = "u16@dp"          # the SA-1 is drawing a picture
 ready = "u16@dp"         # a picture is drawn and waits for the delivery

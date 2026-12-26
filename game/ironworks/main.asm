@@ -1,7 +1,7 @@
 ; =============================================================================
 ; ironworks - a first-person shooter in two zones on the SuperForge FX chip. ROM skeleton
 ; =============================================================================
-; docs/sffx.md. NMI = scene_mgr's core (the VBlank window runs in its hook);
+; docs/notes/sffx.md. NMI = scene_mgr's core (the VBlank window runs in its hook);
 ; IRQ = sffx_view's band windows, through play_irq, which counts entries so a
 ; test can see that none fires outside the game.
 .p816
@@ -213,7 +213,7 @@ MAIN:
     bra main_loop
 
 ; The Warden's music has two phases: three of its channels stay silent in the first; the second
-; lets them in and is faster (docs/iwf_sound.md). A command a frame.
+; lets them in and is faster (docs/notes/iwf_sound.md). A command a frame.
 ; WIDTH-RISK: A8 I16 in and out; the driver's routines are another file's, entered and left in A8
 ; TICK: ok -- it waits for the band, and counts nothing
 band_tick:

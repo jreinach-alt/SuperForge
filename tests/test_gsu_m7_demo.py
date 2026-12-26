@@ -1,4 +1,4 @@
-"""gsu_m7_demo — SuperFX solids as SPRITES over a live Mode 7 floor (docs/gsu.md §8).
+"""gsu_m7_demo — SuperFX solids as SPRITES over a live Mode 7 floor (docs/notes/gsu.md §8).
 
 Lockstep `Machine` only. WHAT THE DEMO CLAIMS, and the output each claim is
 read from:
@@ -556,7 +556,7 @@ def test_hdmaen_lands_six_lines_before_hdma_starts(region):
     plus 1.5, the guard's own requirement) before line 0; the late-start
     guard must never fire at these loads; pictures must flow. The measured
     worst over these loads is ~6.1 lines, over the pad-driven input matrix
-    6.0-6.1 (docs/gsu.md §8.3)."""
+    6.0-6.1 (docs/notes/gsu.md §8.3)."""
     out = _vblank_run(region)
     worst = _worst_margin(out, region, ROM.read_bytes())
     print(f"\nGSU-M7-VBLANK {region}: worst HDMAEN line {worst[1]} hclock "
@@ -808,7 +808,7 @@ def test_ground_points_on_the_rom_pose_tables():
     the fullsnes Mode 7 formula, fed with the ROM bytes, shows that world
     point. The tolerance is in SCREEN pixels: the solids' projection and the
     floor's quantised tables part by a few pixels at the horizon (measured:
-    p99 2.9 px, worst 3.8 px; docs/gsu.md §8.5)."""
+    p99 2.9 px, worst 3.8 px; docs/notes/gsu.md §8.5)."""
     gen = BUILD / "gm7" / "gen"
     ab = (gen / "gm7_poses_ab.bin").read_bytes()
     cd = (gen / "gm7_poses_cd.bin").read_bytes()
@@ -1472,7 +1472,7 @@ def test_the_control_copies_do_tear_the_floor(tmp_path, repo_tree_read_lock,
 
 # ---- the byte budget charges gsu_obj's NMI CPU time (gsu_v2 audit-3 R4) ----------------
 
-WORST_MARGIN_MC = 6.0 * 1364     # the measured worst margin (docs/gsu.md §8.3)
+WORST_MARGIN_MC = 6.0 * 1364     # the measured worst margin (docs/notes/gsu.md §8.3)
 DMA_MC = 8                       # [dma] cost_mc_per_byte
 GOBJ_CPU_MC = 7360               # gsu_obj's declared vblank_cpu_mc (feature.toml)
 ADMITTED = 284                   # 5952 - 4130 - 3 x 128 - 920 (CPU) - 234 (scene_mgr)

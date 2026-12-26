@@ -1,6 +1,6 @@
 """nightwheel - the great wheel comes out of the dark, docks, and turns.
 
-NIGHTWHEEL plays by itself (docs/nightwheel.md), so nothing is held: the take is a piece
+NIGHTWHEEL plays by itself (docs/notes/nightwheel.md), so nothing is held: the take is a piece
 of its round, cut by the frame. A count is honest here: the round is a fixed show from
 power-on, and nobody touches the pad.
 

@@ -1,5 +1,5 @@
 """nightwheel — a great wheel and its pinion, turned and scaled live by the SA-1
-(docs/nightwheel.md), verified from the SCREEN.
+(docs/notes/nightwheel.md), verified from the SCREEN.
 
   * THE PICTURE   consecutive screenshots while the wheel comes forward, docks
                   and runs: every pixel of the wheel and of the pinion has the

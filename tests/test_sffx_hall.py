@@ -3,7 +3,7 @@
 runtime: ~5 min - a dozen emulator runs in child processes, then the Python
 reference model draws about 20 pictures again (2 s each on an idle machine).
 
-docs/sffx.md. The runs need the emulator core with the chip (`make sffx-core`) and
+docs/notes/sffx.md. The runs need the emulator core with the chip (`make sffx-core`) and
 the pictures the chip's reference model (vendor/sffx_chip/ref). Without them the
 tests that need them skip and say so (tests/sffx_need.py). What is measured here is
 the emulator, not a console.

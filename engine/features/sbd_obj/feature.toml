@@ -1,5 +1,5 @@
 # sbd_obj — sa1_boost_demo's picture: the sparks' OBJ tiles and palettes,
-# the backdrop, and the S-CPU's HUD bookkeeping (docs/sa1_boost.md).
+# the backdrop, and the S-CPU's HUD bookkeeping (docs/notes/sa1_boost.md).
 #
 # game_logic, not engine: this is the demo's content. The sparks themselves
 # are drawn by the game's UPDATE into engine/features/boost's OAM shadow; this

@@ -41,7 +41,7 @@ GOBJ_BENCH  = ES_GOBJ_CTL + 22      ; u8: non-zero = start a job at every
                                     ;     STOP even with no new parameters
                                     ;     (DRAWN then counts the GSU's own
                                     ;     throughput; set by measurement
-                                    ;     tools, docs/gsu.md §8)
+                                    ;     tools, docs/notes/gsu.md §8)
 GOBJ_WLEN   = ES_GOBJ_CTL + 24      ; u16: VBlanks per fps window = one second
                                     ;     on this console (60 NTSC, 50 PAL)
 GOBJ_ERR    = ES_GOBJ_CTL + 26      ; u16: 0, or GOBJ_ERR_*: the GSU was
@@ -67,7 +67,7 @@ GOBJ_FPS_PAL    = 50
 GOBJ_STAT78_PAL = $10               ; STAT78 ($213F) bit 4: 1 = PAL (50 Hz)
 ; THE LATE-START GUARD. A normal NMI reaches gobj_nmi_collect on line 225
 ; (NTSC) and the whole VBlank's work then ends with GOBJ_MARGIN_LINES or more
-; to spare before HDMA starts on line 0 (docs/gsu.md §8.3, measured by
+; to spare before HDMA starts on line 0 (docs/notes/gsu.md §8.3, measured by
 ; tests/test_gsu_m7_demo.py). An NMI that enters later than that slack allows
 ; would push the engine's HDMA re-arm past line 0, so the copy waits a frame
 ; instead (the old picture, and its floor, stay up one more frame).
@@ -81,7 +81,7 @@ GOBJ_ERR_WATCHDOG   = 2             ; the NMI watchdog: a running job never did
 ; would freeze. The NMI counts the VBlanks a job has been running; past
 ; GOBJ_WATCHDOG it writes GO = 0 (SFR is writable while GO = 1), takes the
 ; RAM back and records GOBJ_ERR_WATCHDOG. The slowest legal job is a
-; picture of 8 geospheres at 10.74 MHz, ~3 frames (docs/gsu.md §8.4): 20x.
+; picture of 8 geospheres at 10.74 MHz, ~3 frames (docs/notes/gsu.md §8.4): 20x.
 GOBJ_WATCHDOG   = 60
 ; gobj_run_sync's bound: GOBJ_SYNC_OUTER x 65536 polls of SFR, ~100 master
 ; clocks a poll from slow ROM: ~52 M master clocks, ~146 NTSC frames. The
@@ -112,7 +112,7 @@ GOBJO_REGS = $4300 + ES_H_GOBJO_CH * 16
     .assert ((ES_SM_REARM_MASK >> ES_H_GOBJQ_CH) & 1) = 0, error, "gsu_obj: the gobjq channel is in the NMI core's re-arm mask (ES_SM_REARM_MASK)"
     .assert ((ES_SM_REARM_MASK >> ES_H_GOBJO_CH) & 1) = 0, error, "gsu_obj: the gobjo channel is in the NMI core's re-arm mask (ES_SM_REARM_MASK)"
 ; <<< gobj_rearm_guard
-; THIS FEATURE OWNS OAM (feature.toml, docs/gsu.md §8): it parks all 128
+; THIS FEATURE OWNS OAM (feature.toml, docs/notes/gsu.md §8): it parks all 128
 ; entries at enter and DMAs only its 34 bytes per picture. oam_sprites
 ; uploads a whole 544-B shadow every armed VBlank, which would overwrite
 ; this feature's slots (and spend ~3.5 of the ~6 lines of margin). Until
@@ -449,7 +449,7 @@ gobj_copy:
 ; Slots 0..7 (32 B at OAM word 0) and hi-table bytes 0..1 (OAM word $100).
 ; The rest of OAM was parked once at enter (gobj_oam_init) and OAM keeps
 ; it: no 544-B shadow upload per frame, which is what lets the 4 KB atlas,
-; the placement and the engine's HDMA re-arm all fit one VBlank (docs/gsu.md
+; the placement and the engine's HDMA re-arm all fit one VBlank (docs/notes/gsu.md
 ; §8, "the VBlank").
 ; CONTRACT gobj_oam_commit
 ;   entry:    A8 I16 DB=0

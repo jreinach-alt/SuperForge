@@ -3,7 +3,7 @@
 ; =============================================================================
 ; One tick a display frame, in this order:
 ;   PUMP     a drawn picture is handed to the delivery as soon as the last one
-;            is on screen; the SA-1 starts the next at once (docs/nightwheel.md §3)
+;            is on screen; the SA-1 starts the next at once (docs/notes/nightwheel.md §3)
 ;   SCRIPT   steps set TARGETS (where the wheel should be, how fast it should
 ;            turn, how bright the lamps); the pad sets the same targets and
 ;            holds the script while it is in use
@@ -2120,7 +2120,7 @@ star_field:
 .assert * - star_field = NW_STARS * 4, error, "the star count"
 ; --- words: the title, the ending, the figures behind Select ---------------------------------
 ; Letters are sprites, set once when the words change. Select, held during the
-; ending, puts the figures there instead (docs/nightwheel.md §8).
+; ending, puts the figures there instead (docs/notes/nightwheel.md §8).
 words:
     .a16
     .i16

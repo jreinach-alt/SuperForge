@@ -1,65 +1,50 @@
-# Lesson 1 — See it run
+# Lesson 1: See it run
 
-*Matches Try-it prompt 1. At the end: a built ROM, eight screenshots of it
-flying, and a first read of how this build talks to you. This step is short
-because it works — the two loops below are the whole of it.*
+Say this to your agent:
 
-## The loop
+> Set up this repo, build `mode7_flight` and show me screenshots of it running.
+
+By the end you'll have a game, and eight pictures of it in the air.
 
 ```bash
-bash tools/setup.sh                          # once per box
-make mode7_flight                            # -> build/mode7_flight.sfc (524,288 B)
-python3 tools/shot_mode7_flight.py shots/    # -> eight PNGs of one scripted flight
+bash tools/setup.sh                             # once
+make mode7_flight                               # builds build/mode7_flight.sfc
+python3 tools/shot_mode7_flight.py shots/       # takes the pictures
+python3 tools/play.py build/mode7_flight.sfc    # your turn to fly
 ```
 
-`tools/setup.sh` verifies before it installs — assembler/linker, SDL2, the
-emulator cores, Pillow, numpy, pytest, pyyaml — then runs its own sanity gates. On a genuinely
-cold box the one slow step is building the Mesen2 core (~10 minutes, cached
-afterwards); everything else is seconds.
+The first time, setup builds an emulator. That takes about ten minutes. Everything after
+that takes seconds.
 
-Every showcase game has this same pair: `make <game>` builds it,
-`tools/shot_<game>.py [outdir]` renders it. That pair is the standing loop for
-the rest of these lessons.
+## What the pictures show
 
-## Reading the build log
-
-The log is a tour of the architecture, in order: the asset **generators** run;
-the **allocator** packs every claim and emits `build/m7f/*.inc` +
-`symbol_map.json` (nothing in this repo is hand-placed); **`no_literals`**
-scans every ASM file for raw address literals and validates register
-ownership; then ca65/ld65 link and a checksum fixer signs the ROM.
-
-The wall of file names near the end is the no-literals gate **succeeding** —
-its one-line summary ("N files clean, M io write-sites examined") sits under
-the list. Loud is normal here; silence would be the worry.
-
-## Where the renders land
-
-- Pass an outdir (as above) and your shots stay in it.
-- With **no** argument, `tools/shot_mode7_flight.py` writes into `docs/img/` —
-  the *committed* showcase renders. That is deliberate, not a hazard: the
-  script is lockstep, so its output is a pure function of (ROM md5, power-on
-  seed, input script), and on an unchanged ROM the regenerated PNGs come out
-  byte-identical — `git status` stays clean. A dirty `docs/img/` after a shot
-  run therefore *means something*: the picture changed.
-
-## Reading what you see
-
-The eight frames walk the game's axes one at a time, and the script's
-docstring names each frame's intent — read it before narrating the pictures:
-
-| frames | the axis |
+| Picture | What's going on |
 |---|---|
-| 01 spawn → 02 ceiling → 03 floor → 04 back to mid | altitude, both directions — the ground recedes as you climb, and the perspective scale is the proof |
-| 05 turned | heading, under throttle |
-| 06 both axes | turning + climbing + thrust at once — the composition the design exists to make cheap |
-| 07 night → 08 day | the free-running day/night clock — the one axis that moves with no input |
+| 1 | Where you start |
+| 2 | As high as it goes. The ground drops away |
+| 3 | As low as it goes |
+| 4 | Back to the middle |
+| 5 | Turning, with the throttle open |
+| 6 | Turning and climbing at once |
+| 7 and 8 | Night, then day. The clock runs by itself |
 
-When you show the owner, say which input produced each frame ("held R past the
-ceiling clamp") — the pictures are evidence, and evidence gets a caption.
+## What the build is telling you
 
-## What you just proved
+It talks a lot. That's normal.
 
-The toolchain works end to end; the renders are deterministic; and "done"
-around here means a fresh render from the verified binary attached to the
-claim (CLAUDE.md rule 3). You will use all three for the rest of the arc.
+1. It makes the pictures and maps from scripts.
+2. It finds every part of the game a place in the console's memory.
+3. It checks that nobody wrote a memory address by hand. This is the long list of file
+   names, and "N files clean" at the end means it went well.
+4. It puts the ROM together and signs it.
+
+## Good to know
+
+- Give the picture tool a folder, like `shots/` above. Without one it writes over the
+  pictures in `docs/img/`.
+- The same ROM always gives the same pictures. If one changes, something in the game did.
+- Lots of the games have a `tools/shot_NAME.py` of their own.
+
+Next: [pitch your idea](02_your_idea_against_the_envelope.md).
+
+*For agents: [the long version](../notes/lessons/01_see_it_run.md).*

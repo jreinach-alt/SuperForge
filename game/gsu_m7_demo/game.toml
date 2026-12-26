@@ -6,7 +6,7 @@
 # sprite atlas in Game Pak RAM AND computes where it stands on the floor; the
 # STOP interrupt turns that into OAM, the NMI copies atlas + OAM in one
 # VBlank and points the floor at the camera the picture was drawn for
-# (engine/features/gsu_obj + gsu_opoly, docs/gsu.md §8). A Mode 1 BG3 band
+# (engine/features/gsu_obj + gsu_opoly, docs/notes/gsu.md §8). A Mode 1 BG3 band
 # over the top 32 lines carries the HUD (split_band).
 #
 # CONTROLS: Up/Down (held) fly forward / back; Left/Right (held) turn;

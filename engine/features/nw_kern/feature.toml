@@ -11,7 +11,7 @@
 # out ONCE per picture as straight-line code in I-RAM — for each pair of
 # pixels "load the left texel, or-in the right one, push" — and runs it once
 # per line with X = the line's texel and S = the line's place in BW-RAM. 14
-# cycles for two pixels, and no per-pixel arithmetic at all. (docs/nightwheel.md)
+# cycles for two pixels, and no per-pixel arithmetic at all. (docs/notes/nightwheel.md)
 #
 # game_logic: the parts and the picture are this demo's; the engine half is
 # engine/features/sa1.

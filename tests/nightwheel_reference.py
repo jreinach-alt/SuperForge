@@ -1,6 +1,6 @@
 """nightwheel_reference.py — the machine's screen, drawn without the ROM's code.
 
-Not a test module: tests/test_nightwheel.py and docs/nightwheel.md's whole-loop
+Not a test module: tests/test_nightwheel.py and docs/notes/nightwheel.md's whole-loop
 check use it. A picture's angle and size are read from the job the S-CPU wrote
 for it; the part is then drawn straight from the rotation, in floating point,
 nearest texel, from the PNG it was made from — none of the ROM's tables or

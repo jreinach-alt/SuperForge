@@ -74,7 +74,7 @@ bytes = 40               # 20 bands x the columns the bearing post hides
 
 # The wheel's sheet again, eight times: each texel with one of its 8 neighbours in
 # the high nibble. At full size 93 % of a turned line's pixel pairs are such
-# neighbours, and one read then fetches both (docs/nightwheel.md §3).
+# neighbours, and one read then fetches both (docs/notes/nightwheel.md §3).
 
 [[claims.rom]]
 name = "nw_p00"

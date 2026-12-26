@@ -53,7 +53,7 @@ RESET:
 .ifndef SF_HDR_MEMSEL
 SF_HDR_MEMSEL = 1           ; default: FastROM. An SA-1 cart's generated
                             ; globals set 0 — the S-CPU stays slow-ROM on
-                            ; that board (the shared-bus rule, docs/sa1.md)
+                            ; that board (the shared-bus rule, docs/notes/sa1.md)
 .endif
     lda #SF_HDR_MEMSEL
     sta $420D               ; MEMSEL

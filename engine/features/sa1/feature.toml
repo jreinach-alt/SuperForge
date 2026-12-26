@@ -1,4 +1,4 @@
-# sa1 — the SA-1 cartridge: a second 65816 at 10.74 MHz (docs/sa1.md).
+# sa1 — the SA-1 cartridge: a second 65816 at 10.74 MHz (docs/notes/sa1.md).
 #
 # Composing this feature MAKES THE ROM AN SA-1 CART. `cart = "sa1"` is what
 # the allocator reads (allocate.resolve_cart): it emits the SA-1 header bytes
@@ -49,7 +49,7 @@ bytes = 8
 # of a job's own depth; 192 B is ample for the kernels in this tree.
 # The S-CPU's diagnostic record: every hardware wait in this feature is
 # BOUNDED, and a wait that runs out says so here instead of hanging the
-# console (docs/sa1.md §9). Written only by the S-CPU, zeroed by sa1_boot.
+# console (docs/notes/sa1.md §9). Written only by the S-CPU, zeroed by sa1_boot.
 #  +0 u16 flags: bit 0 BOOT  the READY wait timed out
 #                bit 1 WAIT  an sa1_wait timed out
 #                bit 2 CC    a conversion's ready flag never rose in time

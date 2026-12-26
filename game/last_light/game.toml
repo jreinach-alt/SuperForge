@@ -2,7 +2,7 @@
 #
 # The rail is the PLAYER: msu1_fmv2 (docs/105) in its letterbox, with the
 # soundtrack started on the first frame's flip. The film is two files beside
-# the ROM, last_light.msu and last_light-1.pcm; docs/106 says how to make or
+# the ROM, last_light.msu and last_light-1.pcm; docs/notes/106 says how to make or
 # get them. How it is drawn is art/fgt/film/.
 #
 # The film plays, holds its dark last frame for a second, and starts again.

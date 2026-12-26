@@ -2,7 +2,7 @@
 
 runtime: ~5 s - pure Python: no emulator, no ROM build.
 
-docs/sffx.md. What is held here:
+docs/notes/sffx.md. What is held here:
   * cart = "sffx": header bytes, the register window, the chip-data address;
   * claims.sffx_ram: where each kind goes, and what does not fit;
   * the refusals: other coprocessors, sram, mtap, FastROM - and MSU-1 composing;

@@ -3678,3 +3678,15 @@ through sixteen rooms, now `ironworks_tour`. Older entries use the old names.)
   gave it away was the time: twenty minutes instead of hours. `make gates` is red now when the
   suite did not run, and `tests/test_make_gates.py` executes the real recipe with a stand-in
   for `make`, which takes a second. Read a green verdict's counts, not its colour.
+
+## The public pages in a manual's voice (2026-12-25)
+
+The old text of every page that was rewritten is in `docs/notes/`. Entries above this one
+name the old places.
+
+- **surprise, LOW: a comment is an input of `tools/sffx/new_game.py`.** It takes the sentence
+  about `sffx_room` out of the copy by matching it, the document's path included, so a new
+  path in `tools/gen_sffx_room.py` left "the one to copy" in every new game.
+  `tests/test_sffx_new_game.py` found it. Run that test after touching a comment in the room.
+- **clunky, LOW: section numbers in code comments tie the documents' headings down.** 129 files
+  named a page that moved. They name the notes now, and a public page can be rewritten freely.

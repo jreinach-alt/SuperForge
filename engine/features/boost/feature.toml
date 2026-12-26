@@ -1,5 +1,5 @@
 # boost — the game's per-frame UPDATE on the SA-1, the commit on the S-CPU
-# (docs/sa1_boost.md).
+# (docs/notes/sa1_boost.md).
 #
 # A game written to this feature declares, in game.toml,
 #

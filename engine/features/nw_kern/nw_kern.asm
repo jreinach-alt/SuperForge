@@ -288,7 +288,7 @@ nw_job_draw:
 @out:
     .a16
 .ifdef NW_BENCH
-    ; the measuring build (docs/nightwheel.md §4): draw for ever, turning, and
+    ; the measuring build (docs/notes/nightwheel.md §4): draw for ever, turning, and
     ; count — while the S-CPU delivers and plays the show as always
     stz a:ES_I_NW_JOB + JB_MAP
     inc a:ES_I_NW_JOB + JB_COUNT

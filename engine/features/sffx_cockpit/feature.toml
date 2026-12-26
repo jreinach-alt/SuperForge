@@ -1,5 +1,5 @@
 # sffx_cockpit - sffx_view with a frame round the picture, sent in one go (scene).
-# docs/sffx.md, section 4.
+# docs/notes/sffx.md, section 4.
 #
 # The picture is sffx_view's, 224 x 144 in 256 colours, 30 a second. The 16 pixels on each
 # side of it and a bar of 8 lines right under it (or none: SFV_COCKPIT = 8 or 0) are the

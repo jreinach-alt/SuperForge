@@ -1,5 +1,5 @@
 ; =============================================================================
-; sa1_boost.asm — the SA-1 side of engine/features/boost (docs/sa1_boost.md)
+; sa1_boost.asm — the SA-1 side of engine/features/boost (docs/notes/sa1_boost.md)
 ; =============================================================================
 ; Included by a BOOSTED rail only (SF_BOOST = 1), after sa1.asm: everything
 ; here RUNS ON THE SA-1. It lives in the sa1 feature because it is SA-1 port

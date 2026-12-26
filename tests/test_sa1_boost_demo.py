@@ -1,4 +1,4 @@
-"""sa1_boost_demo — the whole per-frame update on the SA-1 (docs/sa1_boost.md),
+"""sa1_boost_demo — the whole per-frame update on the SA-1 (docs/notes/sa1_boost.md),
 verified from emulator state on BOTH console regions and BOTH builds.
 
 One game, two builds from the same source:

@@ -1,7 +1,7 @@
 ; =============================================================================
 ; sa1_boost_demo — main.asm: boot, the NMI hook, the frame loop
 ; =============================================================================
-; ONE SOURCE, TWO CARTS (docs/sa1_boost.md). The allocator's map says which:
+; ONE SOURCE, TWO CARTS (docs/notes/sa1_boost.md). The allocator's map says which:
 ;   SF_BOOST = 1  an SA-1 cart; the update runs on the SA-1 from boost_frame,
 ;                 its state in I-RAM + BW-RAM; linked against sa1_512k.cfg
 ;   SF_BOOST = 0  a plain LoROM cart; the update runs on the S-CPU, its state

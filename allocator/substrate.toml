@@ -59,7 +59,7 @@ bank = 0x70                     # canonical access bank (reference convention:
                                 # 8 mc/access, MEMSEL-independent; never
                                 # quote /6 for a save copy.
 
-[sa1]                           # the SA-1 cartridge (docs/sa1.md). A CART, not a
+[sa1]                           # the SA-1 cartridge (docs/notes/sa1.md). A CART, not a
                                 # console fact: these resources exist only on a
                                 # composition that declares `cart = "sa1"` (a
                                 # feature.toml key — engine/features/sa1). Sources:
@@ -248,7 +248,7 @@ cart_type_battery = 0x15        # $FFD6: ROM + GSU + RAM + battery — chosen
 # the engine's gsu feature runs GSU code from Game Pak RAM with RON = 0, so
 # the 65816 keeps its ROM — and its NMI — while the GSU draws.
 
-[sffx]                          # the SuperForge FX cartridge (docs/sffx.md): our
+[sffx]                          # the SuperForge FX cartridge (docs/notes/sffx.md): our
                                 # own coprocessor core. To run a ROM for it:
                                 # make sffx-core.
                                 # Consulted when the composition's cart is

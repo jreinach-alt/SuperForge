@@ -1,4 +1,4 @@
-"""cockpit.py - a drawn frame -> what sffx_cockpit loads (docs/sffx.md, section 4).
+"""cockpit.py - a drawn frame -> what sffx_cockpit loads (docs/notes/sffx.md, section 4).
 
 The frame is an array of colour numbers 0-31, 256 wide: the picture's lines first, then
 the bar's, if there is one. 0 is clear, and so is 16. An 8 x 8 tile takes its colours from one half, 1-15

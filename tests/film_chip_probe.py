@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """film_chip_probe.py - how long the SuperFX works on each picture of alpenglow, both its jobs, by the emulator's
-clock. (The cart's chip is slower: docs/alpenglow.md, section 1.) A helper, not a test.
+clock. (The cart's chip is slower: docs/notes/alpenglow.md, section 1.) A helper, not a test.
 
     film_chip_probe.py run ROM ROWS.npy [FROM TO [EVERY DIR]]     breaks on the chip's own first and last instructions;
                                        into DIR, of each EVERYth picture, the cart's RAM before and after its jobs
