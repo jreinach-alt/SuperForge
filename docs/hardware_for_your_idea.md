@@ -52,7 +52,8 @@ Keep it in the cartridge and load the edges as you go. `mode7_explore` walks acr
 ## I want music
 
 The sound has a computer of its own, with 64 KB. Music costs your game next to nothing.
-If the songs and sounds don't fit, the build tells you. `room` is a good one to copy.
+If the songs and sounds don't fit, the build tells you. `room` is a good one to copy, and there
+are [fifty instruments](../assets/audio/library/README.md) to start your own song with.
 
 ## I want something that isn't there
 
