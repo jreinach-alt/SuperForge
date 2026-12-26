@@ -1,0 +1,2 @@
+[scene.show]
+turn = "u16@dp"          # the first object's heading, 65536 = a full turn

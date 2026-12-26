@@ -1,0 +1,67 @@
+# big_sprites — pre-rendered objects streamed from ROM (scene-scoped). SUPERFORGE
+# GT's cars, for any game: docs/107_big_sprites.md.
+#
+# THE IDEA. An object is drawn from one of 33 view angles x 7 size tiers (the other
+# half circle is an H-flip). Holding every frame of even one model in VRAM is
+# impossible (160 KB against 16 KB of OBJ CHR), so each object owns a 64x48 px slot
+# and the frame it currently shows is copied there from ROM by VBlank GP-DMA whenever
+# its (tier, angle) changes — ONE frame per VBlank, object 0 first, then the nearest
+# object that is out of date. One waiting its turn keeps drawing the frame its slot
+# holds, at its new position, so nothing blinks.
+#
+# THE PER-SCANLINE LIMIT is not modelled by the allocator (docs/01): 34 8-px slivers
+# a line. A tier 0/1 object is 8 slivers wide, tier 2 is 6, tier 3/4 is 4, tier 5/6
+# is 2: four abreast at the nearest size is the limit.
+name = "big_sprites"
+role = "feature"
+depends = ["oam_sprites", "big_sprites_rom"]
+
+[[claims.vram]]
+name = "bsp_chr"
+kind = "chr"
+obj = true
+tiles = 512              # both OBJ name tables: six 8x6-tile slots (rows 0..11 of
+tile_bytes = 32          # the first, 0..5 of the second); the rest is free for yours
+
+[[claims.cgram]]
+name = "bsp_pals"
+words = 96
+at = 128                 # OBJ palettes 0..5: one an object
+
+[[claims.oam]]
+name = "bsp_oam"
+sprites = 36             # six sprites an object, written nearest-first — OAM
+at = 52                  # index IS sprite priority. 0..51 are in front of them: HUD
+
+[[claims.hdma]]
+name = "bsp_q"
+registers = ["VMDATAL", "VMDATAH"]
+mode = 1
+band = "scene"
+phase = "vblank"
+channels = 1
+
+[claims.dma]
+vblank_bytes_per_frame = 1536        # one tier-0 frame: 6 tile rows x 256 B
+vblank_transfers_per_frame = 6
+
+[[claims.wram]]
+name = "bsp_cs"
+bytes = 84               # per object, seven u16 each: frame held, frame wanted,
+                         # screen x, screen y, depth key, draw order, model
+
+[[claims.wram]]
+name = "bsp_hi"
+bytes = 36               # one byte per OAM entry of the block: size << 1 | x
+                         # bit 8, packed into the hi table once per frame
+
+[[claims.dp]]
+name = "bsp_dp"
+bytes = 34               # the pending upload and the draw scratch
+
+[[claims.reg]]
+name = "bsp_obsel"
+registers = ["OBSEL"]
+
+[init]
+zero = ["bsp_dp"]        # the slot state is written by bsp_arm at enter

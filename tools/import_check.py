@@ -52,7 +52,7 @@ def imports(path: Path):
 def findings(trees, deps) -> tuple[list[str], int]:
     # `_pytest` ships inside pytest
     ok = (set(sys.stdlib_module_names) | set(deps) | {"_pytest"}
-          | local_modules([ROOT / t for t in TREES] + list(trees)))
+          | local_modules([ROOT / t for t in (*TREES, "art/turntable")] + list(trees)))
     files = sorted(p for t in trees for p in t.rglob("*.py"))
     return ([f"{p}:{line}: imports '{mod}', which tools/setup.sh does not "
              f"install. Add it to tools/python_deps.txt, or do without it"

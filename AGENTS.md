@@ -38,6 +38,8 @@ header first: it says what the game is and why it is built so.
 | a Mode 7 flight or race | `mode7_flight` · `racer` | the same |
 | **a 3D game: rooms, corridors, a first-person view, textured objects** | **`game/sffx_room`**, on the SuperForge FX chip | **[`docs/sffx.md`](docs/sffx.md), section 0: first picture, then `python3 tools/sffx/new_game.py NAME`** |
 | solid shapes in flat colours on the original SuperFX | `gsu_demo` | [`docs/gsu.md`](docs/gsu.md) |
+| **big pre-rendered sprites: one model, every angle and size** | `tests/fixtures/big_sprites` | [`docs/107_big_sprites.md`](docs/107_big_sprites.md) |
+| a cartridge over 4 MB | `rom_map = "exhirom_6m"` | [`docs/106_big_cartridge.md`](docs/106_big_cartridge.md) |
 | **music for a new game** | **the instruments in `assets/audio/library`**, not the seven old samples in `assets/audio/samples` | [`assets/audio/library/README.md`](assets/audio/library/README.md) |
 | more CPU for the game's own code, or a bitmap | `sa1_boost_demo` · `sa1_demo` | [`docs/sa1_boost.md`](docs/sa1_boost.md), [`docs/sa1.md`](docs/sa1.md) |
 | recorded music, video | `msu1_demo` · `msu1_fmv_demo` | [`docs/104`](docs/104_msu1.md), [`docs/105`](docs/105_msu1_fmv2.md) |

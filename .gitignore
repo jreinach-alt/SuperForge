@@ -36,6 +36,9 @@ __pycache__/
 # CI round trip, and every new vendored-asset directory needs its negation
 # added in the same commit that creates it.
 !vendor/art/**/*.png
+# ...and the strips a build reads out of our own art/ (art/turntable: Blender
+# is not part of the build, so what it rendered has to be here).
+!art/turntable/frames/*.png
 
 # Agent worktrees, created by the Claude Code harness when an agent is
 # dispatched with worktree isolation. Each is a full checkout of this repo

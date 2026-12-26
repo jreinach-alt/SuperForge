@@ -1,0 +1,23 @@
+# big_sprites_rom — the frames big_sprites streams (global blob feature).
+#
+# THESE SIZES ARE THE EXAMPLE'S, one model. Yours: tools/big_sprites.py prints the three
+# numbers when it converts your art. No frame straddles a window, because a frame is
+# copied by VBlank GP-DMA and a DMA source cannot cross a bank. A model is about 160 KB:
+# past two dozen of them you need the 6 MB cartridge (docs/106_big_cartridge.md).
+name = "big_sprites_rom"
+role = "blob"
+
+[[claims.rom]]
+name = "bsp_frames"
+bytes = 163840           # five windows: 7 sizes x 33 angles
+bank_tiled = true
+
+[[claims.rom]]
+name = "bsp_dir"
+bytes = 924              # 7 x 33 x 4 B a model
+dma_source = false
+
+[[claims.rom]]
+name = "bsp_pal"
+bytes = 32               # 16 color words a model
+dma_source = false
