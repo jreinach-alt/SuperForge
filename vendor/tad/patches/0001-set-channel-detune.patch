@@ -9,6 +9,13 @@
 # Applies to upstream commit 822164b (v0.3.0-48-g822164b).
 #   git -C /tmp/tad apply vendor/tad/patches/0001-set-channel-detune.patch
 #
+# MARKED IN-SOURCE (audit-1 A1-9): the driver procedure this adds is
+# bracketed by `SUPERFORGE FORK (patch 0001)` comments and its io-commands.inc
+# entry says so, as patches 0002 and 0003 do for theirs; so this file is no
+# longer byte-identical to origin/main 9c4a8d93's copy (comments only: the
+# assembled driver is the same). A stale comment ("the only command that
+# writes per-channel state" — 0002's SET_SFX_PITCH writes one too) is fixed.
+#
 # WHAT IT ADDS, and what it deliberately does not. Upstream has no way to
 # change a sound attribute from the S-CPU while it plays: all eleven of its IO
 # commands are global or per-song. But the driver ALREADY stores a per-channel
@@ -30,13 +37,14 @@
 # the scene's own accumulator. See docs/101.
 
 diff --git a/audio-driver/src/audio-driver.asm b/audio-driver/src/audio-driver.asm
-index 911af63..0d096b6 100644
+index 911af63..663c654 100644
 --- a/audio-driver/src/audio-driver.asm
 +++ b/audio-driver/src/audio-driver.asm
-@@ -1130,6 +1130,54 @@ Valid:
+@@ -1129,6 +1129,56 @@ Valid:
+ .endproc
  
  
- ; IN Y: global music volume
++; SUPERFORGE FORK (patch 0001) — NOT UPSTREAM TAD.
 +; Set a channel's detune — an i16 VxPITCH offset applied to every play_note
 +; and portamento on that channel.
 +;
@@ -50,9 +58,9 @@ index 911af63..0d096b6 100644
 +; protocol carries exactly two parameter bytes and a channel index must travel
 +; with the value: one command, one driver tick, no latched selection state.
 +;
-+; This is the only command that writes per-channel state. `channelSoA_detune_*`
-+; lives in the first page, so the writes are bracketed by setp/clrp — every
-+; other command here touches globals in page 0 and needs no such bracket.
++; It writes per-channel state: `channelSoA_detune_*` lives in the first page,
++; so the writes are bracketed by setp/clrp (the upstream commands touch
++; globals in page 0 and need no such bracket).
 +.proc cmd__set_channel_detune
 +    ; X = channel index, from the low 3 bits of parameter 0
 +    mov A, Y
@@ -83,13 +91,14 @@ index 911af63..0d096b6 100644
 +
 +    ret
 +.endproc
++; (end of SUPERFORGE FORK patch 0001)
 +
 +
+ ; IN Y: global music volume
  .proc cmd__set_global_volumes
      call cmd__set_global_music_volume
- 
 diff --git a/audio-driver/src/io-commands.inc b/audio-driver/src/io-commands.inc
-index 05e1f91..767e739 100644
+index 05e1f91..62fd8db 100644
 --- a/audio-driver/src/io-commands.inc
 +++ b/audio-driver/src/io-commands.inc
 @@ -25,7 +25,7 @@
@@ -115,8 +124,8 @@ index 05e1f91..767e739 100644
      ; NOTE: Global volumes persist after a new song or common-audio-data is loaded.
      cmd__set_global_volumes ; CMD 20
 +
-+    ; Set a channel's DETUNE — an i16 VxPITCH offset added to every play_note
-+    ; and portamento on that channel.
++    ; SUPERFORGE FORK (patch 0001) — set a channel's DETUNE, an i16 VxPITCH
++    ; offset added to every play_note and portamento on that channel.
 +    ;
 +    ;  * parameter0: cccccnnn
 +    ;        nnn   = channel index (0 .. N_CHANNELS-1)
@@ -127,9 +136,9 @@ index 05e1f91..767e739 100644
 +    ; -4096 .. +4095 in VxPITCH units. It is sign-extended to the i16 the
 +    ; channel already stores.
 +    ;
-+    ; This is the ONLY way to change a sound attribute from the S-CPU while it
-+    ; is playing: every other command here is global or per-song. The channel
-+    ; state it writes (`channelSoA_detune_l/h`) already existed and was
++    ; Upstream has no way to change a channel's sound attribute from the
++    ; S-CPU while it plays: its commands are global or per-song. The channel
++    ; state this writes (`channelSoA_detune_l/h`) already existed and was
 +    ; reachable only from song bytecode (`set_detune`, MML `D`).
 +    ;
 +    ; NOTE: detune does not affect `play_pitch` instructions, matching the

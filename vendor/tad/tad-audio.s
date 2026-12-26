@@ -44,6 +44,18 @@
 
 .exportzp Tad_sfxQueue_sfx, Tad_sfxQueue_pan
 .export Tad_flags, Tad_audioMode
+.ifdef TAD_SUPERFORGE_CHUNKS
+.export Tad_IsLoadingCommonAudioData   ; SUPERFORGE FORK (sample banks)
+.endif
+
+;; SUPERFORGE FORK — NOT UPSTREAM TAD (vendor/tad/README.md, patches 0001,
+;; 0002 and 0003). With `TAD_SUPERFORGE_FORK` defined this file speaks the
+;; forked driver's protocol (TAD_IO_VERSION 23) and adds the three calls below;
+;; without it, it speaks patch 0001's (TAD_IO_VERSION 21), which is what every
+;; export in this repository is built with. OFF unless a game asks for it.
+.ifdef TAD_SUPERFORGE_FORK
+.export Tad_QueueCommandIfIdle, Tad_GetSfxIds, Tad_QueueSoundEffectIfIdle
+.endif
 
 
 ;; =======
@@ -120,7 +132,16 @@
 .assert Tad_Loader_SIZE > 64 && Tad_Loader_SIZE < 128, lderror, "Invalid Tad_Loader_Bin size"
 .assert .bankbyte(Tad_Loader_Bin) = .bankbyte(Tad_Loader_Bin + Tad_Loader_SIZE), lderror, "Tad_Loader_Bin does not fit inside a single bank"
 
+.ifdef TAD_SUPERFORGE_FORK
+;; SUPERFORGE FORK: the forked driver is 3,366 B, past upstream's $d00 sanity
+;; bound; its real bound is the driver's code bank, CODE_ADDR ($274) ..
+;; CODE_END_ADDR ($fa3 with patch 0002's state) = 3,375 B, which the driver's
+;; own assembly enforces (`.codebank`). This assert is that bound, so a driver
+;; that would not fit is refused here too.
+.assert Tad_AudioDriver_SIZE > $600 && Tad_AudioDriver_SIZE <= 3375, lderror, "Invalid Tad_AudioDriver_Bin size"
+.else
 .assert Tad_AudioDriver_SIZE > $600 && Tad_AudioDriver_SIZE < $d00, lderror, "Invalid Tad_AudioDriver_Bin size"
+.endif
 ; `Tad_AudioDriver_Bin` can cross bank boundaries
 
 
@@ -143,6 +164,36 @@
 .i16
 ;; DB access registers
 .import LoadAudioData: Far
+
+.ifdef TAD_SUPERFORGE_CHUNKS
+;; SUPERFORGE FORK (sample banks) — NOT UPSTREAM TAD (vendor/tad/README.md,
+;; "Sample banks"). The game's export holds
+;; several sets of common audio data ("banks"), each stored as a list of
+;; CHUNKS so that bytes the banks share are in ROM once:
+;;
+;;  * `Tad_SongMask` (256 words, far): the banks that hold each song id, and
+;;    `Tad_SongBank` (256 bytes, far): its home bank ($FF: none).
+;;    `Tad_LoadSong` of a song the loaded bank does not hold sets
+;;    RELOAD_COMMON_AUDIO_DATA and records the home bank (`TadSF_bank`), which
+;;    `LoadAudioData` reads when the loader asks for the common data; a song
+;;    the loaded bank holds loads without a reload. `Tad_BankBit`: 1 << bank.
+;;  * `Tad_ChunkTable` (far): 5-byte entries (u16 address, u8 bank, u16 size).
+;;    `LoadAudioData` returns an item's FIRST chunk and sets `TadSF_chunkNext`
+;;    (byte offset of the next entry) and `TadSF_chunkCount` (entries left);
+;;    `TadPrivate_Loader_TransferData` moves on to the next chunk where it
+;;    would have ended the transfer, inside the same frame's byte budget.
+;;    The loader on the audio CPU sees one unbroken stream. Every chunk but an
+;;    item's last has an even size, and the build checks that two consecutive
+;;    words never carry the same spinlock value across a chunk boundary.
+.import Tad_SongBank: Far
+.import Tad_SongMask: Far
+.import Tad_BankBit: Far
+.import Tad_ChunkTable: Far
+TadSF_bank       = ES_TAD_BANKS_LONG        ; u8: the bank loaded / being loaded
+TadSF_chunkNext  = ES_TAD_BANKS + 2         ; u16 (low RAM, DB access lowram)
+TadSF_chunkCount = ES_TAD_BANKS + 4         ; u16
+TadSF_budget     = ES_TAD_BANKS + 6         ; u16: bytes left in this frame's slice
+.endif
 
 
 ;; =========
@@ -177,7 +228,14 @@ TAD_MAX_TRANSFER_PER_FRAME = 800
 ;; Used by `tad-compiler ca65-export` to verify the IO protocol in `tad-audio.s` matches the audio-driver.
 ;;
 ;; This constant MUST be increased if `LOADER_ADDR` or the IO Communication protocol changes.
+.ifdef TAD_SUPERFORGE_FORK
+;; SUPERFORGE FORK: 21 = + SET_CHANNEL_DETUNE (patch 0001), 22 = + SET_SFX_PITCH
+;; and the sfx status ports (patch 0002), 23 = + SET_SFX_VOLUME and the giving way
+;; (patch 0003)
+.export TAD_IO_VERSION : abs = 23
+.else
 .export TAD_IO_VERSION : abs = 21
+.endif
 
 
 ; MUST match `audio-driver/src/io-commands.inc`
@@ -631,8 +689,22 @@ ReturnFalse:
     ; (`finish_loading_data()` will freeze if the loader has crashed/glitched.
     lda     TadPrivate_dataToTransfer_prevSpinLock
     cmp     f:TadIO_Loader::SPINLOCK_PORT
+.ifdef TAD_SUPERFORGE_CHUNKS
+    ; (the body grew past a short branch's reach)
+    beq     :+
+        clc
+        rts
+    :
+.else
     bne     @ReturnFalse
+.endif
 
+.ifdef TAD_SUPERFORGE_CHUNKS
+    ; SUPERFORGE FORK (sample banks): the frame's slice, spent across chunks
+    ldx     TadPrivate_bytesToTransferPerFrame
+    stx     TadSF_budget
+@NextChunk:
+.endif
     phd
     phb
 
@@ -641,10 +713,17 @@ ReturnFalse:
 
     ; Calculate number of words to read
     lda     TadPrivate_dataToTransfer_size
+.ifdef TAD_SUPERFORGE_CHUNKS
+    cmp     TadSF_budget
+    bcc     :+
+        lda     TadSF_budget
+    :
+.else
     cmp     TadPrivate_bytesToTransferPerFrame
     bcc     :+
         lda     TadPrivate_bytesToTransferPerFrame
     :
+.endif
     inc     ; required
     lsr
 
@@ -657,6 +736,18 @@ ReturnFalse:
 
     ; Reverse subtract TadPrivate_dataToTransfer_size (with clamping)
     asl                             ; convert number of words to number of bytes
+.ifdef TAD_SUPERFORGE_CHUNKS
+    ; SUPERFORGE FORK (sample banks): the bytes sent come off the slice
+    pha
+    eor     #$ffff
+    sec
+    adc     TadSF_budget
+    bcs     :+
+        lda     #0
+    :
+    sta     TadSF_budget
+    pla
+.endif
     eor     #$ffff
     sec
     adc     TadPrivate_dataToTransfer_size
@@ -733,6 +824,44 @@ ReturnFalse:
 
     ldy     TadPrivate_dataToTransfer_size
     bne     @ReturnFalse
+.ifdef TAD_SUPERFORGE_CHUNKS
+        ; SUPERFORGE FORK (sample banks): the end of a chunk is the end of
+        ; the transfer only if no chunk follows
+        ldy     TadSF_chunkCount
+        beq     @LastChunk
+            ; the next chunk's first word must not overtake this one's
+            :
+                cmp     f:TadIO_Loader::SPINLOCK_PORT
+                bne     :-
+            dey
+            sty     TadSF_chunkCount
+            ldx     TadSF_chunkNext
+            lda     f:Tad_ChunkTable + 2,x
+            sta     TadPrivate_dataToTransfer_bank
+            rep     #$20
+.a16
+            lda     f:Tad_ChunkTable,x
+            sta     TadPrivate_dataToTransfer_addr
+            lda     f:Tad_ChunkTable + 3,x
+            sta     TadPrivate_dataToTransfer_size
+            txa
+            clc
+            adc     #5
+            sta     TadSF_chunkNext
+            sep     #$20
+.a8
+            ; a word of the slice left: on with it, in this frame
+            ldy     TadSF_budget
+            cpy     #2
+            bcc     :+
+                jmp     @NextChunk
+            :
+            ; (else the next frame starts it; its spinlock check passes, the
+            ; last word having been acknowledged above)
+            clc
+            rts
+    @LastChunk:
+.endif
         ; End of data transfer
 
         ; Wait for Loader to acknowledge the last write
@@ -1321,6 +1450,126 @@ Tad_QueueCommandOverride := Tad_QueueCommand::WriteCommand
 
 
 
+.ifdef TAD_SUPERFORGE_FORK
+;; SUPERFORGE FORK (patch 0002) — NOT UPSTREAM TAD.
+;;
+;; Queue a command only if THIS frame's `Tad_Process` will send it: the
+;; command queue and the sound-effect queue are both empty, a song is loaded,
+;; and the driver has acknowledged the previous command. A command queued
+;; this way is never still waiting in the queue next frame, so it can never
+;; make a command queued after it wait. Call it after every other queue call
+;; of the frame, immediately before `Tad_Process`.
+;;
+;; IN: A = command
+;; IN: X = first parameter
+;; IN: Y = second parameter
+;; OUT: Carry set if command added to queue
+.a8
+; I unknown
+; DB access lowram
+.proc Tad_QueueCommandIfIdle
+    bit     TadPrivate_nextCommand_id
+    bpl     ReturnFalse                     ; a command is waiting
+    pha
+    lda     Tad_sfxQueue_sfx
+    cmp     #$ff
+    bne     Busy                            ; a sound effect is waiting
+    lda     TadPrivate_state
+    cmp     #TadState::PAUSED
+    bcc     Busy                            ; no song in audio-RAM (or loading one)
+    lda     TadPrivate_previousCommand
+    cmp     f:TadIO_ToScpu::COMMAND_ACK_PORT
+    bne     Busy                            ; the last command is not acknowledged
+    pla
+    jmp     Tad_QueueCommand::WriteCommand  ; (returns carry set)
+Busy:
+    pla
+ReturnFalse:
+    clc
+    rts
+.endproc
+
+
+
+;; SUPERFORGE FORK (patch 0003) — NOT UPSTREAM TAD.
+;;
+;; Queue a sound effect only if THIS frame's `Tad_Process` will send it: the
+;; same conditions as `Tad_QueueCommandIfIdle` (both queues empty, a song
+;; playing — an effect is not sent while paused — and the previous command
+;; acknowledged). Call it after every other queue call of the frame.
+;;
+;; IN: A = sound effect id
+;; OUT: Carry set if the effect was queued (at the centre pan)
+.a8
+; I unknown
+; DB access lowram
+.proc Tad_QueueSoundEffectIfIdle
+    bit     TadPrivate_nextCommand_id
+    bpl     ReturnFalse                     ; a command is waiting
+    pha
+    lda     Tad_sfxQueue_sfx
+    cmp     #$ff
+    bne     Busy                            ; a sound effect is waiting
+    lda     TadPrivate_state
+    cmp     #TadState::PLAYING_SFX
+    bcc     Busy                            ; paused or not loaded (Tad_Process sends no effect)
+    lda     TadPrivate_previousCommand
+    cmp     f:TadIO_ToScpu::COMMAND_ACK_PORT
+    bne     Busy                            ; the last command is not acknowledged
+    pla
+    sta     Tad_sfxQueue_sfx
+    lda     #TAD_CENTER_PAN
+    sta     Tad_sfxQueue_pan
+    sec
+    rts
+Busy:
+    pla
+ReturnFalse:
+    clc
+    rts
+.endproc
+
+
+
+;; SUPERFORGE FORK (patch 0002) — NOT UPSTREAM TAD.
+;;
+;; Which sound effect each sound-effect channel is playing, as the forked
+;; driver reports it on the two S-SMP -> S-CPU ports it otherwise leaves
+;; unused (written after every IO command, before its acknowledgement, and
+;; after every sfx tick).
+;;
+;; OUT: Carry set if the report is current:
+;;        X (16 bit) = sfx channel 8's one-channel sound effect id in the low
+;;                     byte, sfx channel 9's in the high byte ($ff = none)
+;;      Carry clear if no song is loaded, or the previous command has not
+;;      been acknowledged yet (its result is not reported yet).
+.a8
+.i16
+; DB access registers or lowram
+.proc Tad_GetSfxIds
+    STATUS_PORT = $2142                     ; APUIO2 & APUIO3
+
+    lda     TadPrivate_state
+    cmp     #TadState::PAUSED
+    bcc     ReturnFalse
+    lda     TadPrivate_previousCommand
+    cmp     f:TadIO_ToScpu::COMMAND_ACK_PORT
+    bne     ReturnFalse
+    ; Read twice: a port the S-SMP writes while it is read can read wrong.
+    Retry:
+        ldx     a:STATUS_PORT
+        cpx     a:STATUS_PORT
+        bne     Retry
+    ; carry set (equal)
+    rts
+ReturnFalse:
+    clc
+    rts
+.endproc
+.endif
+
+
+
 ; IN: A = song_id
 .a8
 ; I unknown
@@ -1331,6 +1580,52 @@ Tad_QueueCommandOverride := Tad_QueueCommand::WriteCommand
     .assert TAD__FIRST_LOADING_SONG_STATE > TadState::WAITING_FOR_LOADER_SONG, error
     .assert TAD__FIRST_LOADING_SONG_STATE > TadState::LOADING_COMMON_AUDIO_DATA, error
 
+.ifdef TAD_SUPERFORGE_CHUNKS
+    ; SUPERFORGE FORK (sample banks): a song the loaded bank does not hold
+    ; (Tad_SongMask) reloads the common audio data first: its home bank's
+    ; (Tad_SongBank). A song several banks hold plays in whichever is loaded.
+    ; WIDTH-RISK: entry A8, I unknown; php/plp restores both; A, X preserved.
+    ; Stack: P, A (2), X (2), then the song's mask (2) while it is tested.
+    php
+    rep     #$30
+.a16
+.i16
+    pha
+    phx
+    and     #$00ff
+    asl
+    tax
+    lda     f:Tad_SongMask,x
+    pha
+    lda     f:TadSF_bank                ; (the byte after it is always 0)
+    and     #$00ff
+    asl
+    tax
+    lda     f:Tad_BankBit,x
+    and     1,s
+    tax                                 ; (X: non-zero = the bank holds it)
+    pla
+    txa
+    bne     :+
+        lda     3,s                     ; the song id
+        and     #$00ff
+        tax
+        sep     #$20
+.a8
+        lda     f:Tad_SongBank,x
+        cmp     #$ff
+        beq     :+
+            sta     f:TadSF_bank
+            lda     #TadFlags::RELOAD_COMMON_AUDIO_DATA
+            tsb     Tad_flags
+    :
+    rep     #$30
+.a16
+    plx
+    pla
+    plp
+.a8
+.endif
 
     sta     TadPrivate_nextSong
 
@@ -1515,5 +1810,29 @@ Tad_QueueCommandOverride := Tad_QueueCommand::WriteCommand
     cmp     #TadState::PLAYING
     rts
 .endproc
+
+
+.ifdef TAD_SUPERFORGE_CHUNKS
+; SUPERFORGE FORK (sample banks) — NOT UPSTREAM TAD.
+; OUT: carry set while a bank's common audio data is being (re)loaded (state
+;      is `WAITING_FOR_LOADER_COMMON` or `LOADING_COMMON_AUDIO_DATA`): a
+;      game can tell a sample-bank reload, which takes many frames and during
+;      which the driver plays no sound effect, from a song-only load.
+.a8
+; I unknown
+; DB access lowram
+.proc Tad_IsLoadingCommonAudioData
+    lda     TadPrivate_state
+    cmp     #TadState::WAITING_FOR_LOADER_COMMON
+    beq     @Yes
+    cmp     #TadState::LOADING_COMMON_AUDIO_DATA
+    beq     @Yes
+        clc
+        rts
+@Yes:
+    sec
+    rts
+.endproc
+.endif
 
 
