@@ -20,7 +20,8 @@ The algorithm (fullsnes, "SNES Cartridge Header"):
     IDEMPOTENT: re-running on an already-patched ROM recomputes the same
     value rather than folding the old one in;
   * sum every byte of the image, mod $10000.
-A non-power-of-two image is REFUSED rather than mirrored — see _sum_mirrored.
+A non-power-of-two image is refused unless it is ExHiROM (header at
+$40FFC0), which is summed as the cartridge mirrors it — see _sum_mirrored.
 
 IT ALSO REFUSES A LYING ROM-SIZE BYTE. $FFD7 declares 2^N KB and it was
 FALSE on 20 of 37 rails (docs/94 §1); the byte now comes from the linker
@@ -38,8 +39,12 @@ of expected sizes. One decoding, two readers.
 import sys
 from pathlib import Path
 
-# header offsets within a LoROM image (HiROM would be $FFC0; we build LoROM
-# only, and an unexpected layout must fail loudly rather than patch garbage)
+# header offsets within a LoROM image. An ExHiROM image (the 6 MB map,
+# allocator/rom_maps.py) carries its header at $40FFC0 — the upper half of
+# the first slow bank, which the CPU reads at $00:FFC0 (fullsnes, "SNES
+# Cartridge ROM Header" / "ExHiROM Files") — and a byte-identical copy at
+# $FFC0 (its ROM0 mirror holds the code bank, header included). Every other
+# layout must fail loudly rather than patch garbage.
 HDR = 0x7FC0
 OFF_TITLE = HDR + 0x00
 OFF_MAPMODE = HDR + 0x15
@@ -47,46 +52,70 @@ OFF_ROMSIZE = HDR + 0x17
 OFF_COMPLEMENT = HDR + 0x1C
 OFF_CHECKSUM = HDR + 0x1E
 
+EXHIROM_HDR = 0x40FFC0
+EXHIROM_COPY = 0x00FFC0
+_T, _MAP, _SIZE, _COMP, _SUM = 0x00, 0x15, 0x17, 0x1C, 0x1E
+
+
+def is_exhirom(image: bytes) -> bool:
+    """An image longer than 4 MB whose $40FFD5 says ExHiROM (map mode 5)."""
+    return (len(image) >= EXHIROM_HDR + 0x40
+            and (image[EXHIROM_HDR + _MAP] & 0xEF) == 0x25)
+
+
+def _is_sffx(image: bytes) -> bool:
+    return image[HDR - 1] == 0x53 and image[HDR + 0x16] in (0xF4, 0xF5)
+
+
+def header_offsets(image: bytes) -> list[int]:
+    """Where this image's header is, first the one the hardware reads."""
+    return [EXHIROM_HDR, EXHIROM_COPY] if is_exhirom(image) else [HDR]
+
 
 def _sum_mirrored(data: bytes) -> int:
-    """Byte sum mod $10000, for a power-of-two image.
+    """Byte sum mod $10000, over the image as the cartridge mirrors it.
 
-    The non-power-of-two case — where the hardware mirrors the tail up to
-    the next power of two — used to be implemented here and is now REFUSED
-    instead. Review finding F5: it was dead code for every size this repo links,
-    it was never tested, and its floor-divided repeat count under-mirrored
-    any tail that does not divide the head (a 448 KB image, say). Untested
-    code that is also wrong is worse than absent: it reads as coverage.
-    Anyone who needs it should implement it against a real ROM of that size
-    and a test that fails without it."""
+    A power-of-two image is summed as it is. A non-power-of-two one is the
+    ExHiROM case and only that (the caller refuses it elsewhere): fullsnes,
+    "ROM Size / Checksum Notes" — the "bigger half" (the largest power of two
+    that fits) once, then the "smaller half" repeated until the sum covers
+    the declared, rounded-up size: 6 MB = 4 MB + 2 x the last 2 MB; 5 MB =
+    4 MB + 4 x the last 1 MB. Its own
+    test (tests/test_rom_header.py) checks it against a sum written out by
+    hand. A tail that does not divide the head is refused: no shipped
+    cartridge has one, so there is no rule to implement for it."""
     n = len(data)
-    if n == 12 << 20:       # a SuperForge FX image above 8 MB (docs/sffx.md),
-        head = 8 << 20      # the one other size: 8 MB, and 4 MB counted twice
-        return sum(data[:head]) + 2 * sum(data[head:]) & 0xFFFF
-    if n & (n - 1):
+    if not n & (n - 1):
+        return sum(data) & 0xFFFF
+    head = 1 << (n.bit_length() - 1)       # (a SuperForge FX image above 8 MB,
+    tail = n - head                         # docs/sffx.md, is 8 MB + 4 MB twice)
+    if head % tail:
         raise SystemExit(
-            f"fix_checksum: {n} B is not a power of two. The mirrored-sum "
-            f"path for such images is deliberately not implemented (see this "
-            f"docstring) — implement it with a test rather than guessing.")
-    return sum(data) & 0xFFFF
+            f"fix_checksum: {n} B = {head} + {tail} B, and the tail does not "
+            f"divide the head; no cartridge mirrors that, so there is no "
+            f"checksum rule for it.")
+    return (sum(data[:head]) + sum(data[head:]) * (head // tail)) & 0xFFFF
 
 
 def compute(image: bytes) -> int:
     """The checksum this image should carry."""
     buf = bytearray(image)
-    buf[OFF_COMPLEMENT:OFF_COMPLEMENT + 2] = b"\xFF\xFF"
-    buf[OFF_CHECKSUM:OFF_CHECKSUM + 2] = b"\x00\x00"
+    for h in header_offsets(image):
+        buf[h + _COMP:h + _COMP + 2] = b"\xFF\xFF"
+        buf[h + _SUM:h + _SUM + 2] = b"\x00\x00"
     return _sum_mirrored(bytes(buf))
 
 
 def stored(image: bytes) -> tuple[int, int]:
     """The (complement, checksum) pair currently in the header."""
-    return (int.from_bytes(image[OFF_COMPLEMENT:OFF_COMPLEMENT + 2], "little"),
-            int.from_bytes(image[OFF_CHECKSUM:OFF_CHECKSUM + 2], "little"))
+    h = header_offsets(image)[0]
+    return (int.from_bytes(image[h + _COMP:h + _COMP + 2], "little"),
+            int.from_bytes(image[h + _SUM:h + _SUM + 2], "little"))
 
 
 def _validate_layout(image: bytes, path: Path) -> None:
-    """Refuse to patch anything that is not the LoROM image we think it is.
+    """Refuse to patch anything that is not the LoROM (or ExHiROM) image we
+    think it is.
 
     SCOPE, stated honestly: this is a heuristic, not a format
     check. A constructed binary with printable text at $7FC0 and bit 0 clear
@@ -94,21 +123,37 @@ def _validate_layout(image: bytes, path: Path) -> None:
     step over its own ld65 output and nothing else — it is a guard against
     being pointed at the wrong file, not a validator for arbitrary input. Do
     not rely on it to reject hostile or unknown binaries."""
-    if len(image) < HDR + 0x30:
-        raise SystemExit(f"{path}: too small to hold a LoROM header "
-                         f"({len(image)} B)")
-    title = image[OFF_TITLE:OFF_TITLE + 21]
+    if is_exhirom(image):
+        a, b = EXHIROM_HDR, EXHIROM_COPY
+        if image[a:a + _COMP] != image[b:b + _COMP] or \
+                image[a + 0x20:a + 0x40] != image[b + 0x20:b + 0x40]:
+            raise SystemExit(
+                f"{path}: ExHiROM header at ${a:06X} and its copy at ${b:06X} "
+                f"differ — the ROM0 mirror was not made (tools/exhirom_post.py "
+                f"runs before this tool)")
+        h = a
+    else:
+        h = HDR
+        if len(image) < HDR + 0x30:
+            raise SystemExit(f"{path}: too small to hold a LoROM header "
+                             f"({len(image)} B)")
+    title = image[h + _T:h + _T + 21]
     if not all(0x20 <= b < 0x7F for b in title):
         raise SystemExit(
-            f"{path}: no printable 21-char title at ${HDR:04X} — not the "
+            f"{path}: no printable 21-char title at ${h:04X} — not the "
             f"LoROM layout this tool patches (HiROM? headered .smc?)")
-    mapmode = image[OFF_MAPMODE]
+    mapmode = image[h + _MAP]
     # Low nibble: 0 = LoROM, 1 = HiROM, 3 = the SA-1 board (LoROM-layout
     # header at $7FC0, docs/sa1.md), 5 = ExHiROM. Bit 0 alone would call the
     # SA-1's $23 a HiROM.
-    if (mapmode & 0x0F) in (0x1, 0x5):
+    if h == HDR and (mapmode & 0x0F) in (0x1, 0x5):
         raise SystemExit(f"{path}: map mode ${mapmode:02X} is HiROM; this "
-                         f"tool patches LoROM images only")
+                         f"tool patches LoROM and ExHiROM images only")
+    if h == HDR and len(image) & (len(image) - 1) and not (len(image) == 12 << 20 and _is_sffx(image)):
+        raise SystemExit(
+            f"fix_checksum: {len(image)} B is not a power of two. A LoROM image "
+            f"is mirrored the plain way only when it is; only the ExHiROM layout "
+            f"(header at $40FFC0) may be another size.")
     _check_rom_size(image, path)
 
 
@@ -124,8 +169,20 @@ def declared_size(image: bytes) -> int | None:
     format from here, so neither can drift into an opinion of its own about
     where the byte lives or what it means.
     """
-    n = image[OFF_ROMSIZE]
+    n = image[header_offsets(image)[0] + _SIZE]
     return 1024 << n if n < 32 else None
+
+
+def size_matches(image: bytes) -> bool:
+    """Is $FFD7 a TRUE declaration of this image? Equal for a power-of-two
+    image; for a non-power-of-two (ExHiROM) one, the power of two it rounds
+    up to (fullsnes: "the ROM Size entry is rounded-up")."""
+    declared, n = declared_size(image), len(image)
+    if declared is None or n == 0:
+        return False
+    if not n & (n - 1):
+        return declared == n
+    return declared == 1 << n.bit_length()
 
 
 def _check_rom_size(image: bytes, path: Path) -> None:
@@ -144,18 +201,19 @@ def _check_rom_size(image: bytes, path: Path) -> None:
     reads the finished image, so it is the only place that can see both the
     declaration and the truth. A tool that patched a checksum over a lying
     header would be certifying the lie."""
-    n = image[OFF_ROMSIZE]
+    off = header_offsets(image)[0] + _SIZE
+    n = image[off]
     declared = declared_size(image)
-    if len(image) == 12 << 20 and n == 14 and image[HDR - 1] == 0x53 and image[HDR + 0x16] in (0xF4, 0xF5):
+    if len(image) == 12 << 20 and n == 14 and _is_sffx(image):
         return          # a SuperForge FX image above 8 MB: 12 MB is its largest
                         # size, and the byte can only name the 16 above it
-    if declared != len(image):
+    if not size_matches(image):
         shown = f"{declared} B" if declared is not None else f"2^{n} KB"
         raise SystemExit(
-            f"{path}: header ${OFF_ROMSIZE:04X} declares ROM size ${n:02X} "
+            f"{path}: header ${off:04X} declares ROM size ${n:02X} "
             f"= {shown}, but the image is {len(image)} B. The declaration "
             f"lies. The byte comes from the linker config's SF_LD_ROM_SIZE "
-            f"export (vendor/rom/lorom_*.cfg) — fix it there, or define "
+            f"export (vendor/rom/*.cfg) — fix it there, or define "
             f"SF_HDR_ROM_SIZE before including header.inc.")
 
 
@@ -165,9 +223,12 @@ def process(path: Path, check_only: bool) -> bool:
     want = compute(image)
     want_c = want ^ 0xFFFF
     have_c, have = stored(image)
-    title = image[OFF_TITLE:OFF_TITLE + 21].decode("ascii").rstrip()
+    h0 = header_offsets(image)[0]
+    title = image[h0 + _T:h0 + _T + 21].decode("ascii").rstrip()
+    copies_ok = all(image[h + _COMP:h + _COMP + 4] == image[h0 + _COMP:h0 + _COMP + 4]
+                    for h in header_offsets(image))
 
-    if (have, have_c) == (want, want_c):
+    if (have, have_c) == (want, want_c) and copies_ok:
         print(f"  {path.name}: checksum ${want:04X} OK ({title})")
         return True
     if check_only:
@@ -177,8 +238,9 @@ def process(path: Path, check_only: bool) -> bool:
         return False
 
     buf = bytearray(image)
-    buf[OFF_COMPLEMENT:OFF_COMPLEMENT + 2] = want_c.to_bytes(2, "little")
-    buf[OFF_CHECKSUM:OFF_CHECKSUM + 2] = want.to_bytes(2, "little")
+    for h in header_offsets(image):
+        buf[h + _COMP:h + _COMP + 2] = want_c.to_bytes(2, "little")
+        buf[h + _SUM:h + _SUM + 2] = want.to_bytes(2, "little")
     path.write_bytes(bytes(buf))
     print(f"  {path.name}: checksum ${want:04X} written ({title})")
     return True
