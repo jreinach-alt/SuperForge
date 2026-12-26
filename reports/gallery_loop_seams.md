@@ -91,8 +91,8 @@ tuning against the palette.
 | `sffx_hall` | **the fade** — in at boot, out when START ends the flight; the nave is flown one way, so black is the one picture both ends share | 0.00 | 0.0% | 0.0 | 0.0 | 1,815,356 |
 | `ironworks` | **a cut** — from the fight's end back to its first machine: a fight does not come back | 25.64 | 47.8% | 45.8 | 51.0 | 1,122,481 |
 | `nightwheel` | **a cut** — from the wheel at full size back to the small one down the shaft; the show itself comes round only after most of a minute | 20.61 | 24.1% | 50.6 | 65.2 | 860,073 |
-| `alpenglow` | **a cut** — a film does not come back; the take is timed by the film's own timeline, round the bar at which the lighthouse meets the plane | 13.26 | 31.8% | 81.8 | 79.1 | 456,978 |
-| `alpenglow_arch` | **a cut**, as above: from the valley's last rock to the open land | 28.65 | 37.9% | 27.7 | 35.2 | 243,462 |
+| `alpenglow` | **a cut** — a film does not come back; the take is the title as it stands after power-on, START, and the take-off | 29.96 | 58.6% | 119.0 | 112.9 | 1,127,119 |
+| `alpenglow_balloon` | **a cut**, timed by the bars of the film's own timeline: the evening train, then the balloon | 18.64 | 53.4% | 94.2 | 91.2 | 1,371,165 |
 
 ## Where the residuals come from
 

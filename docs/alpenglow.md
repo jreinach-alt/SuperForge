@@ -2,7 +2,7 @@
 
 **The last mail of the day.**
 
-![ALPENGLOW: a mail plane over the harbor at sunset](img/gif_alpenglow.gif)
+![ALPENGLOW: the title screen, PRESS START, and the little red plane takes off](img/gif_alpenglow.gif)
 
 It's sunset, and there's one sack of letters left. A little red mail plane takes it from the
 busy city to a village in the mountains, two minutes and forty-nine seconds away.

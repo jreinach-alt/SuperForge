@@ -53,8 +53,8 @@ yet, so for now you play in the emulator: see [the full manual](game/ironworks/R
 ## ALPENGLOW
 
 <p align="center">
-  <img src="docs/img/gif_alpenglow.gif" width="420" alt="ALPENGLOW: a mail plane over the harbor at sunset, met by the lighthouse">
-  <img src="docs/img/gif_alpenglow_arch.gif" width="420" alt="ALPENGLOW: out of the valley, through the arch, into the moonlight">
+  <img src="docs/img/gif_alpenglow.gif" width="420" alt="ALPENGLOW: the title screen, PRESS START, and the little red plane takes off">
+  <img src="docs/img/gif_alpenglow_balloon.gif" width="420" alt="ALPENGLOW: over the farms, past the evening train and a hot-air balloon">
 </p>
 
 It's the last mail of the day. A little red plane leaves the city at sunset with the

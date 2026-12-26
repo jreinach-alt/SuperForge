@@ -1,10 +1,8 @@
-"""alpenglow - the harbour: the plane meets the lighthouse, and rocks its wings.
+"""alpenglow - the title: the little plane waits, START, and it leaves.
 
-ALPENGLOW is a film (docs/alpenglow.md): Start begins it and nobody steers, so the take
-is a piece of it. WHERE IT IS CUT COMES FROM THE FILM'S OWN TIMELINE, not from a frame
-count: game/alpenglow/film.toml says in bars of the music when the lighthouse's beam
-meets the plane, and the drive waits until the ROM shows that picture. Retime the film
-and the clip follows.
+ALPENGLOW is a film (docs/alpenglow.md): START begins it and nobody steers. This take is its
+beginning: the title screen as it stands when the console is switched on, then START, and the
+first seconds after it.
 
 THE LOOP POINT IS A CUT, as in any film: it never comes back to a picture it has shown.
 Its numbers are in reports/gallery_loop_seams.md with the others.
@@ -36,24 +34,35 @@ def picture(bar):
     return round(bar * FILM["bar"] * 30)
 
 
-FROM = picture(FILM["light"]["house"]["meets"] - 1.4)
-CAPTURES = FROM * 2 // 3 + LENGTH + 60  # a ceiling: the way there is dropped
+WAIT = 44                               # captures on the title before START
+CAPTURES = 370
+
+
+class Title:
+    """The title for WAIT captures, START, and what follows."""
+
+    def __init__(self):
+        self.started, self.done = True, False
+
+    def __call__(self, runner, i):
+        self.done = i + 1 >= CAPTURES
+        runner.frame_step(STEP, **({"start": True} if WAIT <= i < WAIT + 3 else {}))
 
 
 class Piece:
-    """Start, then nothing: kept from picture first on, for LENGTH captures."""
+    """Start, then nothing: kept from picture first on, for length captures."""
 
-    def __init__(self, first):
-        self.first, self.n = first, 0
+    def __init__(self, first, length=LENGTH):
+        self.first, self.length, self.n = first, length, 0
         self.started = self.done = False
 
     def __call__(self, runner, i):
         shown = int.from_bytes(runner.read_bytes(W, _sym("US_SHOWN"), 2), "little")
         self.started = self.started or shown >= self.first
         self.n += self.started
-        self.done = self.n >= LENGTH
+        self.done = self.n >= self.length
         runner.frame_step(STEP, **({"start": True} if i < 3 else {}))
 
 
 def make_drive():
-    return Piece(FROM)
+    return Title()
