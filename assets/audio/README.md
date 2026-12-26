@@ -5,10 +5,14 @@ artifacts the ROM actually embeds. **The export is checked in** — the build
 never compiles Rust, and regeneration is a documented one-command local step
 (see below).
 
+**Writing a new song? Start from [`library/`](library/README.md)**: fifty instruments and drums from SUPERFORGE GT's
+soundtrack, with a table of what each is good for. The seven samples in `samples/` are the old demos' own; they stay for
+the demos that play them. This page is about those demos' project.
+
 ## Provenance — every sample is procedurally generated
 
 **No external or reference sample material is used anywhere in here** — a
-hard provenance rule for this tree. All seven wavs under `samples/` are synthesised,
+hard provenance rule for this tree. (The library has its own notes.) All seven wavs under `samples/` are synthesised,
 deterministically, by [`tools/gen_audio_samples.py`](../../tools/gen_audio_samples.py)
 — fixed-seed Karplus-Strong pluck, single-cycle triangle, 25 % pulse, bell
 partial stack and band-limited saw, a filtered-noise footstep, and a

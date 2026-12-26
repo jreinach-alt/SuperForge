@@ -48,7 +48,10 @@ different `.hex` and rebuilding is the entire face swap). What was examined
 and rejected, and the still-open search for a licence-verified proportional
 face, is [`docs/11`](11_font_assets.md).
 
-**Audio.** `assets/audio/` is the audio content: two songs authored as MML
+**Audio.** New songs start from [`assets/audio/library/`](../assets/audio/library/README.md): fifty computed
+instruments and drums, brought over from SUPERFORGE GT, with a table that says what each is good for. IRONWORKS'
+gated drum kit (`tools/iwf_sound/kit.py`) is the other set to reach for. The rest of `assets/audio/` is the older
+demos' content: two songs authored as MML
 (`mml/slice_b_song.mml`, `mml/drive_song.mml`), sound effects
 (`sound-effects.txt`), and seven
 instrument samples all synthesised by `tools/gen_audio_samples.py` —

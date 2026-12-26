@@ -70,6 +70,11 @@ under `assets/audio/samples/` are synthesised by
 `tools/gen_audio_samples.py` — re-running it reproduces all four wav files
 byte-for-byte (verified).
 
+The sample library in `assets/audio/library/` comes from SUPERFORGE GT and is this project's own. Every sample is
+computed from numbers; nothing is sampled, recorded, downloaded or ripped. The sizes and envelope figures behind
+its instruments were measured from games' sample sets; only the measurements were kept. Its `NOTES.md` has the
+account file by file.
+
 ### unscii-8 — viznut (Ville-Matias Heikkilä) — **public domain / CC0**
 
 **Upstream:** https://github.com/viznut/unscii and http://viznut.fi/unscii/
