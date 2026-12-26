@@ -1,0 +1,269 @@
+# SuperForge patch 0002 — add the SET_SFX_PITCH IO command and the sfx status ports
+#
+# THIS PATCH PRODUCES AN ALTERED VERSION OF TERRIFIC AUDIO DRIVER.
+# Terrific Audio Driver is © Marcus Rowe, Zlib licence. Clause 2 of that
+# licence requires altered source versions to be plainly marked as such and
+# not misrepresented as the original software. A build carrying this patch is
+# NOT upstream TAD; do not report its behaviour to upstream as if it were.
+#
+# Applies to upstream commit 822164b (v0.3.0-48-g822164b) AFTER patch 0001:
+#   git -C /tmp/tad apply vendor/tad/patches/0001-set-channel-detune.patch
+#   git -C /tmp/tad apply vendor/tad/patches/0002-set-sfx-pitch.patch
+#
+# WHAT IT ADDS. Patch 0001 reaches the music channels only (a three-bit
+# channel field); SUPERFORGE GT's engine is a sound effect — one sustained
+# note on a looped sample on the effect channel — so the game needs to bend a
+# SOUND-EFFECT channel's pitch while it plays, and to know which effect
+# channel that is. So:
+#
+#   * IO command 24, SET_SFX_PITCH: parameter0 = VxPITCH bits 0..7,
+#     parameter1 = rcpppppp (pppppp = bits 8..13, c = sfx channel 8 / 9,
+#     r = release: key the effect off and end it). Ignored unless the channel
+#     is playing an effect. The pitch is written to the channel's voice
+#     shadow and marked dirty (the voice register follows at the next sfx
+#     tick) and HELD: every later note of that effect — play_note or
+#     play_pitch — takes it, until the channel starts another effect. The
+#     music channels' note path is not touched (the hold is tested in the
+#     sound-effect branch only).
+#   * The status ports: CPUIO2 / CPUIO3 (read by the S-CPU at $2142 / $2143)
+#     carry the one-channel effect id sfx channel 8 / 9 is playing ($ff =
+#     none), written after every IO command (BEFORE its acknowledgement, so
+#     an S-CPU that has seen the ack reads that command's result) and after
+#     every sfx tick. In driver mode those output ports were unused; the
+#     loader writes its own values there when it starts, and an id can only
+#     alias the loader's ready word ('L','D' = $4C,$44) with 69 or more
+#     effects (the game link-asserts it has fewer).
+#   * Five bytes of state (sfxPitchHeld, sfxPitchHold_l/h) in the last
+#     variable page, which grows by five bytes (the first page is full).
+#
+# TAD_IO_VERSION is bumped 21 -> 22, so this driver and an S-CPU API that
+# does not know the command refuse to link (the generated export asserts it
+# against tad-audio.s), and the Rust compiler crate's two asserts are moved to
+# match. The driver binary is 3,327 B; the S-CPU API's own link assert is
+# `Tad_AudioDriver_SIZE < $d00` (3,328), which this patch was trimmed to fit:
+# any further growth needs that assert revisited.
+#
+# Measured on the emulator, not by reading: tests/test_forge_gt_engine_audio.py (in the sf-gt repository)
+# and docs/audit/forge_gt-engine-audio-impl.md.
+
+diff --git a/audio-driver/src/audio-driver.asm b/audio-driver/src/audio-driver.asm
+index 663c654..f608f09 100644
+--- a/audio-driver/src/audio-driver.asm
++++ b/audio-driver/src/audio-driver.asm
+@@ -515,6 +515,17 @@ __EndZeropageClearAddr = nonShadow_sfx + 1
+     ; CAUTION: `bcStack` is offset by BC_CHANNEL_STACK_OFFSET to eliminate signed comparisons.
+     __bcStack : [u8 : BC_CHANNEL_STACK_SIZE * N_CHANNELS]
+         bcStack = __bcStack - BC_CHANNEL_STACK_OFFSET
++
++
++    ; SUPERFORGE FORK (patch 0002): pitches held by SET_SFX_PITCH.
++    ;
++    ; sfxPitchHeld is a voice-bit mask (bit 6 = sfx channel 8, bit 7 = 9);
++    ; while a bit is set, every note that channel plays takes
++    ; sfxPitchHold_l/h instead of its own pitch. Cleared when the channel
++    ; starts an effect.
++    sfxPitchHeld : u8
++    sfxPitchHold_l : [u8 : N_SFX_CHANNELS]
++    sfxPitchHold_h : [u8 : N_SFX_CHANNELS]
+ .endvars
+ 
+ 
+@@ -987,6 +998,12 @@ ClearEchoBufferEnd:
+             mov Y, DriverIO__PARAMETER_0_PORT
+             call _io__call_command
+ 
++            ; SUPERFORGE FORK (patch 0002): which effect each sfx channel
++            ; plays, as of this command (written before the acknowledgement,
++            ; so an S-CPU that has seen the ack reads the command's result)
++            mov CPUIO2, sfx_oneChannelSfxId+0
++            mov CPUIO3, sfx_oneChannelSfxId+1
++
+             ; Acknowledge command
+             pop A
+             mov DriverIO__COMMAND_ACK_PORT, A
+@@ -1179,6 +1196,56 @@ Valid:
+ ; (end of SUPERFORGE FORK patch 0001)
+ 
+ 
++; SUPERFORGE FORK (patch 0002) — set (and hold) a sound-effect channel's
++; VxPITCH, or release the effect it plays.
++;
++; IN: Y = DriverIO__PARAMETER_0_PORT = pitch bits 0..7
++; IN: DriverIO__PARAMETER_1_PORT = rcpppppp
++;         pppppp = pitch bits 8..13
++;         c      = 0: sfx channel 8, 1: sfx channel 9
++;         r      = release the effect (key-off, end it); pitch ignored
++;
++; Ignored unless the channel is playing an effect. The voice register is
++; written at the channel's next sfx tick (the dirty bit), and the pitch is
++; held for every later note of the effect (see `_bc__play_note_set_pitch_h_and_read_length`).
++.proc cmd__set_sfx_pitch
++    mov A, DriverIO__PARAMETER_1_PORT
++    mov zpTmp, A
++
++    mov X, #FIRST_SFX_CHANNEL
++    bbc zpTmp, 6, Channel8
++        inc X
++    Channel8:
++
++    mov A, ChannelVoiceBit + X
++    and A, activeSoundEffects
++    beq Return
++
++    bbs zpTmp, 7, Release
++
++    ; A = the voice bit
++    tset1 sfxPitchHeld
++    tset1 voiceChannelsDirty_sfx
++
++    mov A, Y
++    mov sfxPitchHold_l - FIRST_SFX_CHANNEL + X, A
++    mov channelSoA_virtualChannels_pitch_l + X, A
++
++    mov A, zpTmp
++    and A, #$3f
++    mov sfxPitchHold_h - FIRST_SFX_CHANNEL + X, A
++    mov channelSoA_virtualChannels_pitch_h + X, A
++Return:
++    ret
++
++Release:
++    ; As `cmd__stop_sound_effects` does for one channel
++    mov A, #0
++    mov channelSoA_instructionPtr_h + X, A
++    jmp bc__disable_channel
++.endproc
++
++
+ ; IN Y: global music volume
+ .proc cmd__set_global_volumes
+     call cmd__set_global_music_volume
+@@ -1403,6 +1470,8 @@ _PlaySfx_Return = sfx__both_channels_active.Return
+     tset1 keyOnMask_sfx
+     ; Disable echo
+     tclr1 eonShadow_sfx
++    ; SUPERFORGE FORK (patch 0002): the new effect plays its own pitches
++    tclr1 sfxPitchHeld
+ 
+     ; Not disabling noise.
+     ; Clearing pendingNon_sfx would disable noise in the middle of the release envelope.
+@@ -1739,6 +1808,10 @@ _PlaySfx_Return = sfx__both_channels_active.Return
+     .assert sfx_remainingTicks__ELEMENT_SIZE == 2
+     decw sfx_remainingTicks+0
+     decw sfx_remainingTicks+2
++
++    ; SUPERFORGE FORK (patch 0002): the status ports, as of this tick
++    mov CPUIO2, sfx_oneChannelSfxId+0
++    mov CPUIO3, sfx_oneChannelSfxId+1
+ .endinline
+ 
+ 
+@@ -2861,6 +2934,18 @@ _pitch_h = zpTmpWord.h
+     bcc MusicChannel
+         ; X = SFX channel
+ 
++        ; SUPERFORGE FORK (patch 0002): a pitch held by SET_SFX_PITCH
++        ; replaces the note's
++        push A
++        and A, sfxPitchHeld
++        beq NotHeld
++            mov A, sfxPitchHold_l - FIRST_SFX_CHANNEL + X
++            mov channelSoA_virtualChannels_pitch_l + X, A
++            mov A, sfxPitchHold_h - FIRST_SFX_CHANNEL + X
++            mov channelSoA_virtualChannels_pitch_h + X, A
++        NotHeld:
++        pop A
++
+         ; Disable noise
+         tclr1 pendingNon_sfx
+ 
+diff --git a/audio-driver/src/common-memmap.inc b/audio-driver/src/common-memmap.inc
+index 36b9f17..02d615c 100644
+--- a/audio-driver/src/common-memmap.inc
++++ b/audio-driver/src/common-memmap.inc
+@@ -37,7 +37,9 @@ STACK_BOTTOM_ADDR = $200 - STACK_SIZE
+ BC_CHANNEL_STACK_SIZE = 21
+ BC_CHANNEL_STACK_OFFSET = 6
+ 
+-LAST_VAR_PAGE_SIZE = (BC_CHANNEL_STACK_SIZE + 11) * 10
++; SUPERFORGE FORK (patch 0002): + 5 for sfxPitchHeld / sfxPitchHold_l/h
++; (the first page is full; the driver code still ends below CODE_END_ADDR)
++LAST_VAR_PAGE_SIZE = (BC_CHANNEL_STACK_SIZE + 11) * 10 + 5
+ 
+ ; The -28 ensures the pitch-table and BRR directory is page aligned
+ ; `COMMON_DATA_ADDR` MUST be an even address (The loader only works with even addresses).
+diff --git a/audio-driver/src/io-commands.inc b/audio-driver/src/io-commands.inc
+index 62fd8db..53e63d4 100644
+--- a/audio-driver/src/io-commands.inc
++++ b/audio-driver/src/io-commands.inc
+@@ -25,7 +25,7 @@
+ 
+ 
+ ; This constant MUST be increased if `LOADER_ADDR` or the IO Communication protocol changes.
+-TAD_IO_VERSION = 21    ; +cmd__set_channel_detune (SuperForge fork)
++TAD_IO_VERSION = 22    ; +cmd__set_channel_detune, +cmd__set_sfx_pitch (SuperForge fork)
+ 
+ 
+ ; Loader Commands
+@@ -171,7 +171,7 @@ TAD_IO_VERSION = 21    ; +cmd__set_channel_detune (SuperForge fork)
+     ;    has been acknowledged.
+     DriverIO__COMMAND_PORT = CPUIO0
+ 
+-    DriverIO__N_COMMANDS = 12
++    DriverIO__N_COMMANDS = 13
+     DriverIO__COMMAND_MASK   = %00011110
+     DriverIO__COMMAND_I_MASK = %11100001
+ 
+@@ -319,5 +319,24 @@ IoCommands__PAUSE = 0
+     ; bytecode instruction's documented behaviour.
+     ; NOTE: detune persists until changed; loading a song resets it.
+     cmd__set_channel_detune ; CMD 22
++
++    ; SUPERFORGE FORK (patch 0002) — set a SOUND-EFFECT channel's VxPITCH.
++    ;
++    ;  * parameter0: pitch bits 0..7
++    ;  * parameter1: rcpppppp
++    ;        pppppp = pitch bits 8..13 (VxPITCH is 14 bits)
++    ;        c      = the sound-effect channel: 0 = channel 8, 1 = channel 9
++    ;        r      = release: key the effect off and end it (pitch ignored)
++    ;
++    ; Ignored if the channel is not playing an effect. The pitch is written
++    ; to the voice at the channel's next sfx tick and HELD: every later note
++    ; of that effect plays at it, until the channel starts another effect.
++    ;
++    ; The driver also reports, on the two S-CPU-facing ports, which effect
++    ; each sfx channel is playing: CPUIO2 = channel 8's one-channel sfx id,
++    ; CPUIO3 = channel 9's ($ff = none). Written after every IO command
++    ; (before its acknowledgement) and after every sfx tick; until the first
++    ; sfx tick after a load they hold whatever the loader left there.
++    cmd__set_sfx_pitch ; CMD 24
+ .endftdef
+ 
+diff --git a/crates/compiler/src/driver_constants.rs b/crates/compiler/src/driver_constants.rs
+index da09d19..e1adfd2 100644
+--- a/crates/compiler/src/driver_constants.rs
++++ b/crates/compiler/src/driver_constants.rs
+@@ -209,8 +209,9 @@ pub struct LoaderDataType {
+ 
+ impl LoaderDataType {
+     pub fn driver_value(&self) -> u8 {
+-        // SuperForge fork: 21 adds cmd__set_channel_detune (IO command 22).
+-        const _: () = assert!(TAD_IO_VERSION == 21);
++        // SuperForge fork: 21 adds cmd__set_channel_detune (IO command 22),
++        // 22 adds cmd__set_sfx_pitch (IO command 24) and the sfx status ports.
++        const _: () = assert!(TAD_IO_VERSION == 22);
+ 
+         // LoaderDataType.SONG_DATA_BIT
+         let mut o = 1 << 7;
+@@ -264,8 +265,9 @@ pub const STARTING_VOLUME: u8 = 96;
+ // Sound effect constants
+ pub const SFX_TICK_CLOCK: u8 = 64;
+ 
+-// SuperForge fork: 21 adds cmd__set_channel_detune (IO command 22).
+-const _: () = assert!(TAD_IO_VERSION == 21);
++// SuperForge fork: 21 adds cmd__set_channel_detune (IO command 22),
++// 22 adds cmd__set_sfx_pitch (IO command 24) and the sfx status ports.
++const _: () = assert!(TAD_IO_VERSION == 22);
+ 
+ // IO Commands
+ pub mod io_commands {

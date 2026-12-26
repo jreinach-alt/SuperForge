@@ -23,8 +23,11 @@ SF_HDR_MAP_MODE = $30       ; default: LoROM + FastROM. The allocator emits
                             ; LoROM: a SuperFX board maps no FastROM banks,
                             ; docs/notes/gsu.md) into the generated globals inc when
                             ; the composition's cart is one — never hand-set.
+                            ; A rail on another ROM map takes the byte from its
+                            ; linker config: SF_LD_MAP_MODE, set before this
+                            ; include (docs/106_big_cartridge.md).
 .endif
-.byte SF_HDR_MAP_MODE       ; $FFD5 map mode
+.byte <SF_HDR_MAP_MODE      ; $FFD5 map mode
 .ifndef SF_HDR_CART_TYPE
 SF_HDR_CART_TYPE = $00      ; default: ROM only. The allocator emits $02
                             ; (ROM+RAM+battery) into the generated globals
@@ -132,14 +135,18 @@ SF_BRK_VECTOR = NMI_STUB
 SF_COP_VECTOR = NMI_STUB
 .endif
 
+; Every vector is written `.loword(label)`: a vector IS sixteen bits (the CPU
+; always fetches it from bank $00 and jumps there), and saying so lets a rail
+; link its code bank at the FastROM mirror ($80:8000), where a bare
+; `.word label` is a link-time range error.
 ; native mode
 .word $0000, $0000          ; $FFE0/$FFE2 reserved
-.word SF_COP_VECTOR         ; $FFE4 COP (opt-in; default = the stub)
-.word SF_BRK_VECTOR         ; $FFE6 BRK (opt-in; default = the stub)
-.word NMI_STUB              ; $FFE8 ABORT
-.word NMI                   ; $FFEA NMI (VBlank)
+.word .loword(SF_COP_VECTOR); $FFE4 COP (opt-in; default = the stub)
+.word .loword(SF_BRK_VECTOR); $FFE6 BRK (opt-in; default = the stub)
+.word .loword(NMI_STUB)     ; $FFE8 ABORT
+.word .loword(NMI)          ; $FFEA NMI (VBlank)
 .word $0000                 ; $FFEC reserved
-.word SF_IRQ_VECTOR         ; $FFEE IRQ (opt-in; default = the stub)
+.word .loword(SF_IRQ_VECTOR); $FFEE IRQ (opt-in; default = the stub)
 ; emulation mode. The engine never returns to emulation mode after the
 ; coldstart XCE, so these fire only for a runaway that executed `sec; xce`.
 ; A crash catcher opts in with SF_EMU_VECTOR (COP, NMI, IRQ/BRK; RESET and
@@ -148,9 +155,9 @@ SF_COP_VECTOR = NMI_STUB
 SF_EMU_VECTOR = NMI_STUB
 .endif
 .word $0000, $0000          ; $FFF0/$FFF2 reserved
-.word SF_EMU_VECTOR         ; $FFF4 COP (opt-in; default = the stub)
+.word .loword(SF_EMU_VECTOR); $FFF4 COP (opt-in; default = the stub)
 .word $0000                 ; $FFF6 reserved
-.word NMI_STUB              ; $FFF8 ABORT
-.word SF_EMU_VECTOR         ; $FFFA NMI (opt-in; default = the stub)
-.word RESET                 ; $FFFC RESET (power-on entry)
-.word SF_EMU_VECTOR         ; $FFFE IRQ/BRK (opt-in; default = the stub)
+.word .loword(NMI_STUB)     ; $FFF8 ABORT
+.word .loword(SF_EMU_VECTOR); $FFFA NMI (opt-in; default = the stub)
+.word .loword(RESET)        ; $FFFC RESET (power-on entry)
+.word .loword(SF_EMU_VECTOR); $FFFE IRQ/BRK (opt-in; default = the stub)

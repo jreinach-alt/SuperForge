@@ -1,0 +1,214 @@
+# SuperForge patch 0003 — add the SET_SFX_VOLUME IO command; a low-priority
+# effect gives way
+#
+# THIS PATCH PRODUCES AN ALTERED VERSION OF TERRIFIC AUDIO DRIVER.
+# Terrific Audio Driver is © Marcus Rowe, Zlib licence. Clause 2 of that
+# licence requires altered source versions to be plainly marked as such and
+# not misrepresented as the original software. A build carrying this patch is
+# NOT upstream TAD; do not report its behaviour to upstream as if it were.
+#
+# Applies to upstream commit 822164b (v0.3.0-48-g822164b) AFTER patches 0001
+# and 0002:
+#   git -C /tmp/tad apply vendor/tad/patches/0001-set-channel-detune.patch
+#   git -C /tmp/tad apply vendor/tad/patches/0002-set-sfx-pitch.patch
+#   git -C /tmp/tad apply vendor/tad/patches/0003-set-sfx-volume.patch
+#
+# WHAT IT ADDS. SUPERFORGE GT plays the rivals near the player on the second
+# sound-effect channel, quieter, faded with their distance — so the game
+# needs to set a SOUND-EFFECT channel's volume while it plays, and the
+# rivals' voice must give way to every event. So:
+#
+#   * IO command 26, SET_SFX_VOLUME: parameter0 = the volume (0..255, as the
+#     `set_volume` instruction), parameter1 = 0c000000 (c = sfx channel 8 /
+#     9). Ignored unless the channel is playing an effect. It writes the
+#     channel's volume and marks its volume dirty: the voice's VOL_L / VOL_R
+#     follow (with the pan and the global sfx volume) at the next sfx tick.
+#     The channel decode is SET_SFX_PITCH's (the two commands share it; the
+#     carry tells them apart), which is what makes it fit.
+#   * In the both-channels-busy decision (`sfx__both_channels_active`): a
+#     channel playing a LOW-PRIORITY effect gives way to the new effect,
+#     whatever its class. Upstream drops a new low-priority effect there, and
+#     chooses between two interruptible effects by their remaining ticks —
+#     which, with GT's 256-second engine note on one channel and a rival's on
+#     the other, would pick the ENGINE for an event (it started first). A
+#     channel whose effect is not a one-channel effect reports $ff and does
+#     not give way.
+#
+# No state is added. TAD_IO_VERSION is bumped 22 -> 23, so this driver and an
+# S-CPU API that does not know the command refuse to link (the generated
+# export asserts it against tad-audio.s), and the Rust compiler crate's two
+# asserts are moved to match. The driver binary is 3,366 B (0002: 3,327); its
+# code bank, CODE_ADDR ($274) .. CODE_END_ADDR ($fa3), holds 3,375: 9 bytes of
+# headroom are left. The S-CPU API's own sanity assert (`< $d00` upstream) is
+# raised to that bound in the fork build only (vendor/tad/tad-audio.s).
+#
+# Measured on the emulator, not by reading: tests/test_forge_gt_engine_audio.py (in the sf-gt repository)
+# and docs/audit/forge_gt-engine-audio-remediation-1.md.
+
+diff --git a/audio-driver/src/audio-driver.asm b/audio-driver/src/audio-driver.asm
+index f608f09..92e7a4d 100644
+--- a/audio-driver/src/audio-driver.asm
++++ b/audio-driver/src/audio-driver.asm
+@@ -1208,7 +1208,13 @@ Valid:
+ ; Ignored unless the channel is playing an effect. The voice register is
+ ; written at the channel's next sfx tick (the dirty bit), and the pitch is
+ ; held for every later note of the effect (see `_bc__play_note_set_pitch_h_and_read_length`).
++;
++; SUPERFORGE FORK (patch 0003): `cmd__set_sfx_channel_volume` enters at
++; `Decode` with carry clear — the same channel decode, then `Volume` below.
+ .proc cmd__set_sfx_pitch
++    setc
++Decode:
++    ; (nothing here changes the carry before `bcc Volume`)
+     mov A, DriverIO__PARAMETER_1_PORT
+     mov zpTmp, A
+ 
+@@ -1221,6 +1227,8 @@ Valid:
+     and A, activeSoundEffects
+     beq Return
+ 
++    bcc Volume
++
+     bbs zpTmp, 7, Release
+ 
+     ; A = the voice bit
+@@ -1243,6 +1251,39 @@ Release:
+     mov A, #0
+     mov channelSoA_instructionPtr_h + X, A
+     jmp bc__disable_channel
++
++; SUPERFORGE FORK (patch 0003): SET_SFX_VOLUME (A = the voice bit, Y = the
++; volume). The channel volume, as the `set_volume` instruction sets it: the
++; voice's VOL_L / VOL_R follow (with the pan and the global sfx volume) at
++; the channel's next sfx tick.
++Volume:
++    ; eor swaps bits 6 & 7 (volShadowDirty_sfx's order, as `sfx__play_sfx_on_channel`)
++    eor A, #%11_000000
++    tset1 volShadowDirty_sfx
++
++    mov A, Y
++    setp
++.p1
++    .assert inFirstpage(channelSoA_volume)
++    mov channelSoA_volume + X, A
++    clrp
++.p0
++    ret
++.endproc
++
++
++; SUPERFORGE FORK (patch 0003) — set a sound-effect channel's volume.
++;
++; IN: Y = DriverIO__PARAMETER_0_PORT = the volume (0 .. 255, as `set_volume`)
++; IN: DriverIO__PARAMETER_1_PORT = 0c000000
++;         c = 0: sfx channel 8, 1: sfx channel 9
++;
++; Ignored unless the channel is playing an effect. The effect's own volume
++; instructions still run and overwrite it (an effect that sets its volume
++; once, at its start, is then the S-CPU's to set).
++.proc cmd__set_sfx_channel_volume
++    clrc
++    bra cmd__set_sfx_pitch.Decode
+ .endproc
+ 
+ 
+@@ -1319,6 +1360,25 @@ Release:
+ 
+     ; Both sound effect channels are active,
+ 
++    ; SUPERFORGE FORK (patch 0003): a channel playing a LOW-PRIORITY effect
++    ; gives way to the new one, whatever its class. (Upstream would drop a
++    ; new low-priority effect here, and choose between two interruptible
++    ; ones by their remaining ticks — which can pick a long note over a
++    ; low-priority one.) A channel whose effect is not a one-channel effect
++    ; reports $ff and does not give way.
++    mov A, sfx_oneChannelSfxId+1
++    cmp A, commonDataHeader.firstLowPrioritySfx
++    bcc NotLow9
++        inc A
++        bne sfx__play_1
++    NotLow9:
++    mov A, sfx_oneChannelSfxId+0
++    cmp A, commonDataHeader.firstLowPrioritySfx
++    bcc NotLow8
++        inc A
++        bne sfx__play_sfx_0
++    NotLow8:
++
+     ; Drop sfx_id if it is a low-priority sound effect
+     cmp Y, commonDataHeader.firstLowPrioritySfx
+     bcs Return
+diff --git a/audio-driver/src/io-commands.inc b/audio-driver/src/io-commands.inc
+index 53e63d4..e240a2e 100644
+--- a/audio-driver/src/io-commands.inc
++++ b/audio-driver/src/io-commands.inc
+@@ -25,7 +25,7 @@
+ 
+ 
+ ; This constant MUST be increased if `LOADER_ADDR` or the IO Communication protocol changes.
+-TAD_IO_VERSION = 22    ; +cmd__set_channel_detune, +cmd__set_sfx_pitch (SuperForge fork)
++TAD_IO_VERSION = 23    ; +cmd__set_channel_detune, +cmd__set_sfx_pitch, +cmd__set_sfx_channel_volume (SuperForge fork)
+ 
+ 
+ ; Loader Commands
+@@ -171,7 +171,7 @@ TAD_IO_VERSION = 22    ; +cmd__set_channel_detune, +cmd__set_sfx_pitch (SuperFor
+     ;    has been acknowledged.
+     DriverIO__COMMAND_PORT = CPUIO0
+ 
+-    DriverIO__N_COMMANDS = 13
++    DriverIO__N_COMMANDS = 14
+     DriverIO__COMMAND_MASK   = %00011110
+     DriverIO__COMMAND_I_MASK = %11100001
+ 
+@@ -338,5 +338,21 @@ IoCommands__PAUSE = 0
+     ; (before its acknowledgement) and after every sfx tick; until the first
+     ; sfx tick after a load they hold whatever the loader left there.
+     cmd__set_sfx_pitch ; CMD 24
++
++    ; SUPERFORGE FORK (patch 0003) — SET_SFX_VOLUME: a SOUND-EFFECT channel's
++    ; volume.
++    ;
++    ;  * parameter0: the volume, 0 .. 255 (as the `set_volume` instruction)
++    ;  * parameter1: 0c000000
++    ;        c = the sound-effect channel: 0 = channel 8, 1 = channel 9
++    ;
++    ; Ignored if the channel is not playing an effect. The voice's volume
++    ; follows at the channel's next sfx tick. The effect's own volume
++    ; instructions still run.
++    ;
++    ; Patch 0003 also changes how a new effect finds a channel when both are
++    ; busy: a channel playing a low-priority effect gives way to it, whatever
++    ; its class (see `sfx__both_channels_active`).
++    cmd__set_sfx_channel_volume ; CMD 26
+ .endftdef
+ 
+diff --git a/crates/compiler/src/driver_constants.rs b/crates/compiler/src/driver_constants.rs
+index e1adfd2..7e5750a 100644
+--- a/crates/compiler/src/driver_constants.rs
++++ b/crates/compiler/src/driver_constants.rs
+@@ -210,8 +210,10 @@ pub struct LoaderDataType {
+ impl LoaderDataType {
+     pub fn driver_value(&self) -> u8 {
+         // SuperForge fork: 21 adds cmd__set_channel_detune (IO command 22),
+-        // 22 adds cmd__set_sfx_pitch (IO command 24) and the sfx status ports.
+-        const _: () = assert!(TAD_IO_VERSION == 22);
++        // 22 adds cmd__set_sfx_pitch (IO command 24) and the sfx status ports,
++        // 23 adds cmd__set_sfx_channel_volume (IO command 26) and the
++        // low-priority effect's giving way.
++        const _: () = assert!(TAD_IO_VERSION == 23);
+ 
+         // LoaderDataType.SONG_DATA_BIT
+         let mut o = 1 << 7;
+@@ -266,8 +268,10 @@ pub const STARTING_VOLUME: u8 = 96;
+ pub const SFX_TICK_CLOCK: u8 = 64;
+ 
+ // SuperForge fork: 21 adds cmd__set_channel_detune (IO command 22),
+-// 22 adds cmd__set_sfx_pitch (IO command 24) and the sfx status ports.
+-const _: () = assert!(TAD_IO_VERSION == 22);
++// 22 adds cmd__set_sfx_pitch (IO command 24) and the sfx status ports,
++// 23 adds cmd__set_sfx_channel_volume (IO command 26) and the low-priority
++// effect's giving way.
++const _: () = assert!(TAD_IO_VERSION == 23);
+ 
+ // IO Commands
+ pub mod io_commands {

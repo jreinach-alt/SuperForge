@@ -107,6 +107,9 @@ class Substrate:
     sram_bank: int                      # canonical access bank ($70 — every LoROM
                                         # mapper variant agrees on $70:0000-$7FFF)
     rom_code_windows: int = 1           # windows reserved for linker CODE/RODATA
+    sram_addr: int = 0x0000             # CPU address of the SRAM's first byte in
+                                        # sram_bank ($0000 LoROM; a finite rom
+                                        # map overrides: ExHiROM $6000)
     vblank_arm_cost_bytes: int | None = None # None until measured (the multi-queue probe)
     # scene_mgr's own NMI time (measured.vblank sm_*): the core before the
     # hook, and the re-arm block's fixed / per-word / per-byte cost, plus the
@@ -1418,8 +1421,16 @@ class RomClaim:
     # declares no ROM-size ceiling, and the FREE pass is equally unbounded (40
     # whole-window free claims reach window 40 with no error), so bounding the
     # pin alone would be a half-answer to a gap that is not the pin's.
-    # Deferred with that ceiling.
+    # Deferred with that ceiling. (A finite rom map, game.toml `rom_map`, does
+    # have one, and refuses.)
     window: int | None = None
+
+    # `fast` — a bank-tiled run that a per-frame CPU loop reads (a streamed
+    # world): placed in a FAST lane of the rom map when one has room
+    # (rom_maps.FAST_LANES; ExHiROM's first 4 MB), else wherever the usual
+    # first fit puts it. A preference, not a pin. On the LoROM map (no lanes)
+    # it changes nothing.
+    fast: bool = False
 
 
 # --------------------------------------------------------------------------
@@ -2349,7 +2360,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
         w = f"{where} [[claims.rom]] #{i}"
         _table(t, w, {"bytes": int}, {"name": str, "dma_source": bool,
                                       "bank_tiled": bool, "backed_by": str,
-                                      "window": int})
+                                      "window": int, "fast": bool})
         backed_by = t.get("backed_by", "")
         if "backed_by" in t and not backed_by.strip():
             raise SchemaError(
@@ -2383,7 +2394,7 @@ def load_feature(path: str | Path, substrate: Substrate) -> FeatureDecl:
                             bytes=t["bytes"], dma_source=t.get("dma_source", True),
                             bank_tiled=t.get("bank_tiled", False),
                             backed_by=backed_by.strip(),
-                            window=t.get("window")))
+                            window=t.get("window"), fast=t.get("fast", False)))
 
     dma_t = claims.get("dma", {})
     _table(dma_t, f"{where} [claims.dma]", {},
@@ -2634,6 +2645,10 @@ class GameManifest:
     # that lays out its channels may also leave gaps in the NMI re-arm span
     # for own_channel claims (allocate._own_above_rearm).
     channels: tuple[tuple[str, int], ...] = ()
+    # the ROM map (allocator/rom_maps.py): which CPU bank, address and file
+    # offset each window index is. None = "lorom", window n at bank n,
+    # $8000. "exhirom_6m" is a 6 MB cartridge (docs/106_big_cartridge.md).
+    rom_map: str | None = None
     # `[gp_dma_fault_test]`: claim name -> reason, for a ROM whose PURPOSE is
     # to fire a GP-DMA on a channel the substrate's errata refuse (a console
     # diagnostic). It lets that claim's own PIN stand; the allocator still
@@ -2648,7 +2663,14 @@ def load_manifest(path: str | Path) -> GameManifest:
     where = str(path)
     _table(d, where, {"scene": list},
            {"globals": list, "edge": list, "cart": str, "boost": bool,
-            "channels": dict, "gp_dma_fault_test": dict})
+            "channels": dict, "gp_dma_fault_test": dict, "rom_map": str})
+    rom_map = d.get("rom_map")
+    if rom_map is not None:
+        import rom_maps
+        try:
+            rom_maps.get(rom_map)
+        except ValueError as e:
+            raise SchemaError(f"{where}: {e}") from None
     cart = d.get("cart")
     if cart is not None and cart not in CART_KINDS:
         raise SchemaError(
@@ -2696,5 +2718,5 @@ def load_manifest(path: str | Path) -> GameManifest:
                               budget_bytes=t.get("budget_bytes")))
     return GameManifest(globals_=globals_, scenes=tuple(scenes), edges=tuple(edges),
                         cart=cart, boost=d.get("boost"),
-                        channels=tuple(chans.items()),
+                        channels=tuple(chans.items()), rom_map=rom_map,
                         gp_dma_fault_test=tuple(fault_test.items()))

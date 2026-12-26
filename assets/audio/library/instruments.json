@@ -1,0 +1,588 @@
+[
+ {
+  "name": "acid_bright",
+  "source": "acid_bright.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 3072,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 15 5 5 12"
+ },
+ {
+  "name": "acid_kick",
+  "source": "acid_kick.wav",
+  "sample_rates": [
+   16000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "acid_muted",
+  "source": "acid_muted.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 512,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 15 5 5 12"
+ },
+ {
+  "name": "acid_stab",
+  "source": "acid_stab.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1920,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 4,
+  "envelope": "adsr 15 6 3 22"
+ },
+ {
+  "name": "brass_section",
+  "source": "brass_section.brr",
+  "freq": 311.891,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 12 2 6 6"
+ },
+ {
+  "name": "chord_m7",
+  "source": "chord_m7.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 4,
+  "envelope": "adsr 13 2 4 13"
+ },
+ {
+  "name": "chord_m7b5",
+  "source": "chord_m7b5.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 4,
+  "envelope": "adsr 13 2 4 13"
+ },
+ {
+  "name": "chord_maj7",
+  "source": "chord_maj7.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 4,
+  "envelope": "adsr 13 2 4 13"
+ },
+ {
+  "name": "chord_quartal",
+  "source": "chord_quartal.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 4,
+  "envelope": "adsr 13 2 4 13"
+ },
+ {
+  "name": "clap",
+  "source": "clap.brr",
+  "sample_rates": [
+   32000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "clarinet",
+  "source": "clarinet.brr",
+  "freq": 500.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 13 2 5 10"
+ },
+ {
+  "name": "closed_hat",
+  "source": "closed_hat.brr",
+  "sample_rates": [
+   32000,
+   25000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "crash_cymbal",
+  "source": "crash_cymbal.brr",
+  "sample_rates": [
+   32000,
+   24000,
+   12000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "adsr 15 0 7 21"
+ },
+ {
+  "name": "distortion_guitar",
+  "source": "distortion_guitar.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 1,
+  "last_octave": 4,
+  "envelope": "adsr 14 2 5 12"
+ },
+ {
+  "name": "electric_guitar",
+  "source": "electric_guitar.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 15 6 1 24"
+ },
+ {
+  "name": "french_horn",
+  "source": "french_horn.brr",
+  "freq": 500.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 10 1 6 6"
+ },
+ {
+  "name": "gtr_bright",
+  "source": "gtr_bright.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1504,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 3,
+  "last_octave": 5,
+  "envelope": "adsr 15 4 5 15"
+ },
+ {
+  "name": "gtr_muted",
+  "source": "gtr_muted.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1504,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 3,
+  "last_octave": 5,
+  "envelope": "adsr 15 6 4 22"
+ },
+ {
+  "name": "gtr_ring",
+  "source": "gtr_ring.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1504,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 3,
+  "last_octave": 5,
+  "envelope": "adsr 15 4 6 11"
+ },
+ {
+  "name": "kick",
+  "source": "kick.brr",
+  "sample_rates": [
+   32000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "lib_clarinet",
+  "source": "lib_clarinet.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1040,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 13 2 5 10"
+ },
+ {
+  "name": "lib_gtr",
+  "source": "lib_gtr.wav",
+  "freq": 250.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 2768,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 4,
+  "envelope": "adsr 15 7 7 16"
+ },
+ {
+  "name": "lib_kick",
+  "source": "lib_kick.wav",
+  "sample_rates": [
+   12000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "lib_organ",
+  "source": "lib_organ.wav",
+  "freq": 250.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1344,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 15 7 7 0"
+ },
+ {
+  "name": "lib_sax",
+  "source": "lib_sax.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1568,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 12 2 6 8"
+ },
+ {
+  "name": "lib_slap",
+  "source": "lib_slap.wav",
+  "freq": 125.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 2960,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 1,
+  "last_octave": 3,
+  "envelope": "adsr 15 7 7 16"
+ },
+ {
+  "name": "lib_snare",
+  "source": "lib_snare.wav",
+  "sample_rates": [
+   24000,
+   20000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "open_hat",
+  "source": "open_hat.brr",
+  "sample_rates": [
+   32000,
+   24000,
+   12000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "rock_organ",
+  "source": "rock_organ.brr",
+  "freq": 262.295,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 13 0 7 0"
+ },
+ {
+  "name": "saxophone",
+  "source": "saxophone.brr",
+  "freq": 500.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 12 2 6 8"
+ },
+ {
+  "name": "shaker",
+  "source": "shaker.brr",
+  "sample_rates": [
+   32000,
+   25000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "slap_bass",
+  "source": "slap_bass.brr",
+  "freq": 260.87,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 1,
+  "last_octave": 3,
+  "envelope": "adsr 15 4 4 17"
+ },
+ {
+  "name": "snare",
+  "source": "snare.brr",
+  "sample_rates": [
+   32000,
+   26000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "synth_bass",
+  "source": "synth_bass.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 1,
+  "last_octave": 3,
+  "envelope": "adsr 14 2 6 10"
+ },
+ {
+  "name": "tom",
+  "source": "tom.brr",
+  "sample_rates": [
+   41600,
+   32000,
+   25000,
+   15000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "trumpet",
+  "source": "trumpet.brr",
+  "freq": 463.768,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 12 2 6 6"
+ },
+ {
+  "name": "tubular_bell",
+  "source": "tubular_bell.brr",
+  "freq": 523.077,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 15 3 3 17"
+ },
+ {
+  "name": "upright_bass",
+  "source": "upright_bass.brr",
+  "freq": 250.0,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 1,
+  "last_octave": 3,
+  "envelope": "adsr 14 3 5 13"
+ },
+ {
+  "name": "violin",
+  "source": "violin.brr",
+  "freq": 1032.258,
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 8 1 6 4"
+ },
+ {
+  "name": "wood_block",
+  "source": "wood_block.brr",
+  "sample_rates": [
+   32000,
+   22000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "gt_bell",
+  "source": "gt/bell.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1024,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 15 3 3 17"
+ },
+ {
+  "name": "gt_clap",
+  "source": "gt/clap.wav",
+  "sample_rates": [
+   16000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "gt_cymbal",
+  "source": "gt/cymbal.wav",
+  "sample_rates": [
+   32000,
+   24000,
+   12000
+  ],
+  "loop": "loop_reset_filter",
+  "loop_setting": 0,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "adsr 15 0 7 21"
+ },
+ {
+  "name": "gt_guitar_mute",
+  "source": "gt/guitar_mute.wav",
+  "freq": 250.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 1024,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 15 6 1 24"
+ },
+ {
+  "name": "gt_hat_closed",
+  "source": "gt/hat_closed.wav",
+  "sample_rates": [
+   32000,
+   25000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "gt_lead_pulse",
+  "source": "gt/lead_pulse.wav",
+  "freq": 500.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 0,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 6,
+  "envelope": "adsr 13 2 5 10"
+ },
+ {
+  "name": "gt_rim",
+  "source": "gt/rim.wav",
+  "sample_rates": [
+   32000,
+   22000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ },
+ {
+  "name": "gt_sine",
+  "source": "gt/sine.wav",
+  "freq": 1000.0,
+  "loop": "loop_reset_filter",
+  "loop_setting": 0,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 3,
+  "last_octave": 7,
+  "envelope": "adsr 13 0 7 0"
+ },
+ {
+  "name": "gt_strings",
+  "source": "gt/strings.wav",
+  "freq": 1007.8125,
+  "loop": "loop_reset_filter",
+  "loop_setting": 0,
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "first_octave": 2,
+  "last_octave": 5,
+  "envelope": "adsr 8 1 6 4"
+ },
+ {
+  "name": "gt_tom",
+  "source": "gt/tom.wav",
+  "sample_rates": [
+   23000,
+   18000,
+   14000,
+   9000
+  ],
+  "loop": "none",
+  "evaluator": "default",
+  "ignore_gaussian_overflow": false,
+  "envelope": "gain F127"
+ }
+]

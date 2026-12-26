@@ -1,0 +1,6 @@
+# big_sprites' example: six pre-rendered objects that turn. docs/107_big_sprites.md
+globals = ["scene_mgr", "input", "fade", "oam_sprites", "big_sprites_rom"]
+
+[[scene]]
+id = "show"
+features = ["backdrop", "big_sprites"]

@@ -3690,3 +3690,16 @@ name the old places.
   `tests/test_sffx_new_game.py` found it. Run that test after touching a comment in the room.
 - **clunky, LOW: section numbers in code comments tie the documents' headings down.** 129 files
   named a page that moved. They name the notes now, and a public page can be rewritten freely.
+
+## Folding SUPERFORGE GT's tools in (2026-12-25)
+
+- **surprise, MEDIUM: `make -j3 ironworks` can fail on a truncated pickle** (`build/iwf_gen/iwf.bin`,
+  `UnpicklingError`) when several rails build at once: two recipes run the same art script and one
+  reads the cache while the other writes it. Build ironworks without `-j`, or write the cache to a
+  temporary name and rename it.
+- **clunky, LOW: a test that runs `["sh", ...]` is taken for one that drives shmup.** `rail-registered`
+  matches a rail's map directory (`sh`) as a string literal. `/bin/sh` gets past it.
+- **surprise, LOW: tad-compiler reads a project's `source` paths as relative, whatever they look like.**
+  An absolute one is glued to the project's directory and "not found" at a path that does exist.
+- **easy: GT's allocator and this one still share a recent ancestor.** Diffing GT's file against the
+  commit nearest to it, and not against today's, showed the 6 MB map as a dozen separate hunks.

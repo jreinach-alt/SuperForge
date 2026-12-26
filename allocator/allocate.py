@@ -35,6 +35,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rom_maps  # noqa: E402
+from rom_maps import RomMap  # noqa: E402
 from schemas import (BLEND_REGS, MATH_LAYERS, MODE_BPP, MODE_LAYERS,  # noqa: E402
                      OFFSET_H_VALUE_MASK, OFFSET_LAYER_BITS, OFFSET_MODES,
                      OFFSET_REGS, OFFSET_ROW_VOFS, OFFSET_ROWSEL_MODE,
@@ -173,6 +175,9 @@ class Allocation:
     # otherwise {"on": bool, "page_cpu": D on the S-CPU, "page_sa1": D on the
     # SA-1, "db": the update's data bank}.
     boost: dict | None = None
+    #: where each ROM window lives (allocator/rom_maps.py); lorom unless the
+    # game.toml names another map
+    rom_map: RomMap = rom_maps.LOROM
     # The game's `[gp_dma_fault_test]`, {claim: reason}: the claims whose pin
     # on an errata-refused GP-DMA channel stands (a console diagnostic).
     gp_dma_fault_test: dict[str, str] = field(default_factory=dict)
@@ -2453,7 +2458,8 @@ def place_oam(claims, scope, fl: FreeList, sub: Substrate,
 
 
 def reserve_pinned_rom(claims: list[tuple], windows: list[FreeList],
-                       sub: Substrate) -> dict[tuple[str, str], int]:
+                       sub: Substrate,
+                       rmap: RomMap = rom_maps.LOROM) -> dict[tuple[str, str], int]:
     """Reserve every PINNED rom claim in the WHOLE composition, before any free
     claim is placed anywhere. Returns {(scope, claim name): byte start}.
 
@@ -2491,6 +2497,15 @@ def reserve_pinned_rom(claims: list[tuple], windows: list[FreeList],
                 f"ROM claim '{c.name}' ({who}) pins window {c.window}, which "
                 f"belongs to the linker (CODE+RODATA occupy windows 0.."
                 f"{sub.rom_code_windows - 1})")
+        if rmap.finite and c.window in rmap.reserved:
+            raise AllocationError(
+                f"ROM claim '{c.name}' ({who}) pins window {c.window}, which "
+                f"the {rmap.name} map gives to the linker: "
+                f"{rmap.reserved[c.window]}")
+        if rmap.finite and c.window >= rmap.count:
+            raise AllocationError(
+                f"ROM claim '{c.name}' ({who}) pins window {c.window}; the "
+                f"{rmap.name} map has windows 0..{rmap.count - 1}")
         while len(windows) <= c.window:
             windows.append(FreeList(0, win))
         at = windows[c.window].fit(c.bytes)
@@ -2504,16 +2519,41 @@ def reserve_pinned_rom(claims: list[tuple], windows: list[FreeList],
 
 
 def place_rom(claims, scope, windows: list[FreeList], sub: Substrate,
-              pinned_at: dict[tuple[str, str], int]) -> list[Placement]:
+              pinned_at: dict[tuple[str, str], int],
+              rmap: RomMap = rom_maps.LOROM) -> list[Placement]:
     """Windows is a growable list of per-bank-window free lists (shared across
     scenes — ROM is physical, not scene-scoped).
 
     `pinned_at` carries the composition-wide reservations `reserve_pinned_rom`
     already made (and already validated), so this pass only records them as
     Placements; everything else first-fits largest-first around them.
+
+    A FINITE rom map (rom_maps) does not grow: a claim that finds no room is
+    refused with the space named. Its windows sit in LANES, and a bank-tiled
+    run stays inside one: only there are consecutive windows consecutive banks
+    at the same address, the promise the run's readers depend on.
     """
     out = []
     win = sub.rom_window_bytes
+
+    def _grow():
+        if rmap.finite:
+            used = sum(p.size for p in out)
+            raise AllocationError(
+                f"ROM asset space full: the {rmap.name} map's {rmap.count} windows "
+                f"({len(rmap.reserved)} of them the linker's) have no room left for "
+                f"the claims of {scope if scope != GLOBAL else 'the globals'} "
+                f"({used} B placed in this pass). Shrink or drop an asset, or "
+                f"grow the map (allocator/rom_maps.py)")
+        windows.append(FreeList(0, win))
+
+    def _same_lane(base: int, n: int) -> bool:
+        if not rmap.finite:
+            return True
+        if base + n > rmap.count:
+            return False
+        lane = rmap.lane(base)
+        return all(rmap.lane(base + k) == lane for k in range(n))
     pinned = [t for t in claims if t[0].window is not None]
     free = [t for t in claims if t[0].window is None]
     for c, who in sorted(pinned, key=lambda t: (t[0].window, t[0].name)):
@@ -2568,14 +2608,26 @@ def place_rom(claims, scope, windows: list[FreeList], sub: Substrate,
             # yet, which is free by construction — so this terminates, and it
             # materialises only the windows it actually uses rather than the
             # ones it probed.
-            base_wi = 0
-            while not all(
-                    base_wi + k >= len(windows)
-                    or _free_at_zero(windows[base_wi + k], pieces[k])
-                    for k in range(len(pieces))):
-                base_wi += 1
+            def _run_free(b: int) -> bool:
+                return _same_lane(b, len(pieces)) and all(
+                    b + k >= len(windows)
+                    or _free_at_zero(windows[b + k], pieces[k])
+                    for k in range(len(pieces)))
+            base_wi = None
+            if c.fast and rmap.finite:
+                # a fast-lane run first, when one is free
+                for b in range(rmap.count - len(pieces) + 1):
+                    if rmap.lane(b) in rom_maps.FAST_LANES and _run_free(b):
+                        base_wi = b
+                        break
+            if base_wi is None:
+                base_wi = 0
+                while not _run_free(base_wi):
+                    base_wi += 1
+                    if rmap.finite and base_wi + len(pieces) > rmap.count:
+                        _grow()                 # refuses: no lane run is free
             while len(windows) < base_wi + len(pieces):
-                windows.append(FreeList(0, win))
+                _grow()
             for chunk_i, piece in enumerate(pieces):
                 at = windows[base_wi + chunk_i].fit(piece)
                 assert at == 0, (
@@ -2598,7 +2650,7 @@ def place_rom(claims, scope, windows: list[FreeList], sub: Substrate,
                     bank = wi
                     break
             if at is None:
-                windows.append(FreeList(0, win))
+                _grow()
                 bank = len(windows) - 1
                 at = windows[-1].fit(piece)
             suffix = f"_t{chunk_i}" if (c.bank_tiled and c.bytes > win) else ""
@@ -3162,9 +3214,14 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # `cart = "sa1"` in game.toml composes the board's feature, so a game
     # switches cart by setting, not by editing its globals list.
     if manifest.cart and manifest.cart not in manifest.globals_:
-        from dataclasses import replace
         manifest = replace(manifest,
                            globals_=(*manifest.globals_, manifest.cart))
+    rmap = rom_maps.get(manifest.rom_map)
+    if rmap.finite:
+        # the map's cartridge decides where the battery RAM is and how much
+        # of it one bank window holds (ExHiROM: $A0:6000, 8 KB)
+        sub = replace(sub, sram_bank=rmap.sram_bank, sram_addr=rmap.sram_addr,
+                      sram_bytes=min(sub.sram_bytes, rmap.sram_bytes or sub.sram_bytes))
     # -- 1. resolve deps ---------------------------------------------------
     global_feats = resolve_features(manifest.globals_, features, "globals")
     scene_feats: dict[str, list[FeatureDecl]] = {}
@@ -3223,6 +3280,10 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # The SA-1 cart's two memories — program-wide packers too, gated on the
     # composition actually being that board (resolve_cart refuses otherwise).
     cart = resolve_cart(global_feats, scene_feats)
+    if rmap.finite and (cart is not None or gsu_map):
+        raise AllocationError(
+            f"game.toml: rom_map '{rmap.name}' is a plain cartridge's map; "
+            f"this game has a chip on its board, which brings a map of its own")
     if manifest.boost and cart != "sa1":
         raise AllocationError(
             "BOOST: game.toml asks for boost = true but the cart is not an "
@@ -3278,15 +3339,22 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
     # windows [0, code_windows) belong to the linker (CODE+RODATA) — seed them
     # zero-capacity so no claim can ever land there; claim sites .assert their
     # blob's linker bank/addr against the emitted _BANK/_ADDR symbols.
-    rom_windows: list[FreeList] = [FreeList(0, 0)
-                                   for _ in range(sub.rom_code_windows)]
+    # A FINITE map (rom_maps) lists every window up front, and its own
+    # linker-owned windows (code banks, a mirror) are zero-capacity wherever
+    # they sit in the index space.
+    if rmap.finite:
+        rom_windows: list[FreeList] = [
+            FreeList(0, 0) if (w < sub.rom_code_windows or w in rmap.reserved)
+            else FreeList(0, sub.rom_window_bytes) for w in range(rmap.count)]
+    else:
+        rom_windows = [FreeList(0, 0) for _ in range(sub.rom_code_windows)]
     # PINNED rom claims are reserved across the WHOLE composition here, before
     # any free claim is placed in any scope — see reserve_pinned_rom.
     pinned_rom_at = reserve_pinned_rom(
         [(c, f"engine:{f.name}", GLOBAL) for f in global_feats for c in f.rom]
         + [(c, f"engine:{f.name}", sid)
            for sid, feats in scene_feats.items() for f in feats for c in f.rom],
-        rom_windows, sub)
+        rom_windows, sub, rmap)
 
     # Collect claims PER CLASS across all global features before placing —
     # a failure's blame list + shortfall must cover every contributing
@@ -3349,7 +3417,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                                bank_bytes=sub.wram_bank_bytes)
     globals_map += place_cgram(g_cgram, GLOBAL, cgram_g, sub)
     globals_map += place_oam(g_oam, GLOBAL, oam_g, sub)
-    globals_map += place_rom(g_rom, GLOBAL, rom_windows, sub, pinned_rom_at)
+    globals_map += place_rom(g_rom, GLOBAL, rom_windows, sub, pinned_rom_at, rmap)
     globals_map += place_state_vars(
         state.global_vars, GLOBAL, dp_g, wram_g, sub,
         [(p.name, p.size) for p in globals_map if p.cls == "dp"],
@@ -3489,7 +3557,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         sm.placements += place_oam(s_oam, sc.id, oam_fl, sub,
                                    reserved=g_of("oam"))
         sm.placements += place_rom(s_rom, sc.id, rom_windows, sub,
-                                   pinned_rom_at)
+                                   pinned_rom_at, rmap)
         sm.placements += boost_s.get(sc.id, [])
         svars = state.scene_vars.get(sc.id, state.scene_vars.get("", ()))
         sm.placements += place_state_vars(
@@ -3609,6 +3677,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                        edge_styles=edge_styles,
                        blend_edge_warnings=blend_warns,
                        blend_edges_checked=blend_edges,
+                       rom_map=rmap,
                        share_why=share_why, cart=cart, boost=boost_info,
                        gp_dma_fault_test=fault_test)
     if boost_info is not None and not boost_info["on"]:
@@ -3960,7 +4029,8 @@ _INC_CONVENTIONS = [
 ]
 
 
-def _placement_lines(placements, sub: Substrate) -> list[str]:
+def _placement_lines(placements, sub: Substrate,
+                     rmap: RomMap = rom_maps.LOROM) -> list[str]:
     lines: list[str] = []
     # `ES_R_<NAME>_CHUNKS` — how many bank windows a bank_tiled claim was
     # split into, so the claim site's `.repeat` takes a DERIVED count instead
@@ -4008,10 +4078,13 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
             # the WRAM companion pattern at the substrate's SRAM bank: the
             # offset for indexed forms, _LONG for `sta f:ES_S_*_LONG, x`
             # (the usual SRAM_BASE convention, under an emitted symbol)
+            # (sram_addr: where the battery window starts in that bank — $0000
+            # on LoROM's $70, $6000 on ExHiROM's $A0)
             bank = sub.sram_bank
-            lines += [f"{s} = ${p.start:04X}",
+            a = sub.sram_addr + p.start
+            lines += [f"{s} = ${a:04X}",
                       f"{s}_BANK = ${bank:02X}",
-                      f"{s}_LONG = ${bank:02X}{p.start:04X}",
+                      f"{s}_LONG = ${bank:02X}{a:04X}",
                       f"{s}_SIZE = {p.size}"]
         elif p.cls == "sffx_ram":
             # the 65816's view (_BANK/_LONG) and the chip's: _OFS, its cart
@@ -4127,10 +4200,22 @@ def _placement_lines(placements, sub: Substrate) -> list[str]:
             lines += [f"{s} = {p.start}",
                       f"{s}_SPRITES = {p.size}"]
         elif p.cls == "rom":
-            bank, off = divmod(p.start, sub.rom_window_bytes)
-            lines += [f"{s}_BANK = {bank}",
+            wi, off = divmod(p.start, sub.rom_window_bytes)
+            if not rmap.finite:
+                lines += [f"{s}_BANK = {wi}",
+                          f"{s}_OFF = ${off:04X}",
+                          f"{s}_ADDR = ${0x10000 - sub.rom_window_bytes + off:04X}",
+                          f"{s}_SIZE = {p.size}"]
+                continue
+            # a finite map: _BANK / _ADDR are where the CPU reads the claim
+            # (rom_maps), _WIN the window index the claim's segment is named
+            # by (BANK<win>), _FILE its offset in the image
+            w = rmap.window(wi)
+            lines += [f"{s}_WIN = {wi}",
+                      f"{s}_BANK = {w.bank}",
                       f"{s}_OFF = ${off:04X}",
-                      f"{s}_ADDR = ${0x10000 - sub.rom_window_bytes + off:04X}",
+                      f"{s}_ADDR = ${w.addr + off:04X}",
+                      f"{s}_FILE = ${w.file + off:06X}",
                       f"{s}_SIZE = {p.size}"]
     return lines
 
@@ -4477,7 +4562,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
     ]
     if alloc.globals_map:
         glines.append("; ---- globals (game-lifetime; stable across every scene) ----")
-        glines += _placement_lines(alloc.globals_map, sub)
+        glines += _placement_lines(alloc.globals_map, sub, alloc.rom_map)
         glines.append("")
     hdr = sram_header_bytes(alloc.globals_map, sub)
     if alloc.cart == "sa1":
@@ -4602,7 +4687,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         ]
         if sm.placements:
             lines.append(f"; ---- scene '{sid}' ----")
-            lines += _placement_lines(sm.placements, sub)
+            lines += _placement_lines(sm.placements, sub, alloc.rom_map)
             lines.append("")
         if sm.channels or sm.dma_inits:
             lines += _channel_lines(sm.channels, sm.dma_inits,
@@ -4782,6 +4867,13 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
         # reads like a field someone forgot to fill.
         if p.cls == "rom":
             d["backed_by"] = p.backed_by
+            if alloc.rom_map.finite:
+                # `start` stays what every reader takes it for: the claim's
+                # offset in the IMAGE (under lorom that is the packing offset
+                # itself). The window and the CPU address ride beside it.
+                wi, off = divmod(p.start, sub.rom_window_bytes)
+                w = alloc.rom_map.window(wi)
+                d.update(start=w.file + off, win=wi, bank=w.bank, addr=w.addr + off)
         if p.battery:       # only where declared: every other map unchanged
             d["battery"] = True
         return d
@@ -4833,7 +4925,7 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
             "gsu_io": list(sub.raw["gsu"]["io"]),
             "spc_bytes": sub.spc_bytes,
             "sram_bytes": sub.sram_bytes,
-            "sram_base_addr": sub.sram_bank << 16,
+            "sram_base_addr": (sub.sram_bank << 16) | sub.sram_addr,
         },
         # C1: the single program-wide SPC RAM occupant (or null). No symbol
         # to emit; recorded so the ownership is machine-readable and a future

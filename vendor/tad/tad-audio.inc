@@ -226,25 +226,42 @@ TAD_MIN_TICK_CLOCK = 64
     ;; CAUTION: This command does not change the echo volume.
     SET_GLOBAL_VOLUMES = 20
 
-    ;; Set a channel's DETUNE — an i16 VxPITCH offset added to every
-    ;; play_note and portamento on that channel.
+    ;; SUPERFORGE FORK — NOT UPSTREAM TAD. The three commands below exist
+    ;; only in a driver built with our patches: the first with 0001, which every
+    ;; export here has; the other two with 0001, 0002 and 0003, for a game that
+    ;; assembles this API with `TAD_SUPERFORGE_FORK`. See vendor/tad/README.md.
+
+    ;; Set a music channel's DETUNE — an i16 VxPITCH offset added to every
+    ;; play_note and portamento on that channel (patch 0001).
     ;;
     ;;  * parameter0: cccccnnn — nnn = channel index, ccccc = detune bits 8..12
     ;;  * parameter1: detune bits 0..7
     ;;
     ;; The detune is 13-bit two's complement, so -4096 .. +4095 in VxPITCH
-    ;; units, sign-extended into the i16 the channel already stores.
-    ;;
-    ;; SUPERFORGE FORK — NOT UPSTREAM TAD. This command does not exist in
-    ;; terrific-audio-driver at any released version; it was added here
-    ;; because it is the only way to change a sound attribute from the S-CPU
-    ;; while it is playing. The channel state it writes already existed and
-    ;; was reachable only from song bytecode (`set_detune`, MML `D`).
-    ;; See docs/101 and vendor/tad/README.md.
-    ;;
-    ;; CAUTION: does not affect `play_pitch`, matching the bytecode
-    ;; instruction. Loading a song resets detune.
+    ;; units. CAUTION: does not affect `play_pitch`; loading a song resets it.
     SET_CHANNEL_DETUNE = 22
+
+    ;; Set (and hold) a SOUND-EFFECT channel's VxPITCH, or release the effect
+    ;; it plays (patch 0002).
+    ;;
+    ;;  * parameter0: pitch bits 0..7
+    ;;  * parameter1: rcpppppp — pppppp = pitch bits 8..13, c = sfx channel
+    ;;    (0 = 8, 1 = 9), r = release: key the effect off and end it
+    ;;
+    ;; Ignored unless that channel is playing an effect. The pitch is held for
+    ;; every later note of the effect, until the channel starts another one.
+    ;; Which channel plays which effect: `Tad_GetSfxIds`.
+    SET_SFX_PITCH = 24
+
+    ;; Set a SOUND-EFFECT channel's volume (patch 0003).
+    ;;
+    ;;  * parameter0: the volume, 0 .. 255 (as the `set_volume` instruction)
+    ;;  * parameter1: 0c000000 — c = sfx channel (0 = 8, 1 = 9)
+    ;;
+    ;; Ignored unless that channel is playing an effect. (Patch 0003 also
+    ;; makes a channel playing a LOW-PRIORITY effect give way to any new
+    ;; effect when both channels are busy.)
+    SET_SFX_VOLUME = 26
 .endenum
 
 
@@ -384,6 +401,44 @@ TAD_MIN_TICK_CLOCK = 64
 .import Tad_QueueSoundEffect
 
 
+.ifdef TAD_SUPERFORGE_FORK
+;; SUPERFORGE FORK (patch 0002) — NOT UPSTREAM TAD.
+;;
+;; Queue a command only if this frame's `Tad_Process` will send it (the
+;; command and sound-effect queues empty, a song loaded, the previous command
+;; acknowledged), so it never waits into the next frame. Call it last.
+;;
+;; IN: A = command, X = parameter0, Y = parameter1
+;; OUT: carry set if the command was added to the queue
+;; A8
+;; I unknown
+;; DB access lowram
+.import Tad_QueueCommandIfIdle
+
+;; SUPERFORGE FORK (patch 0003) — queue a sound effect only if this frame's
+;; `Tad_Process` will send it (the same conditions as
+;; `Tad_QueueCommandIfIdle`), so it never takes a slot from anything queued
+;; this frame and never waits into the next. Call it last.
+;;
+;; IN: A = sound effect id
+;; OUT: carry set if the effect was queued (at the centre pan)
+;; A8
+;; I unknown
+;; DB access lowram
+.import Tad_QueueSoundEffectIfIdle
+
+;; Which effect each sound-effect channel is playing (the forked driver's
+;; status ports).
+;;
+;; OUT: carry set if current: X = channel 8's one-channel effect id (low
+;;      byte) and channel 9's (high byte), $ff = none
+;; A8
+;; I16
+;; DB access registers or lowram
+.import Tad_GetSfxIds
+.endif
+
+
 ;; Disables the audio driver, starts the loader and queues a song or common-audio-data transfer.
 ;;
 ;; This subroutine will clear the `TadFlags::RELOAD_COMMON_AUDIO_DATA` flag.
@@ -504,6 +559,17 @@ TAD_MIN_TICK_CLOCK = 64
 ;; I unknown
 ;; DB access lowram
 .import Tad_IsSongLoaded
+
+.ifdef TAD_SUPERFORGE_CHUNKS
+;; SUPERFORGE FORK (sample banks) — NOT UPSTREAM TAD.
+;; OUT: Carry set while a bank's common audio data is being (re)loaded
+;;      (state is `WAITING_FOR_LOADER_COMMON` or `LOADING_COMMON_AUDIO_DATA`)
+;;
+;; A8
+;; I unknown
+;; DB access lowram
+.import Tad_IsLoadingCommonAudioData
+.endif
 
 
 ;; OUT: Carry set if the song is loaded into audio-RAM and sound effects are not paused

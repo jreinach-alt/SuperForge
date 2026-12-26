@@ -112,8 +112,9 @@ That is a deliberate trade, not an oversight. Widening the field to four bits
 would reach them at the cost of halving the detune range to ±2048, and
 bending a sound effect mid-flight is the niche case — an effect is a one-shot
 measured in tens of ticks, while the thing game state wants to drive is a
-sustained voice. If a rail ever needs it, the fourth bit is available and the
-range is the price.
+sustained voice. **For an effect there is a command of its own now**:
+`SET_SFX_PITCH` and `SET_SFX_VOLUME`, off unless a game assembles its audio with
+`TAD_SUPERFORGE_FORK` (`vendor/tad/README.md`, "Two switches, both off").
 
 ## Five things this does NOT give you
 

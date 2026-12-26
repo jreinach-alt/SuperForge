@@ -39,6 +39,10 @@ header first: it says what the game is and why it is built so.
 | **a 3D game: rooms, corridors, a first-person view, textured objects** | **`game/sffx_room`**, on the SuperForge FX chip | **[`docs/notes/sffx.md`](docs/notes/sffx.md), section 0: first picture, then `python3 tools/sffx/new_game.py NAME`** |
 | solid shapes in flat colours on the original SuperFX | `gsu_demo` | [`docs/notes/gsu.md`](docs/notes/gsu.md) |
 | more CPU for the game's own code, or a bitmap | `sa1_boost_demo` · `sa1_demo` | [`docs/notes/sa1_boost.md`](docs/notes/sa1_boost.md), [`docs/notes/sa1.md`](docs/notes/sa1.md) |
+| **big pre-rendered sprites: one model, every angle and size** | `tests/fixtures/big_sprites` | [`docs/107_big_sprites.md`](docs/107_big_sprites.md) |
+| **art, and the user can't draw** | whichever way fits the computer | [`docs/assets_story.md`](docs/assets_story.md), "How do we make the pictures?" |
+| a cartridge over 4 MB | `rom_map = "exhirom_6m"` | [`docs/106_big_cartridge.md`](docs/106_big_cartridge.md) |
+| **music for a new game** | **the instruments in `assets/audio/library`**, not the seven old samples in `assets/audio/samples` | [`assets/audio/library/README.md`](assets/audio/library/README.md) |
 | recorded music, video | `msu1_demo` · `msu1_fmv_demo` | [`docs/104`](docs/104_msu1.md), [`docs/105`](docs/105_msu1_fmv2.md) |
 
 [`docs/notes/chips.md`](docs/notes/chips.md) says which chip fits which idea and what has run on a
@@ -389,6 +393,7 @@ generator writes the census, never the paragraphs around it.
 | `tools/no_wallclock.py` | the time-coupling lint (`make time-check`) — 6 checks + the `# WALL-CLOCK: ok — <reason>` override. docs/45 |
 | `tools/falsify.py` | the falsification harness (`make falsify`) — patch, require the ARTIFACT MD5 to move, require the named tests RED, restore, require the md5 back. Plant sets live in `tools/plants/`. docs/46 |
 | `allocator/pin_budgets.py` | pin/check the measured substrate budgets |
+| `tools/frame_scan.py ROM --map MAP --tick SYMBOL` | find the frames a game was too slow for: plays it with scripted pads and lists every frame its own tick counter missed |
 | `tests/mz_drive.py` | drive microzero deterministically (`brake_to_stop`, `coast_to_stop`, …) |
 | `tools/shot_microzero.py` | capture a frame for visual inspection |
 | `tools/shot_sffx.py ROM OUT.png --then 60 --then 90 up right` | the same for any SuperForge FX ROM, on the core with the chip: frames and the buttons held during them, from power-on |
