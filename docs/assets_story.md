@@ -7,6 +7,33 @@ is program output** — you will mostly write small deterministic Python, not
 draw — and the few imported pixels in the tree each carry a recorded grant, a
 digest, and a README saying exactly what was done to them.
 
+## How do we make the pictures?
+
+Nobody has to be able to draw. If you are an agent and the user has no art, say so and offer
+what fits from this list. **Ask before you install or download anything**, and write down in
+`NOTICE` where every picture came from.
+
+- **Drawn by a script.** The default, and how nearly everything here is made: always possible,
+  nothing to install, no license question. The rest of this page is about it.
+- **Rendered in Blender.** Best for one thing seen from many sides: a car, a ship, a boss. Blender
+  is free. Model it once in code, render every angle and size, and
+  [`docs/107_big_sprites.md`](107_big_sprites.md) takes it from there to the screen, with a worked
+  example. No graphics card needed.
+- **Generated on the user's own computer.** [Pixel Studio](https://github.com/alanfrigo/pixel-studio)
+  is an open-source studio for game pixel art, and it can use an image model that runs at home. Look
+  for the card first: `nvidia-smi` (it answers under WSL too). An NVIDIA card with 8 GB is enough.
+  It worked for us on an RTX 2070 under Windows 11: FLUX.2 Klein 4B, quantized, served by
+  stable-diffusion.cpp, about 5 GB of video memory, some 10 GB of downloads, a few seconds a picture.
+  That was Windows' own CUDA build, started from WSL, through Pixel Studio's OpenAI-images adapter;
+  its full editor and a native Linux setup are untested. Without a card it works with paid services:
+  agree on the cost first. Read each license yourself before you publish. A generated picture is not a
+  sprite yet: cut out the background, bring it down to the real size, and map it to your 15 colors.
+  Then look at it at that size.
+- **The user's own drawings.** Always welcome, and worth asking about first. PNG, on a flat
+  background or a transparent one, at the size it will have on the screen (a sprite is 8, 16, 32 or
+  64 pixels square), 15 colors and a clear one. Bigger or more colorful is fine too: a script brings
+  it down, and you check the result together.
+
 ## 1. How a game gets its look here
 
 **Generator-first.** A game's tiles, palettes, sprites, worlds, gradient
