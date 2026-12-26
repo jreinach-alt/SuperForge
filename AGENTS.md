@@ -390,6 +390,7 @@ generator writes the census, never the paragraphs around it.
 | `tools/no_wallclock.py` | the time-coupling lint (`make time-check`) — 6 checks + the `# WALL-CLOCK: ok — <reason>` override. docs/45 |
 | `tools/falsify.py` | the falsification harness (`make falsify`) — patch, require the ARTIFACT MD5 to move, require the named tests RED, restore, require the md5 back. Plant sets live in `tools/plants/`. docs/46 |
 | `allocator/pin_budgets.py` | pin/check the measured substrate budgets |
+| `tools/frame_scan.py ROM --map MAP --tick SYMBOL` | find the frames a game was too slow for: plays it with scripted pads and lists every frame its own tick counter missed |
 | `tests/mz_drive.py` | drive microzero deterministically (`brake_to_stop`, `coast_to_stop`, …) |
 | `tools/shot_microzero.py` | capture a frame for visual inspection |
 | `tools/shot_sffx.py ROM OUT.png --then 60 --then 90 up right` | the same for any SuperForge FX ROM, on the core with the chip: frames and the buttons held during them, from power-on |
