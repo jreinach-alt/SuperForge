@@ -135,6 +135,9 @@ python3 tools/play.py build/ironworks.sfc
 Now open the folder in your coding agent and tell it what you want. You don't have to
 know how a SNES works. The kit knows, and your agent can read.
 
+No idea yet? Ask for one. You don't have to draw or play an instrument, either. If you do,
+even better: bring your own art and music.
+
 1. **See something run.**
    > Set up this repo, build `mode7_flight` and show me screenshots of it running.
 
