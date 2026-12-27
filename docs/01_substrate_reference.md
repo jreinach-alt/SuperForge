@@ -160,9 +160,10 @@ file:line.
 
 **This is not how the SNES behaves.** Our own test console, a 1992 NTSC machine,
 stops at the first general-purpose DMA (`MDMAEN`, `$420B`) on **channel 5**.
-Commercial games that copy on that channel freeze on it too, from two different
-flash carts, so the fault is in the console. HDMA on channel 5 works there. On a
-healthy console the channel is as good as any other.
+It can't finish a copy of a single byte there, while the other seven channels
+copy correctly, and commercial games that use the channel freeze on it too. HDMA
+on channel 5 works there. On a healthy console the channel is as good as any
+other.
 
 The kit keeps GP-DMA off the channel so that every ROM can be tried on that
 console. It costs one channel out of eight, for one kind of use.
