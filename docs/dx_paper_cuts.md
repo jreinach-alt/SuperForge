@@ -2858,7 +2858,7 @@ which difference from `gsu_demo`'s copy it is.
 
 ## The channel 5 rule (2026-12-21)
 
-A console finding turned into an allocator rule (docs/01 "Erratum: GP-DMA on
+A console finding turned into an allocator rule (docs/01 "GP-DMA on
 channel 5").
 
 - **surprise, MEDIUM:** a diagnostic that keeps a bad layout by leaving its

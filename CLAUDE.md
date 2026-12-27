@@ -221,8 +221,8 @@ writing your first test.
 - **Region support** — the region flag, the two header corrections, and the timebase promoted to a composable feature (R0 landed) → [`docs/97`](docs/97_region_r0_landing.md)
 - **Enhancement chips** — SuperFX, SA-1 and MSU-1: which one to reach for, the
   three showcases and seven demos, and what has run on a real console → [`docs/chips.md`](docs/chips.md).
-  **No GP-DMA on channel 5, in any game**: it hangs a real console and no
-  emulator shows it → [`docs/01`](docs/01_substrate_reference.md), "Erratum"
+  **No GP-DMA on channel 5, in any game**: our test console is faulty there, and
+  the build refuses it → [`docs/01`](docs/01_substrate_reference.md)
 - **Region parity across the tree** — **36 of the 43** plain-cart rails compose `region` +
   `tick_scale` and 34 are measured (`aurora` and `mill` are not in the rate
   oracle's registry), at a 0.994–1.027 band; the 7 exempt by

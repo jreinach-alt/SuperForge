@@ -135,8 +135,6 @@ adapter at boot. This is the Super FX carts' power rule, kept here as a precauti
 measured what this chip draws. If a measurement clears it, the refusal in `allocate.resolve_cart` and
 the test in `sffx_init` are the two places.
 
-**No general-purpose DMA on channel 5**, as on every cart (docs/01).
-
 **No HDMA in a scene with the chip's pictures.** Transfers run during the lines above and below the picture, and a
 general DMA that ends just as HDMA starts can stop a console with a version 1 processor (the earliest ones; docs/01
 has the source). The allocator refuses such a scene. Gradients, split screens and wavy lines belong in scenes

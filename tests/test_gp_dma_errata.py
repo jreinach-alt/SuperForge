@@ -1,5 +1,5 @@
-"""GP-DMA on a channel a real console cannot run one on (docs/01 "Erratum:
-GP-DMA on channel 5"; allocator/substrate.toml `channels.gp_dma_errata`).
+"""GP-DMA on the channel our test console is faulty on (docs/01 "GP-DMA on
+channel 5"; allocator/substrate.toml `channels.gp_dma_errata`).
 
 No emulator shows the fault, so nothing here can run it: these prove that every
 way a GP-DMA could reach the channel is refused — placement, a pin of each

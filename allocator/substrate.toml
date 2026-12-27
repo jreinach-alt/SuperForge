@@ -150,9 +150,9 @@ hdma_runs_in_forced_blank = true
 hdma_units_per_scanline_per_channel = 1   # one unit (<=4 B) per channel per line
 no_gpdma_on_armed_hdma_channel_same_line = true
 
-# HARDWARE ERRATA for GP-DMA (MDMAEN, $420B), by channel. HDMA on the same
-# channel is not affected. docs/01 "Erratum: GP-DMA on channel 5" has the
-# measurement and what it does not settle. The one statement of the rule:
+# CHANNELS KEPT FREE of GP-DMA (MDMAEN, $420B). Not an SNES rule: our test
+# console is faulty on channel 5, and every ROM must run there. HDMA on the
+# channel is not affected. docs/01 "GP-DMA on channel 5". The one statement:
 # allocate.py (placement, pins, verify), no_literals.py (the emitted map and
 # hand-written MDMAEN masks) and tools/mdmaen_census.py (built ROMs) read it.
 #   refuse   — no claim that fires a GP-DMA may use the channel
@@ -160,12 +160,12 @@ no_gpdma_on_armed_hdma_channel_same_line = true
 [[channels.gp_dma_errata]]
 channel = 5
 verdict = "refuse"
-why = "on a real console (NTSC, CPU rev 2, flash cart) the first GP-DMA on channel 5 never returned and the machine hung; the same copy on channel 4 ran 30 times, and no emulator shows it (gsu_copytest test 5, 2026-12-21; docs/01)"
+why = "our test console is faulty there: a GP-DMA on channel 5 never returned, in commercial games as well; a healthy SNES runs it (docs/01)"
 
 [[channels.gp_dma_errata]]
 channel = 6
 verdict = "unproven"
-why = "no ROM has fired a GP-DMA on channel 6 on the console where channel 5 hangs"
+why = "four short copies on channel 6 came out right on that console, and no game of ours has used it there"
 
 [dma]
 cost_mc_per_byte = 8            # fixed, cart/WRAM -> PPU

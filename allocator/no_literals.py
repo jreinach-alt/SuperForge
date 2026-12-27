@@ -67,8 +67,8 @@ Ruleset (documented precision/recall trade, per finding class):
   legal: its provenance is the shadow, which the paragraph above now really
   does police. `stz` is legal everywhere (it disarms).
 
-  GP-DMA ERRATA.  substrate.toml `channels.gp_dma_errata` lists channels a
-  real console cannot run a GP-DMA on (docs/01). Two checks read it: the
+  GP-DMA ERRATA.  substrate.toml `channels.gp_dma_errata` lists channels
+  our test console cannot run a GP-DMA on (docs/01). Two checks read it: the
   emitted map may hold no GP-DMA claim there (scan_gp_dma_map), and no
   immediate feeding `$420B` may name such a channel, by literal or through an
   HDMA claim's `ES_H_<CLAIM>_CH` (scan_gp_dma_masks). `; CHANNEL-LINT: ok`

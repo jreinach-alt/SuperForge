@@ -58,7 +58,6 @@ Big sides take longer than small ones.
 - One chip to a cartridge. MSU-1 may come along: see `gsu_msu_proof`.
 - Don't play `msu1_fmv2` films on a SuperFX cart. The picture came out wrong on our console,
   and we don't know why.
-- Don't copy memory on DMA channel 5. The build won't let you anyway.
 
 ## On a real SNES
 

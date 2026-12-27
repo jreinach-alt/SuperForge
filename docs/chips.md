@@ -45,8 +45,7 @@ A cartridge has room for one chip. MSU-1 is the exception, and goes with any of 
 The music and films are too big to come with the kit, so you make them yourself:
 `make msu1-content`, `make msu1-fmv-content` or `make last-light-content`.
 
-Three more ROMs are for testing a console: `sffx_first`, `gsu_msu_proof` and
-`gsu_copytest`.
+Two more ROMs are for testing a console: `sffx_first` and `gsu_msu_proof`.
 
 ## What has run on a real console
 
@@ -60,7 +59,6 @@ We have one console: a 1992 American SNES (CPU version 2) with an FXPak Pro.
 | `nightwheel` | Watched, and the picture is right. That was the version before this one, which differs only on a PAL console |
 | `last_light` | Picture and sound both right |
 | `gsu_demo`, `gsu_m7_demo` | Ran |
-| `gsu_copytest` | Ran, and found the fault it looks for (see below) |
 | `gsu_msu_proof` | The shapes and the music were right. **The film at the end was not**, and we don't know why. Leave `msu1_fmv2` films off SuperFX carts |
 | `msu1_demo` | An earlier version ran |
 | `msu1_fmv_demo` | An earlier version showed the whole film, almost certainly without sound. That's repaired, but only checked in the emulator |
@@ -75,20 +73,5 @@ chip game has been tried on a PAL console.
 ALPENGLOW, NIGHTWHEEL, LAST LIGHT and `msu1_fmv_demo` may crash on a console with CPU
 version 1. Ours is version 2, so we can't check. The last page of `msu1_fmv_demo` shows
 your version as `CPU REV`.
-
-## The channel 5 test
-
-On our console, an ordinary memory copy (general DMA) on channel 5 never finishes, and the
-console hangs. No emulator shows it. The kit won't let your game do that, so you don't have
-to think about it.
-
-We'd like to know if yours does the same. You need a flash cart with SuperFX.
-
-1. `make gsu_copytest`, and copy `build/gsu_copytest.sfc` to your card.
-2. Start it and keep your hands off the pad. It takes less than 30 seconds.
-3. `ALL 6 TESTS WORKED` means channel 5 is fine. If it freezes on a purple screen, Test 5,
-   you have what we have. Switch the console off and on again.
-
-To run it again, delete its save file first.
 
 Versions, dates and checksums are in [the notes](notes/chips.md).

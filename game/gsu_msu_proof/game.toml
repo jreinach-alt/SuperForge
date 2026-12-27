@@ -48,7 +48,7 @@ to = "result"
 style = "fade"
 
 # THE GAME'S CHANNEL PLAN, for the whole program: every general-purpose DMA on
-# 0-2, every HDMA on 3-7, no GP-DMA on 5 or 6 (docs/01, "Erratum: GP-DMA on
+# 0-2, every HDMA on 3-7, no GP-DMA on 5 or 6 (docs/01, "GP-DMA on
 # channel 5"). The video's tiles go out on channel 0 in the bands and in
 # VBlank alike; its palette is a second transfer in the same band, so the
 # allocator wants another channel for it: 1, the atlas's in the other scene. gsu_m7_demo's own pins (1, 2, 4-7) are unchanged.

@@ -434,13 +434,10 @@ What made room (audit-1 F2, the HDMAEN write was 1.65 lines before line 0):
   when it cannot. Unpinned, that puts them above the last HDMA channel (it
   was ch4 and ch5 above ch0-3). This demo pins its own layout in `game.toml`'s
   `[channels]`: the atlas copy on ch1 and the OAM copy on ch2, HDMA on
-  ch4-7. **Why:** on a 1992 NTSC SNES the ch5 / ch4 build died at its first
-  copy while `gsu_demo`, which copies on ch1, ran. `game/gsu_copytest` then
-  asked the console which difference it was: a GP-DMA on channel 5 never
-  returns there, and this layout runs. The allocator now refuses channel 5 to
-  every GP-DMA, so unpinned these two would get ch4 and ch7 (docs/01,
-  "Erratum: GP-DMA on channel 5"). `gobj_copy` also writes its registers in
-  `gsu_demo`'s order, from before the cause was known. Every frame
+  ch4-7. That is the layout that ran on a console. The allocator gives no
+  GP-DMA channel 5 (docs/01, "GP-DMA on channel 5"), so unpinned
+  these two would get ch4 and ch7. `gobj_copy` writes its registers in
+  `gsu_demo`'s order. Every frame
   `scene_mgr` re-arms only the channels that carry an ACTIVE claim in some
   scene (`ES_SM_REARM_MASK`, here $F0), writing their configuration (and
   DAS only where no scene runs the channel as indirect HDMA,
@@ -699,8 +696,7 @@ The demo ran on a 1992 NTSC SNES with an FXPak Pro on sd2snes+ 3.0.1. Its
 scene also ran there as Test 1 of `gsu_copytest`: 600 pictures in ten seconds,
 no fault recorded. So
 the three items below worked on that console. They are still worth knowing on
-another one. The build before it hung on its first atlas copy, because that
-copy was a GP-DMA on channel 5 (docs/01, "Erratum: GP-DMA on channel 5").
+another one.
 
 - **RAN parking mid-job.** The copy clears RAN while a job may still be
   running. In Mesen2 the GSU then stalls on its next RAM access and resumes

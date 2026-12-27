@@ -1,6 +1,6 @@
 """runtime: ~1 min — four ROMs, each broken on every GP-DMA it fires.
 
-No GP-DMA on a channel the hardware errata refuse (docs/01, "Erratum: GP-DMA on
+No GP-DMA on a channel the hardware errata refuse (docs/01, "GP-DMA on
 channel 5"), read from the DMA CONTROLLER: every $420B write of the MSU-1 video
 players and of the SuperFX + MSU-1 ROM, with the registers of each channel it
 started. The allocator and no_literals say the same thing about declarations
