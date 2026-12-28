@@ -2654,6 +2654,15 @@ class GameManifest:
     # diagnostic). It lets that claim's own PIN stand; the allocator still
     # never places one there (allocate.check_gp_dma_pins).
     gp_dma_fault_test: tuple[tuple[str, str], ...] = ()
+    # `[vblank_measured]` (docs/notes/vblank_measured.md): scene id -> the worst NMI
+    # the game MEASURED, in DMA-byte equivalents (from NMI entry to its end,
+    # scene_mgr's own time included), and `source`: what measures it. Checked
+    # against the VBlank budget INSTEAD of the sum of the features' declared
+    # peaks, for a composition whose peaks are known not to coincide; the game
+    # is responsible for the measurement (its tests must hold every frame to
+    # it). Empty = the declared sum, as upstream.
+    vblank_measured: tuple[tuple[str, int], ...] = ()
+    vblank_measured_source: str | None = None
 
 
 def load_manifest(path: str | Path) -> GameManifest:
@@ -2663,7 +2672,8 @@ def load_manifest(path: str | Path) -> GameManifest:
     where = str(path)
     _table(d, where, {"scene": list},
            {"globals": list, "edge": list, "cart": str, "boost": bool,
-            "channels": dict, "gp_dma_fault_test": dict, "rom_map": str})
+            "channels": dict, "gp_dma_fault_test": dict, "rom_map": str,
+            "vblank_measured": dict})
     rom_map = d.get("rom_map")
     if rom_map is not None:
         import rom_maps
@@ -2686,6 +2696,14 @@ def load_manifest(path: str | Path) -> GameManifest:
         if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 7:
             raise SchemaError(f"{where} [channels]: {k} = {v!r} is not a DMA "
                               f"channel number (0..7)")
+    measured = dict(d.get("vblank_measured", {}))
+    measured_source = measured.pop("source", None)
+    if measured and (not isinstance(measured_source, str) or not measured_source.strip()):
+        raise SchemaError(f"{where} [vblank_measured]: needs `source`, in words: what measures "
+                          f"these peaks (the game's tests must hold every frame to them)")
+    for k, v in measured.items():
+        if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
+            raise SchemaError(f"{where} [vblank_measured]: {k} = {v!r} is not a byte count")
     globals_ = tuple(d.get("globals", []))
     if not all(isinstance(g, str) for g in globals_):
         raise SchemaError(f"{where}: globals must be a list of feature names")
@@ -2702,6 +2720,9 @@ def load_manifest(path: str | Path) -> GameManifest:
     dupes = {i for i in ids if ids.count(i) > 1}
     if dupes:
         raise SchemaError(f"{where}: duplicate scene ids {sorted(dupes)}")
+    for k in measured:
+        if k not in ids:
+            raise SchemaError(f"{where} [vblank_measured]: scene '{k}' not declared (scenes: {ids})")
 
     edges = []
     for i, t in enumerate(d.get("edge", [])):
@@ -2719,4 +2740,6 @@ def load_manifest(path: str | Path) -> GameManifest:
     return GameManifest(globals_=globals_, scenes=tuple(scenes), edges=tuple(edges),
                         cart=cart, boost=d.get("boost"),
                         channels=tuple(chans.items()), rom_map=rom_map,
-                        gp_dma_fault_test=tuple(fault_test.items()))
+                        gp_dma_fault_test=tuple(fault_test.items()),
+                        vblank_measured=tuple(measured.items()),
+                        vblank_measured_source=measured_source)
