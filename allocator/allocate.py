@@ -119,6 +119,7 @@ class SceneMap:
     vblank_transfers: int = 0       # queued GP-DMAs/frame, each paying arm cost
     vblank_cpu_mc: int = 0          # declared NMI CPU time besides DMA (mc)
     vblank_sm_mc: int = 0           # scene_mgr's own NMI time before HDMAEN (mc)
+    vblank_measured: int | None = None   # game.toml [vblank_measured]: the peak that decides
     init_zero: list[str] = field(default_factory=list)   # claim names to zero
     dma_inits: list[tuple] = field(default_factory=list)  # (claim, scope, who)
     regs: list[tuple] = field(default_factory=list)       # (RegClaim, who) — C4
@@ -3000,6 +3001,22 @@ def _gate_needs_short_rearm(global_channels, scenes) -> None:
             "(docs/105 §4)")
 
 
+def _vblank_measured_ok(manifest, sid, sub) -> bool | None:
+    """A scene's MEASURED NMI peak (game.toml [vblank_measured],
+    docs/notes/vblank_measured.md) against the VBlank budget: None when the game measures
+    none (the declared sum decides, as upstream), True when it fits, and a
+    refusal when it does not. The measured figure covers the whole NMI,
+    scene_mgr's own time included, so nothing is added to it."""
+    peaks = dict(manifest.vblank_measured) if manifest is not None else {}
+    if sid not in peaks:
+        return None
+    if peaks[sid] > sub.vblank_budget:
+        _fail_over_budget("vblank-dma", sid, [
+            (f"measured NMI peak ({manifest.vblank_measured_source})", peaks[sid])],
+            sub.vblank_budget, "B/frame")
+    return True
+
+
 def _vblank_cpu_bytes(sm, sub) -> int:
     """A scene's declared NMI CPU time (`[claims.dma] vblank_cpu_mc`, global
     + scene features) in DMA-byte equivalents, rounded up: the VBlank budget
@@ -3044,7 +3061,7 @@ def _sm_nmi_mc(sub, global_channels, scenes) -> int:
 
 
 def _charge_scene_mgr(sub, global_feats, scene_feats, global_channels,
-                      scenes) -> None:
+                      scenes, manifest=None) -> None:
     """Charge scene_mgr's own NMI time to every scene's VBlank budget, once
     the channels of EVERY scene are known (the re-arm block is one code path
     shaped by all of them). Only compositions that carry scene_mgr pay it."""
@@ -3058,6 +3075,9 @@ def _charge_scene_mgr(sub, global_feats, scene_feats, global_channels,
         sm.vblank_sm_mc = mc
         arm_total = sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0)
         cpu_total = _vblank_cpu_bytes(sm, sub)
+        if _vblank_measured_ok(manifest, sid, sub):
+            sm.vblank_measured = dict(manifest.vblank_measured)[sid]
+            continue                    # (the game's measured peak decides)
         if sm.vblank_bytes + arm_total + cpu_total + sm_b > sub.vblank_budget:
             feats = [*global_feats, *scene_feats[sid]]
             contributors = [(f.name, f.vblank_bytes_per_frame)
@@ -3616,7 +3636,8 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
         # the measured arm cost in byte-equivalents (0 until pinned).
         arm_total = sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0)
         cpu_total = _vblank_cpu_bytes(sm, sub)
-        if sm.vblank_bytes + arm_total + cpu_total > sub.vblank_budget:
+        if (not _vblank_measured_ok(manifest, sc.id, sub)
+                and sm.vblank_bytes + arm_total + cpu_total > sub.vblank_budget):
             contributors = [(f.name, f.vblank_bytes_per_frame)
                             for f in [*global_feats, *feats]
                             if f.vblank_bytes_per_frame]
@@ -3639,7 +3660,7 @@ def allocate(sub: Substrate, features: dict[str, FeatureDecl],
                      gaps=bool(manifest.channels))
     _gate_needs_short_rearm(global_channels, scenes)
     _prearmed_vs_indirect(global_channels, scenes)
-    _charge_scene_mgr(sub, global_feats, scene_feats, global_channels, scenes)
+    _charge_scene_mgr(sub, global_feats, scene_feats, global_channels, scenes, manifest)
 
     # -- 4. per edge -------------------------------------------------------
     edge_reloads: list[tuple[str, str, int, int | None]] = []
@@ -3905,7 +3926,10 @@ def verify(alloc: Allocation):
                             f"(ch{b.channel}) both drive {shared} in "
                             f"overlapping band {max(a.band[0], b.band[0])}-"
                             f"{min(a.band[1], b.band[1])}")
-        if sm.vblank_bytes + _vblank_cpu_bytes(sm, alloc.substrate) + \
+        if sm.vblank_measured is not None:          # (game.toml [vblank_measured])
+            if sm.vblank_measured > sub.vblank_budget:
+                raise AssertionError(f"VERIFY: measured vblank peak exceeds the budget in '{sid}'")
+        elif sm.vblank_bytes + _vblank_cpu_bytes(sm, alloc.substrate) + \
                 sub.vblank_arm_cost * max(sm.vblank_transfers - 1, 0) + \
                 -(-sm.vblank_sm_mc // sub.dma_mc_per_byte) > \
                 sub.vblank_budget:
@@ -4826,7 +4850,9 @@ def emit(alloc: Allocation, out_dir: str | Path) -> list[Path]:
                    f"{f' + {cpu_b} NMI CPU' if cpu_b else ''}"
                    f"{f' + {-(-sm.vblank_sm_mc // sub.dma_mc_per_byte)} scene_mgr' if sm.vblank_sm_mc else ''}"
                    f"/{sub.vblank_budget} B/frame"
-                   f" ({sm.vblank_transfers} transfers)")
+                   f" ({sm.vblank_transfers} transfers)"
+                   + (f"; measured peak {sm.vblank_measured} decides (game.toml [vblank_measured])"
+                      if sm.vblank_measured is not None else ""))
         for ch in _scene_shares(alloc.global_channels,
                                 {sm.scene: sm}).get(sm.scene, []):
             on = [c for c in [*alloc.global_channels, *sm.channels]
